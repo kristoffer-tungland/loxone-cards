@@ -84,7 +84,7 @@ const STRINGS = {
     editor_heating_power: "Heating power sensor (optional)",
     editor_heating_energy: "Heating energy sensor (optional)",
     editor_show_insights: "Show insights",
-    editor_compact: "Compact",
+    editor_layout: "Layout",
     editor_hours: "Hours of history",
   },
   nb: {
@@ -170,7 +170,7 @@ const STRINGS = {
     editor_heating_power: "Sensor for varmeeffekt (valgfri)",
     editor_heating_energy: "Sensor for varmeenergi (valgfri)",
     editor_show_insights: "Vis innsikt",
-    editor_compact: "Kompakt",
+    editor_layout: "Oppsett",
     editor_hours: "Timer historikk",
   },
 } as const;

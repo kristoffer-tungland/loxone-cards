@@ -15,6 +15,19 @@ const SCHEMA = [
     },
   },
   { name: "name", selector: { text: {} } },
+  {
+    name: "layout",
+    selector: {
+      select: {
+        mode: "dropdown",
+        options: [
+          { value: "full", label: "Full" },
+          { value: "tile", label: "Tile" },
+          { value: "row", label: "Row" },
+        ],
+      },
+    },
+  },
   { name: "heating_power", selector: { entity: { filter: [{ domain: "sensor", device_class: "power" }] } } },
   { name: "heating_energy", selector: { entity: { filter: [{ domain: "sensor", device_class: "energy" }] } } },
   {
@@ -22,7 +35,6 @@ const SCHEMA = [
     name: "",
     schema: [
       { name: "show_insights", selector: { boolean: {} } },
-      { name: "compact", selector: { boolean: {} } },
       { name: "hours", selector: { number: { min: 1, max: 168, mode: "box" } } },
     ],
   },
@@ -34,7 +46,7 @@ const LABELS: Record<string, StringKey> = {
   heating_power: "editor_heating_power",
   heating_energy: "editor_heating_energy",
   show_insights: "editor_show_insights",
-  compact: "editor_compact",
+  layout: "editor_layout",
   hours: "editor_hours",
 };
 
@@ -54,7 +66,8 @@ export class LoxoneRoomControllerCardEditor extends LitElement {
 
   protected render() {
     if (!this.hass || !this._config) return nothing;
-    const data = { show_insights: true, compact: false, hours: 24, ...this._config };
+    const layout = this._config.layout ?? (this._config.compact ? "tile" : "full");
+    const data = { show_insights: true, hours: 24, ...this._config, layout };
     return html`
       <ha-form
         .hass=${this.hass}
@@ -70,6 +83,7 @@ export class LoxoneRoomControllerCardEditor extends LitElement {
   private _changed(ev: CustomEvent<{ value: RoomControllerCardConfig }>): void {
     ev.stopPropagation();
     const config = { ...ev.detail.value };
+    delete config.compact; // replaced by `layout`
     for (const key of ["name", "heating_power", "heating_energy"] as const) {
       if (!config[key]) delete config[key];
     }

@@ -36,6 +36,9 @@ export interface RoomControllerCardConfig extends LovelaceCardConfig {
   heating_power?: string;
   heating_energy?: string;
   show_insights?: boolean;
+  /** `full` (default), `tile` (like the Loxone favourites) or `row` (like a Loxone room list). */
+  layout?: "full" | "tile" | "row";
+  /** Older spelling of `layout: tile`. */
   compact?: boolean;
   hours?: number;
 }
@@ -130,7 +133,7 @@ export class LoxoneRoomControllerCard extends LitElement {
       throw new Error("'entity' must be a climate entity");
     }
     const changed = config.entity !== this._config?.entity || config.hours !== this._config?.hours;
-    this._config = { show_insights: true, compact: false, hours: 24, ...config };
+    this._config = { show_insights: true, hours: 24, ...config };
     if (changed) {
       this._loadedFor = undefined;
       this._samples = [];
@@ -138,12 +141,15 @@ export class LoxoneRoomControllerCard extends LitElement {
   }
 
   getCardSize(): number {
-    if (this._config?.compact) return 3;
+    if (this._layout() === "tile") return 3;
+    if (this._layout() === "row") return 2;
     return 7 + (this._config?.show_insights ? 3 : 0);
   }
 
   getGridOptions() {
-    return this._config?.compact
+    const layout = this._layout();
+    if (layout === "row") return { columns: 12, rows: "auto", min_columns: 6 };
+    return layout === "tile"
       ? { columns: 6, rows: "auto", min_columns: 3 }
       : { columns: 12, min_columns: 6 };
   }
@@ -182,7 +188,7 @@ export class LoxoneRoomControllerCard extends LitElement {
   private async _loadHistory(refresh: boolean): Promise<void> {
     const hass = this.hass;
     const config = this._config;
-    if (!hass?.callWS || !config?.entity || config.compact) return;
+    if (!hass?.callWS || !config?.entity || this._layout() !== "full") return;
     if (refresh && !this.isConnected) return;
     const now = Date.now();
     // Enough for the history window and for today's mode bar.
@@ -323,26 +329,70 @@ export class LoxoneRoomControllerCard extends LitElement {
       return html`<ha-card><div class="missing">${this._t("rc_missing")}</div></ha-card>`;
     }
     const name = this._config.name ?? view.name;
-    return this._config.compact ? this._renderCompact(view, name) : this._renderFull(view, name);
+    const layout = this._layout();
+    if (layout === "tile") return this._renderCompact(view, name);
+    if (layout === "row") return this._renderRow(view, name);
+    return this._renderFull(view, name);
   }
 
   // --- Compact tile -------------------------------------------------------------
 
-  private _renderCompact(view: RoomView, name: string) {
-    const off = view.hvacMode === "off";
-    const mode = off ? "off" : view.presetMode;
+  private _layout(): "full" | "tile" | "row" {
+    const layout = this._config?.layout;
+    if (layout === "tile" || layout === "row" || layout === "full") return layout;
+    return this._config?.compact ? "tile" : "full";
+  }
+
+  /** Mode line of the small layouts: icon, tone and text. */
+  private _smallStatus(view: RoomView): { icon: string; tone: string; text: string } {
+    const mode = view.hvacMode === "off" ? "off" : view.presetMode;
     const target = this._pending ?? view.target;
-    const status = view.loadShedding
+    return view.loadShedding
       ? { icon: "mdi:power-plug-off", tone: "critical", text: this._t("rc_load_shedding") }
       : view.windowOpen
         ? { icon: "mdi:window-open-variant", tone: "warning", text: this._t("rc_window") }
         : this._pending !== undefined
           ? { icon: "mdi:target", tone: "", text: `→ ${this._temp(target)}` }
           : { icon: this._modeIcon(view, mode), tone: this._modeTone(view, mode), text: this._shortMode(mode) };
+  }
+
+  private _steps(view: RoomView, cls: string) {
+    const off = view.hvacMode === "off";
+    const target = this._pending ?? view.target;
     const stop = (fn: () => void) => (ev: Event) => {
       ev.stopPropagation();
       fn();
     };
+    return html`
+      <button class="step ${cls}" ?disabled=${off || target === null} @click=${stop(() => this._nudge(view, -1))} aria-label="−">
+        <ha-icon icon="mdi:minus"></ha-icon>
+      </button>
+      <button class="step ${cls}" ?disabled=${off || target === null} @click=${stop(() => this._nudge(view, 1))} aria-label="+">
+        <ha-icon icon="mdi:plus"></ha-icon>
+      </button>
+    `;
+  }
+
+  /** One line, like a room controller in a Loxone room list. */
+  private _renderRow(view: RoomView, name: string) {
+    const status = this._smallStatus(view);
+    return html`
+      <ha-card class="row-card" @click=${() => this._moreInfo(view.entityId)}>
+        ${this._bigTemp(view.current, "temp-row")}
+        <div class="row-text">
+          <span class="row-name">${name}</span>
+          <span class="compact-status ${status.tone}">
+            <ha-icon icon=${status.icon}></ha-icon>
+            <span>${status.text}</span>
+          </span>
+        </div>
+        <div class="row-steps">${this._steps(view, "square")}</div>
+      </ha-card>
+    `;
+  }
+
+  private _renderCompact(view: RoomView, name: string) {
+    const status = this._smallStatus(view);
     return html`
       <ha-card class="compact" @click=${() => this._moreInfo(view.entityId)}>
         <div class="compact-head">
@@ -353,24 +403,7 @@ export class LoxoneRoomControllerCard extends LitElement {
           <ha-icon icon=${status.icon}></ha-icon>
           <span>${status.text}</span>
         </div>
-        <div class="compact-steps">
-          <button
-            class="step small"
-            ?disabled=${off || target === null}
-            @click=${stop(() => this._nudge(view, -1))}
-            aria-label="−"
-          >
-            <ha-icon icon="mdi:minus"></ha-icon>
-          </button>
-          <button
-            class="step small"
-            ?disabled=${off || target === null}
-            @click=${stop(() => this._nudge(view, 1))}
-            aria-label="+"
-          >
-            <ha-icon icon="mdi:plus"></ha-icon>
-          </button>
-        </div>
+        <div class="compact-steps">${this._steps(view, "small")}</div>
       </ha-card>
     `;
   }
@@ -1120,6 +1153,60 @@ export class LoxoneRoomControllerCard extends LitElement {
     }
     .step.small {
       height: 40px;
+      --mdc-icon-size: 22px;
+    }
+    .row-card {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 12px;
+      min-height: 72px;
+      cursor: pointer;
+      border-radius: 14px;
+    }
+    .temp-row {
+      display: inline-flex;
+      align-items: flex-start;
+      line-height: 1;
+      font-weight: 300;
+      color: var(--primary-text-color);
+      font-variant-numeric: tabular-nums;
+      flex: none;
+    }
+    .temp-row .whole {
+      font-size: 28px;
+    }
+    .temp-row .deg {
+      font-size: 20px;
+    }
+    .temp-row .decimal {
+      font-size: 14px;
+      color: var(--secondary-text-color);
+      align-self: flex-end;
+      margin: 0 0 2px -7px;
+    }
+    .row-text {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .row-name {
+      font-size: 0.9em;
+      color: var(--secondary-text-color);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .row-steps {
+      display: flex;
+      gap: 6px;
+      flex: none;
+    }
+    .step.square {
+      width: 44px;
+      height: 44px;
       --mdc-icon-size: 22px;
     }
     .critical-text {
