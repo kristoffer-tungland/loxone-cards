@@ -56,6 +56,8 @@ export interface RoomView {
   windowOpen: boolean;
   loadShedding: boolean;
   demand: number | null;
+  /** Heating or cooling as the Loxone app shows it (see `activity`). */
+  activity: "heating" | "cooling" | "idle" | "off";
   siblings: RoomSiblings;
 }
 
@@ -137,8 +139,33 @@ export function buildRoomView(hass: HomeAssistant, entityId: string): RoomView |
     windowOpen: reason === OVERRIDE_REASON.window || preset === "paused_door_window",
     loadShedding: reason === OVERRIDE_REASON.loadShedding,
     demand: num(a.demand),
+    activity: activity(state.state, a),
     siblings,
   };
+}
+
+/**
+ * The Loxone app shows "Heating" while the room is below its target in a
+ * heating mode, also when the integration reports the controller as idle.
+ */
+export function activity(
+  hvacMode: string,
+  a: Record<string, unknown>,
+): "heating" | "cooling" | "idle" | "off" {
+  if (hvacMode === "off") return "off";
+  if (a.hvac_action === "heating") return "heating";
+  if (a.hvac_action === "cooling") return "cooling";
+  const current = num(a.current_temperature);
+  const target = num(a.temperature);
+  const modes = Array.isArray(a.hvac_modes) ? (a.hvac_modes as string[]) : [];
+  if (current === null || target === null) return "idle";
+  if (current < target - 0.05 && (hvacMode === "heat" || (hvacMode === "auto" && modes.includes("heat")))) {
+    return "heating";
+  }
+  if (current > target + 0.05 && (hvacMode === "cool" || (hvacMode === "auto" && modes.includes("cool")))) {
+    return "cooling";
+  }
+  return "idle";
 }
 
 /** Clamp and round a requested target to the controller's range and step. */
@@ -174,7 +201,7 @@ export function samplesFromHistory(
       t: seconds * 1000,
       current: num(attributes.current_temperature),
       target: num(attributes.temperature),
-      heating: attributes.hvac_action === "heating",
+      heating: activity(row.s ?? "auto", attributes) === "heating",
       mode: row.s === "off" ? "off" : typeof attributes.preset_mode === "string" ? attributes.preset_mode : null,
     });
   }

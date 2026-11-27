@@ -59,6 +59,8 @@ const REASON_KEYS: Record<string, StringKey> = {
 
 /** Colour of a timer mode on the day bar, by its position in the controller's list. */
 const MODE_COLORS = ["var(--lx-green)", "var(--lx-eco)", "var(--lx-protect)", "var(--lx-other)"];
+// Loxone shows a fixed setpoint (a temperature set by hand) in yellow.
+const FIXED_COLOR = "var(--lx-fixed)";
 
 const startOfDay = (now: number) => {
   const d = new Date(now);
@@ -204,7 +206,7 @@ export class LoxoneRoomControllerCard extends LitElement {
       t: now,
       current: view.current,
       target: view.target,
-      heating: view.hvacAction === "heating",
+      heating: view.activity === "heating",
       mode: view.hvacMode === "off" ? "off" : view.presetMode,
     };
     return [...this._samples.filter((s) => s.t < now), live];
@@ -259,12 +261,12 @@ export class LoxoneRoomControllerCard extends LitElement {
     if (mode === "off") return this._t("rc_off");
     if (mode === "schedule") return this._t("rc_schedule");
     // No timer mode while a temperature is set by hand.
-    return mode ?? this._t("reason_manual");
+    return mode ?? this._t("lx_fixed");
   }
 
   private _modeColor(view: RoomView, mode: string | null): string {
     if (mode === "off") return "var(--lx-off)";
-    if (mode === null) return "var(--lx-other)"; // manual temperature
+    if (mode === null) return FIXED_COLOR;
     const index = view.presetModes.indexOf(mode);
     return MODE_COLORS[index >= 0 ? Math.min(index, MODE_COLORS.length - 1) : MODE_COLORS.length - 1];
   }
@@ -293,9 +295,9 @@ export class LoxoneRoomControllerCard extends LitElement {
   // --- Compact tile -------------------------------------------------------------
 
   private _renderCompact(view: RoomView, name: string) {
-    const heating = view.hvacAction === "heating";
+    const heating = view.activity === "heating";
     return html`
-      <ha-card class="compact" @click=${() => this._moreInfo(view.entityId)}>
+      <ha-card class="compact ${view.activity}" @click=${() => this._moreInfo(view.entityId)}>
         <div class="compact-head">
           <span class="compact-name">${name}</span>
           ${heating ? html`<ha-icon class="flame" icon="mdi:fire"></ha-icon>` : nothing}
@@ -323,9 +325,9 @@ export class LoxoneRoomControllerCard extends LitElement {
 
   private _renderFull(view: RoomView, name: string) {
     return html`
-      <ha-card>
+      <ha-card class="full ${view.activity}">
         <div class="room" @click=${() => this._moreInfo(view.entityId)}>${name}</div>
-        <div class="hero" @click=${() => this._moreInfo(view.entityId)}>${this._bigTemp(view.current, "temp-hero")}</div>
+        <div class="hero ${view.activity}" @click=${() => this._moreInfo(view.entityId)}>${this._bigTemp(view.current, "temp-hero")}</div>
         ${this._renderPills(view)}
         ${this._renderControl(view)}
         ${this._config!.show_insights ? this._renderConditions(view) : nothing}
@@ -336,8 +338,9 @@ export class LoxoneRoomControllerCard extends LitElement {
 
   private _renderPills(view: RoomView) {
     const off = view.hvacMode === "off";
-    let icon = "mdi:thermometer-check";
-    let key: StringKey = "lx_status_idle";
+    // Loxone shows the heating state as either "Heating" or "Off".
+    let icon = "mdi:fire-off";
+    let key: StringKey = "lx_status_off";
     let tone = "";
     if (off) {
       icon = "mdi:power";
@@ -350,11 +353,11 @@ export class LoxoneRoomControllerCard extends LitElement {
       icon = "mdi:window-open-variant";
       key = "rc_window";
       tone = "warning";
-    } else if (view.hvacAction === "heating") {
+    } else if (view.activity === "heating") {
       icon = "mdi:fire";
       key = "lx_status_heating";
       tone = "heat";
-    } else if (view.hvacAction === "cooling") {
+    } else if (view.activity === "cooling") {
       icon = "mdi:snowflake";
       key = "lx_status_cooling";
       tone = "cool";
@@ -632,9 +635,10 @@ export class LoxoneRoomControllerCard extends LitElement {
       display: block;
       height: 100%;
       --lx-green: #69c350;
-      --lx-eco: #f5a623;
+      --lx-eco: #8fa3b8;
       --lx-protect: #4a90e2;
       --lx-other: #9b6ad6;
+      --lx-fixed: #f2c500;
       --lx-off: var(--disabled-color, #8a8a8a);
       --lx-heat: var(--state-climate-heat-color, #ff8100);
       --lx-cool: var(--state-climate-cool-color, #2b9af9);
@@ -741,8 +745,43 @@ export class LoxoneRoomControllerCard extends LitElement {
       --mdc-icon-size: 18px;
       color: var(--secondary-text-color);
     }
-    .pill.heat ha-icon:first-child {
+    .pill.heat {
+      background: color-mix(in srgb, var(--lx-heat) 24%, transparent);
       color: var(--lx-heat);
+    }
+    .pill.cool {
+      background: color-mix(in srgb, var(--lx-cool) 24%, transparent);
+      color: var(--lx-cool);
+    }
+    .pill.heat .chevron,
+    .pill.cool .chevron {
+      color: inherit;
+    }
+    .hero.heating .temp-hero,
+    .compact.heating .temp-medium {
+      color: var(--lx-heat);
+    }
+    .hero.cooling .temp-hero,
+    .compact.cooling .temp-medium {
+      color: var(--lx-cool);
+    }
+    .hero.heating .decimal,
+    .hero.cooling .decimal,
+    .compact.heating .decimal,
+    .compact.cooling .decimal {
+      color: inherit;
+      opacity: 0.6;
+    }
+    /* The warm (or cold) glow behind the card, as in the Loxone app. */
+    ha-card.full.heating {
+      background:
+        radial-gradient(circle at 0% 18%, color-mix(in srgb, var(--lx-heat) 22%, transparent), transparent 55%),
+        var(--ha-card-background, var(--card-background-color));
+    }
+    ha-card.full.cooling {
+      background:
+        radial-gradient(circle at 0% 18%, color-mix(in srgb, var(--lx-cool) 22%, transparent), transparent 55%),
+        var(--ha-card-background, var(--card-background-color));
     }
     .pill.cool ha-icon:first-child {
       color: var(--lx-cool);
@@ -820,8 +859,8 @@ export class LoxoneRoomControllerCard extends LitElement {
       align-items: center;
       justify-content: center;
       --step-color: var(--primary-text-color);
-      background: color-mix(in srgb, var(--step-color) 20%, transparent);
-      border: 1px solid color-mix(in srgb, var(--step-color) 45%, transparent);
+      background: color-mix(in srgb, var(--step-color) 12%, transparent);
+      border: 1px solid color-mix(in srgb, var(--step-color) 28%, transparent);
       color: var(--step-color);
       cursor: pointer;
       --mdc-icon-size: 30px;
@@ -829,18 +868,11 @@ export class LoxoneRoomControllerCard extends LitElement {
         background 0.15s ease,
         transform 0.1s ease;
     }
-    /* Colder and warmer, so the direction reads at a glance. */
-    .step.minus {
-      --step-color: var(--lx-cool);
-    }
-    .step.plus {
-      --step-color: var(--lx-heat);
-    }
     .step:hover:not(:disabled) {
-      background: color-mix(in srgb, var(--step-color) 32%, transparent);
+      background: color-mix(in srgb, var(--step-color) 20%, transparent);
     }
     .step:active:not(:disabled) {
-      background: color-mix(in srgb, var(--step-color) 45%, transparent);
+      background: color-mix(in srgb, var(--step-color) 28%, transparent);
       transform: scale(0.96);
     }
     .step:disabled {

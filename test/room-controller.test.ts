@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { formatMinutes } from "../src/localize";
 import {
+  activity,
   buildRoomView,
   findSiblings,
   heatingShare,
@@ -94,6 +95,19 @@ describe("room view", () => {
     expect(buildRoomView(hass("Presence"), "climate.bad_romkontroller")!.overridden).toBe(false);
   });
 
+  it("shows heating like the Loxone app: below target in a heating mode", () => {
+    const base = { hvac_modes: ["auto", "off", "heat"], hvac_action: "idle", temperature: 25 };
+    expect(activity("auto", { ...base, current_temperature: 24.9 })).toBe("heating");
+    expect(activity("auto", { ...base, current_temperature: 25 })).toBe("idle");
+    expect(activity("off", { ...base, current_temperature: 20 })).toBe("off");
+    expect(activity("auto", { ...base, hvac_action: "heating", current_temperature: 26 })).toBe("heating");
+    // no cooling without a cooling mode
+    expect(activity("auto", { ...base, current_temperature: 27 })).toBe("idle");
+    expect(
+      activity("auto", { ...base, hvac_modes: ["auto", "cool"], current_temperature: 27 }),
+    ).toBe("cooling");
+  });
+
   it("returns nothing for an unknown entity", () => {
     expect(buildRoomView(hass(), "climate.nope")).toBeUndefined();
   });
@@ -122,7 +136,7 @@ describe("history analysis", () => {
     ]);
     expect(samples).toEqual([
       { t: 10_000, current: 20, target: 22, heating: true, mode: "Comfort" },
-      { t: 20_000, current: 20, target: 22, heating: true, mode: "off" },
+      { t: 20_000, current: 20, target: 22, heating: false, mode: "off" },
       { t: 30_000, current: 21, target: 22, heating: false, mode: "Eco" },
     ]);
   });
