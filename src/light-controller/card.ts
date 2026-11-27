@@ -140,10 +140,13 @@ export class LoxoneLightControllerCard extends LitElement {
   }
 
   /** Mood, or on / off with the brightness for a circuit. */
-  private _status(view: LightView): string {
-    if (view.mood) return view.mood;
+  private _status(view: LightView, withBrightness = true): string {
+    const brightness = this._dragging ?? view.brightness;
+    const pct = withBrightness && view.on && brightness !== null ? `${brightness} %` : null;
+    // A controller shows its mood, with the master brightness when on.
+    if (view.mood) return pct ? `${view.mood} · ${pct}` : view.mood;
     if (!view.on) return this._t("lc_off");
-    return view.brightness !== null ? `${view.brightness} %` : this._t("lc_on");
+    return pct ?? this._t("lc_on");
   }
 
   protected render() {
@@ -169,7 +172,7 @@ export class LoxoneLightControllerCard extends LitElement {
           ${icon}
           <div class="text">
             <span class="name">${name}</span>
-            <span class="status">${this._status(view)}</span>
+            <span class="status">${this._status(view, !parts.slider || !parts.toggle || !parts.moods)}</span>
           </div>
           <div class="controls">
             ${parts.slider ? this._renderSlider(view) : nothing}
@@ -228,7 +231,8 @@ export class LoxoneLightControllerCard extends LitElement {
   private _renderSlider(view: LightView) {
     const value = this._dragging ?? view.brightness ?? 0;
     return html`<div class="slider ${view.on ? "on" : ""}" @click=${(ev: Event) => ev.stopPropagation()}>
-      <div class="slider-fill" style=${`width: ${value}%`}></div>
+      <div class="slider-fill" style=${`--value: ${value}`}></div>
+      <div class="slider-grip" style=${`--value: ${value}`}></div>
       <input
         type="range"
         min="0"
@@ -245,7 +249,6 @@ export class LoxoneLightControllerCard extends LitElement {
           else this._call("turn_on", { brightness_pct: brightnessPct(pct) });
         }}
       />
-      <span class="slider-label">${value} %</span>
     </div>`;
   }
 
@@ -458,15 +461,20 @@ export class LoxoneLightControllerCard extends LitElement {
       cursor: default;
     }
 
-    /* Dimmer slider, filled in yellow up to the brightness. */
+    /* Dimmer slider in the shape of Home Assistant's own: rounded, a faint
+       track, a solid fill and a white grip line just inside its end. */
     .slider {
       position: relative;
       flex: 1;
       min-width: 0;
       height: 40px;
-      border-radius: 8px;
-      background: var(--lx-surface);
+      border-radius: var(--feature-border-radius, 12px);
+      background: color-mix(in srgb, var(--lx-light) 20%, transparent);
       overflow: hidden;
+      --grip-space: 20px;
+    }
+    .slider:not(.on) {
+      background: color-mix(in srgb, var(--primary-text-color) 12%, transparent);
     }
     .row .controls {
       flex: none;
@@ -475,14 +483,34 @@ export class LoxoneLightControllerCard extends LitElement {
       flex: none;
       width: 140px;
     }
+    /* With the switch and the mood button as well, leave room for the mood. */
+    .row .slider:has(+ .switch + .moods) {
+      width: 96px;
+    }
     .slider-fill {
       position: absolute;
       inset: 0 auto 0 0;
-      background: color-mix(in srgb, var(--lx-light) 55%, transparent);
+      /* The fill always holds the grip, as in the built-in slider. */
+      width: calc(var(--grip-space) + (100% - var(--grip-space)) * var(--value) / 100);
+      background: var(--lx-light);
+      border-radius: inherit;
       transition: width 0.15s ease;
     }
-    .slider:not(.on) .slider-fill {
-      background: color-mix(in srgb, var(--primary-text-color) 12%, transparent);
+    /* Off: an empty track, as the built-in slider shows it. */
+    .slider:not(.on) .slider-fill,
+    .slider:not(.on) .slider-grip {
+      display: none;
+    }
+    .slider-grip {
+      position: absolute;
+      top: 25%;
+      height: 50%;
+      width: 4px;
+      border-radius: 2px;
+      background: #fff;
+      left: calc(var(--grip-space) + (100% - var(--grip-space)) * var(--value) / 100 - 12px);
+      transition: left 0.15s ease;
+      pointer-events: none;
     }
     .slider input {
       position: absolute;
@@ -492,15 +520,6 @@ export class LoxoneLightControllerCard extends LitElement {
       margin: 0;
       opacity: 0;
       cursor: pointer;
-    }
-    .slider-label {
-      position: absolute;
-      right: 10px;
-      top: 50%;
-      transform: translateY(-50%);
-      font-size: 0.85em;
-      color: var(--primary-text-color);
-      pointer-events: none;
     }
 
     /* Mood menu: a popover in the top layer, so the grid cannot clip it. */
