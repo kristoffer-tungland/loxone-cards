@@ -12,7 +12,7 @@ The cards read the entities of the [PyLoxone](https://github.com/JoDehli/PyLoxon
 
 | Wide card, dark theme | Narrow card, light theme |
 |---|---|
-| ![Load Manager card, wide, dark theme](docs/images/load-manager-card-dark-nb-wide.png) | ![Load Manager card, narrow, light theme](docs/images/load-manager-card-light-en.png) |
+| ![Load Manager card, wide, dark theme](docs/images/load-manager-card-dark-wide.png) | ![Load Manager card, narrow, light theme](docs/images/load-manager-card-light-en.png) |
 
 - A bar with the power drawn against the maximum power, coloured green to yellow and red as the limit gets close. A tick marks the instant power when the main value is an average ("Peak Overload" mode).
 - The power still available.
@@ -25,7 +25,7 @@ Requires the PyLoxone `LoadManager` entities ([JoDehli/PyLoxone#580](https://git
 
 ### Room Controller (`loxone-room-controller-card`)
 
-![Room Controller cards: two full cards and compact tiles, dark theme](docs/images/room-controller-view-dark-nb.png)
+![Room Controller cards: two full cards and compact tiles, dark theme](docs/images/room-controller-view-dark.png)
 
 For the Intelligent Room Controller (`IRoomControllerV2`), laid out like the Loxone app:
 
