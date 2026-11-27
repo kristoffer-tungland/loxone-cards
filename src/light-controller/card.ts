@@ -287,7 +287,7 @@ export class LoxoneLightControllerCard extends LitElement {
     :host {
       display: block;
       height: 100%;
-      /* Loxone's light yellow, with a soft glow for a light that is on. */
+      /* Loxone's light yellow; only the icon of a light that is on glows. */
       --lx-light: #f7d21e;
       --lx-surface: var(--secondary-background-color, rgba(127, 127, 127, 0.18));
     }
@@ -423,7 +423,7 @@ export class LoxoneLightControllerCard extends LitElement {
     }
     .switch.on .track {
       background: var(--lx-light);
-      box-shadow: 0 0 10px color-mix(in srgb, var(--lx-light) 55%, transparent);
+      box-shadow: none;
     }
     .switch.on .knob {
       transform: translateX(22px);
