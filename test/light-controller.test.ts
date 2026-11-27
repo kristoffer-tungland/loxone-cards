@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { brightnessPct, buildLightView } from "../src/light-controller/model";
+import { brightnessPct, buildLightView, circuitNames, findCircuits } from "../src/light-controller/model";
 import type { HassEntityState, HomeAssistant } from "../src/types";
 
 function st(entity_id: string, state: string, attributes: Record<string, unknown>): HassEntityState {
@@ -71,5 +71,54 @@ describe("light controller view", () => {
     expect(brightnessPct(0)).toBe(1);
     expect(brightnessPct(54.6)).toBe(55);
     expect(brightnessPct(140)).toBe(100);
+  });
+});
+
+describe("light circuits", () => {
+  // A controller and its circuits on one device, as PyLoxone registers them,
+  // plus a template helper and another room's light.
+  function room(): HomeAssistant {
+    const states = [
+      st("light.kitchen_controller", "on", { effect_list: MOODS, friendly_name: "Light controller Kitchen" }),
+      st("light.kitchen_pendant", "on", { friendly_name: "Light controller Kitchen Pendant", brightness: 128 }),
+      st("light.kitchen_spots", "off", { friendly_name: "Light controller Kitchen Spots" }),
+      st("light.kitchen_socket", "on", { friendly_name: "Light controller Kitchen Socket" }),
+      st("light.kitchen_helper", "on", { friendly_name: "Kitchen group" }),
+      st("light.hall_ceiling", "on", { friendly_name: "Light controller Hall Ceiling" }),
+    ];
+    const entry = (entity_id: string, device_id: string, platform = "loxone") => ({ entity_id, device_id, platform });
+    return {
+      states: Object.fromEntries(states.map((s) => [s.entity_id, s])),
+      entities: Object.fromEntries(
+        [
+          entry("light.kitchen_controller", "kitchen"),
+          entry("light.kitchen_pendant", "kitchen"),
+          entry("light.kitchen_spots", "kitchen"),
+          entry("light.kitchen_socket", "kitchen"),
+          entry("light.kitchen_helper", "kitchen", "group"),
+          entry("light.hall_ceiling", "hall"),
+        ].map((e) => [e.entity_id, e]),
+      ),
+      devices: {},
+    };
+  }
+
+  it("finds the controller's own circuits on its device", () => {
+    expect(findCircuits(room(), "light.kitchen_controller")).toEqual([
+      "light.kitchen_pendant",
+      "light.kitchen_spots",
+      "light.kitchen_socket",
+    ]);
+  });
+
+  it("finds nothing for a light without a device", () => {
+    const h = room();
+    h.entities["light.kitchen_controller"] = { entity_id: "light.kitchen_controller" };
+    expect(findCircuits(h, "light.kitchen_controller")).toEqual([]);
+  });
+
+  it("shortens the circuit names", () => {
+    const h = room();
+    expect(circuitNames(h, findCircuits(h, "light.kitchen_controller"))).toEqual(["Pendant", "Spots", "Socket"]);
   });
 });

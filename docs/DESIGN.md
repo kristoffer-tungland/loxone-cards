@@ -24,6 +24,8 @@ How the loxone-cards are built and why. Read this before adding a card: every ne
 | − / + buttons | Neutral (no colour), subtle border for contrast. | all |
 | Switch | Horizontal track; the knob slides left when off (grey track) and right when on (flat yellow track, no glow — the glow is only for the light's icon). Right-aligned in a tile; right of the slider in a row. | light controller |
 | Mood button | Three overlapping circles (one on top at full strength, the two below at ~25 % and ~55 % opacity, as in Loxone; our own SVG) + chevron; opens the moods. In a tile it sits next to the mood, in a row at the far right. | light controller |
+| Full light page | Two views in one card: moods (big round light button, status, master brightness, mood list with a ticked radio) and "More ›" (back button + "Mood X", master brightness, the circuits). Page switches are card state only, never commands. | light controller |
+| Circuit card | Icon, name (shared prefix dropped), % or on/off, a round switch (yellow when on), and the slider between a small and a large sun for dimmable circuits. | light controller |
 | Dimmer slider | Same form as Home Assistant's own slider: `--feature-border-radius` (12 px), faint track, solid fill, white grip line just inside the end of the fill; an empty track when off. No number inside — the brightness goes into the status line ("Morgen · 55 %"). Fills the bottom of a tile left of the switch (the whole width without one). On a controller it is the Loxone master brightness. | light controller |
 
 ### Colours

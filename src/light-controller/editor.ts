@@ -49,6 +49,7 @@ export class LoxoneLightControllerCardEditor extends LitElement {
                 options: [
                   { value: "tile", label: t("editor_layout_tile") },
                   { value: "row", label: t("editor_layout_row") },
+                  { value: "full", label: t("editor_layout_full") },
                 ],
               },
             },

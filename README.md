@@ -77,10 +77,19 @@ For the Loxone Lighting Controller (PyLoxone `LightControllerV2`) and its circui
 - The mood button (three circles) opens the controller's moods.
 - `tile` (6 × 2) or `row` (12 × 1) layout; `name` like the built-in cards (default: the area).
 
+**Full layout** (`layout: full`), the controller's own page with two views:
+
+| Moods | More: light circuits |
+|---|---|
+| ![Light Controller full layout, moods](docs/images/light-controller-full-moods.png) | ![Light Controller full layout, light circuits](docs/images/light-controller-full-circuits.png) |
+
+- **Moods:** a large round light button (switches the controller), the active mood, the **master brightness** and the moods as a list with the active one ticked.
+- **More ›:** the master brightness again and every **light circuit** of the controller: its icon, name, brightness or on/off, a round switch and a dimmer slider for dimmable circuits. The circuits are the controller's other Loxone lights on the same device.
+
 ```yaml
 type: custom:loxone-light-controller-card
 entity: light.living_room_lighting_controller
-layout: tile        # optional: tile or row
+layout: tile        # optional: tile, row or full
 controls: toggle    # optional: toggle, slider or both
 show_moods: true    # optional
 ```

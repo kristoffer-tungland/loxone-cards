@@ -9,6 +9,7 @@
  * Kept free of Lit and the DOM so it can be unit tested.
  */
 
+import { stripCommonPrefix } from "../load-manager/names";
 import type { HassEntityState, HomeAssistant } from "../types";
 
 export const LIGHT_CONTROLLER_MODEL = "LightControllerV2";
@@ -60,4 +61,32 @@ export function isOffMood(view: Pick<LightView, "on" | "mood">, mood: string): b
 /** Brightness 1..100 % → Home Assistant's `brightness_pct`, clamped and rounded. */
 export function brightnessPct(value: number): number {
   return Math.min(100, Math.max(1, Math.round(value)));
+}
+
+/**
+ * The light circuits of a controller: the other lights of the same
+ * integration on its device that have no moods themselves, in registry order.
+ */
+export function findCircuits(hass: HomeAssistant, entityId: string): string[] {
+  const entry = hass.entities[entityId];
+  if (!entry?.device_id) return [];
+  return Object.values(hass.entities)
+    .filter(
+      (other) =>
+        other.device_id === entry.device_id &&
+        other.entity_id !== entityId &&
+        other.entity_id.startsWith("light.") &&
+        (!entry.platform || !other.platform || other.platform === entry.platform) &&
+        hass.states[other.entity_id] !== undefined &&
+        !Array.isArray(hass.states[other.entity_id].attributes.effect_list),
+    )
+    .map((other) => other.entity_id);
+}
+
+/** Short circuit names: the shared prefix ("Light controller Kitchen …") is dropped. */
+export function circuitNames(hass: HomeAssistant, ids: string[]): string[] {
+  const names = ids.map(
+    (id) => hass.entities[id]?.name || String(hass.states[id]?.attributes.friendly_name ?? id),
+  );
+  return stripCommonPrefix(names);
 }
