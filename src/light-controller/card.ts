@@ -695,7 +695,6 @@ export class LoxoneLightControllerCard extends LitElement {
     .tile .mood-line .moods {
       height: 30px;
     }
-    .tile .slider,
     .tile .switch {
       height: 36px;
     }
@@ -806,8 +805,9 @@ export class LoxoneLightControllerCard extends LitElement {
       position: relative;
       flex: 1;
       min-width: 0;
-      height: 40px;
-      border-radius: var(--feature-border-radius, 12px);
+      /* As tall and as round as the switch track beside it. */
+      height: 30px;
+      border-radius: 15px;
       background: color-mix(in srgb, var(--lx-light) 20%, transparent);
       overflow: hidden;
       --grip-space: 20px;
@@ -1132,7 +1132,6 @@ export class LoxoneLightControllerCard extends LitElement {
       width: 100%;
       max-width: 140px;
     }
-    .circuit-row .slider,
     .circuit-row .switch {
       height: 40px;
     }
@@ -1200,7 +1199,6 @@ export class LoxoneLightControllerCard extends LitElement {
     }
     .sun-slider .slider {
       flex: 1;
-      height: 36px;
     }
 
     /* Mood menu: a popover in the top layer, so the grid cannot clip it. */
