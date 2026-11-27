@@ -84,7 +84,7 @@ For the Loxone Lighting Controller (PyLoxone `LightControllerV2`) and its circui
 | ![Light Controller full layout, moods](docs/images/light-controller-full-moods.png) | ![Light Controller full layout, light circuits](docs/images/light-controller-full-circuits.png) |
 
 - **Moods:** a large round light button (switches the controller), the active mood, the **master brightness** and the moods as a list with the active one ticked.
-- **More ›:** the master brightness again and every **light circuit** of the controller: its icon, name, brightness or on/off, a round switch and a dimmer slider for dimmable circuits. The circuits are the controller's other Loxone lights on the same device.
+- **More ›:** the master brightness again and every **light circuit** of the controller, laid out like the row card (icon, name, brightness or on/off, slider and switch) and as high as the mood rows. The circuits are the controller's other Loxone lights on the same device.
 
 ```yaml
 type: custom:loxone-light-controller-card

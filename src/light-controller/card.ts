@@ -246,17 +246,21 @@ export class LoxoneLightControllerCard extends LitElement {
     };
   }
 
-  /** A switch whose knob slides right when on and left when off. */
   private _renderSwitch(view: LightView) {
+    return this._switchFor(view.on, view.available, () => this._toggle(view));
+  }
+
+  /** A switch whose knob slides right when on and left when off. */
+  private _switchFor(on: boolean, available: boolean, toggle: () => void, label?: string) {
     return html`<button
-      class="switch ${view.on ? "on" : ""}"
+      class="switch ${on ? "on" : ""}"
       role="switch"
-      aria-checked=${view.on ? "true" : "false"}
-      aria-label=${view.on ? this._t("lc_on") : this._t("lc_off")}
-      ?disabled=${!view.available}
+      aria-checked=${on ? "true" : "false"}
+      aria-label=${label ?? (on ? this._t("lc_on") : this._t("lc_off"))}
+      ?disabled=${!available}
       @click=${(ev: Event) => {
         ev.stopPropagation();
-        this._toggle(view);
+        toggle();
       }}
     >
       <span class="track"><span class="knob"></span></span>
@@ -399,39 +403,30 @@ export class LoxoneLightControllerCard extends LitElement {
     </div>`;
   }
 
+  /** A circuit, laid out like the row card: icon, name over status, slider and switch. */
   private _renderCircuit(entityId: string, name: string) {
     const circuit = buildLightView(this.hass!, entityId);
     if (!circuit) return nothing;
     const value = this._drag[entityId] ?? circuit.brightness;
     const status = !circuit.on ? this._t("lc_off") : value !== null ? `${value} %` : this._t("lc_on");
-    return html`<div class="circuit">
-      <div class="circuit-head">
-        <ha-state-icon
-          class="icon small ${circuit.on ? "on" : ""}"
-          .hass=${this.hass}
-          .stateObj=${circuit.stateObj}
-          @click=${() => this._moreInfo(entityId)}
-        ></ha-state-icon>
-        <span class="circuit-name" @click=${() => this._moreInfo(entityId)}>${name}</span>
-        <span class="circuit-value">${status}</span>
-        <button
-          class="dot ${circuit.on ? "on" : ""}"
-          role="switch"
-          aria-checked=${circuit.on ? "true" : "false"}
-          aria-label=${name}
-          ?disabled=${!circuit.available}
-          @click=${() => this._call(circuit.on ? "turn_off" : "turn_on", {}, entityId)}
-        ></button>
+    return html`<div class="circuit-row ${circuit.dimmable ? "" : "no-slider"}" @click=${() => this._moreInfo(entityId)}>
+      <ha-state-icon class="icon ${circuit.on ? "on" : ""}" .hass=${this.hass} .stateObj=${circuit.stateObj}></ha-state-icon>
+      <div class="text">
+        <span class="name">${name}</span>
+        <span class="status">${status}</span>
       </div>
-      ${circuit.dimmable
-        ? html`<div class="sun-slider">
-            <ha-icon class="sun" icon="mdi:white-balance-sunny"></ha-icon>
-            ${this._sliderFor(entityId, circuit.brightness, circuit.on, circuit.available)}
-            <ha-icon class="sun big" icon="mdi:white-balance-sunny"></ha-icon>
-          </div>`
-        : nothing}
+      <div class="controls">
+        ${circuit.dimmable ? this._sliderFor(entityId, circuit.brightness, circuit.on, circuit.available) : nothing}
+        ${this._switchFor(
+          circuit.on,
+          circuit.available,
+          () => this._call(circuit.on ? "turn_off" : "turn_on", {}, entityId),
+          name,
+        )}
+      </div>
     </div>`;
   }
+
 
   private _renderMoodPopover(view: LightView) {
     if (!view.moods.length) return nothing;
@@ -695,6 +690,8 @@ export class LoxoneLightControllerCard extends LitElement {
     .full {
       cursor: default;
       padding: 16px;
+      /* Mood rows and circuit rows share one height. */
+      --lx-row-height: 56px;
       --lx-green: #69c350;
       --lx-surface-2: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
     }
@@ -745,7 +742,8 @@ export class LoxoneLightControllerCard extends LitElement {
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 12px 14px;
+      height: var(--lx-row-height);
+      padding: 0 14px;
       border-radius: 10px;
       background: var(--lx-surface-2);
       color: var(--primary-text-color);
@@ -818,10 +816,45 @@ export class LoxoneLightControllerCard extends LitElement {
       color: var(--secondary-text-color);
       margin-bottom: 8px;
     }
+    /* All circuit rows share one set of columns, so their sliders line up:
+       icon, name (up to 120 px), slider (at least 64 px), switch. */
     .circuits {
+      display: grid;
+      grid-template-columns: auto fit-content(120px) minmax(64px, 1fr) auto;
+      row-gap: 6px;
+    }
+    .circuit-row {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: subgrid;
+      align-items: center;
+      gap: 12px;
+      height: var(--lx-row-height);
+      box-sizing: border-box;
+      padding: 0 8px 0 14px;
+      border-radius: 10px;
+      background: var(--lx-surface-2);
+      cursor: pointer;
+    }
+    .circuit-row .switch {
+      grid-column: 4;
+    }
+    .circuit-row .text {
+      min-width: 0;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+    }
+    .circuit-row .controls {
+      display: contents;
+    }
+    .circuit-row .slider {
+      justify-self: end;
+      width: 100%;
+      max-width: 140px;
+    }
+    .circuit-row .slider,
+    .circuit-row .switch {
+      height: 40px;
     }
     .circuit {
       display: flex;
