@@ -86,6 +86,7 @@ HA's sections grid: 12 columns per section, rows of `--row-height` (56 px) with 
 - Find entities **by device and by attributes, never by entity id or name** (names change with mode and language).
   - Load manager: every entity has `device_type: "LoadManager"` and `state_key` (`currentPower`, `lockedLoads` …); per-load entities also `load_id`, `load_name`, `load_power`, `load_analog`. `state_key` was added to PyLoxone for this (JoDehli/PyLoxone#580).
   - Room controller: the `climate` entity plus siblings on the same device, recognised by kind (enum sensor whose options include "Window Open" = override reason; temperature sensors = comfort temperatures; the switch = comfort override).
+- Only take siblings from the same platform as the main entity (`loxone`): users attach template helpers to Loxone devices (e.g. a floor temperature), and a device can keep an old `unavailable` copy of a sensor — prefer the live one.
 - When a needed value is missing in PyLoxone, prefer adding a small, generic attribute to PyLoxone (like `state_key`) over guessing in the card.
 - Allow explicit entity overrides in config (e.g. `entities:` on the load manager) so cards also work with MQTT/template sensors.
 

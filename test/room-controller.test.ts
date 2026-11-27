@@ -68,6 +68,28 @@ describe("room view", () => {
     });
   });
 
+  it("ignores helpers on the device and an unavailable duplicate override reason", () => {
+    // As in a real install: a template floor-temperature helper attached to the
+    // controller's device, and an old override-reason sensor left unavailable.
+    const h = hass();
+    const add = (entity_id: string, state: string, attributes: Record<string, unknown>, platform = "loxone") => {
+      h.states[entity_id] = st(entity_id, state, attributes);
+      h.entities[entity_id] = { entity_id, device_id: DEVICE, platform };
+    };
+    for (const entry of Object.values(h.entities)) entry.platform = "loxone";
+    add("sensor.bathroom_floor_temperature", "26.3", { device_class: "temperature" }, "template");
+    const old = "sensor.bathroom_room_controller_override_reason";
+    h.states[old] = { ...h.states[old], state: "unavailable" };
+    add("sensor.bathroom_room_controller_override_reason_2", "Load shedding", {
+      device_class: "enum",
+      options: ["None", "Window Open", "Load shedding"],
+    });
+    const siblings = findSiblings(h, "climate.bathroom_room_controller");
+    expect(siblings.comfortTemperature).toBe("sensor.bathroom_room_controller_comfort_temperature");
+    expect(siblings.overrideReason).toBe("sensor.bathroom_room_controller_override_reason_2");
+    expect(buildRoomView(h, "climate.bathroom_room_controller")!.loadShedding).toBe(true);
+  });
+
   it("reads the climate state and names the room after its area", () => {
     const view = buildRoomView(hass(), "climate.bathroom_room_controller")!;
     expect(view).toMatchObject({

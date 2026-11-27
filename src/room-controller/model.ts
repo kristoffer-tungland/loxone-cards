@@ -72,15 +72,24 @@ const stateNum = (state: HassEntityState | undefined) => (state ? num(state.stat
 export function findSiblings(hass: HomeAssistant, entityId: string): RoomSiblings {
   const deviceId = hass.entities[entityId]?.device_id;
   if (!deviceId) return {};
+  const platform = hass.entities[entityId]?.platform;
   const siblings: RoomSiblings = {};
+  const live = (id: string | undefined) => {
+    const s = id ? hass.states[id]?.state : undefined;
+    return s !== undefined && s !== "unavailable" && s !== "unknown";
+  };
   for (const entry of Object.values(hass.entities)) {
     if (entry.device_id !== deviceId || entry.entity_id === entityId) continue;
+    // Only the controller's own entities: users attach template helpers (e.g. a
+    // floor temperature) to the same device, and those must not be taken for them.
+    if (platform && entry.platform && entry.platform !== platform) continue;
     const state = hass.states[entry.entity_id];
     if (!state) continue;
     const id = entry.entity_id;
     const options = state.attributes.options;
     if (id.startsWith("sensor.") && Array.isArray(options) && options.includes(OVERRIDE_REASON.window)) {
-      siblings.overrideReason = id;
+      // A device can keep an old, unavailable copy of this sensor: prefer the live one.
+      if (!siblings.overrideReason || (!live(siblings.overrideReason) && live(id))) siblings.overrideReason = id;
     } else if (id.startsWith("sensor.") && state.attributes.device_class === "temperature") {
       if (/cool$/i.test(id) || /cool$/i.test(String(state.attributes.friendly_name ?? ""))) {
         siblings.comfortTemperatureCool = id;
