@@ -23,6 +23,40 @@ The cards read the entities of the [PyLoxone](https://github.com/JoDehli/PyLoxon
 
 Requires the PyLoxone `LoadManager` entities ([JoDehli/PyLoxone#580](https://github.com/JoDehli/PyLoxone/pull/580)).
 
+### Room Controller (`loxone-room-controller-card`)
+
+![Room Controller cards: two full cards and compact tiles, dark theme](docs/images/room-controller-view-dark-nb.png)
+
+For the Intelligent Room Controller (`IRoomControllerV2`). Like the Loxone app:
+
+- A dial with the room temperature, the target and the comfort temperature, and − / + buttons (changes are sent after a short pause, so several taps make one change).
+- The timer modes of the controller (comfort, eco, building protection, …) and off.
+- The state: heating, window open, the override reason, and **locked by load management** when the Load Manager has shed the room's heating.
+
+Things neither the Loxone app nor Home Assistant's thermostat card shows:
+
+- **Time to target**: "reaches 22.0° in ~35 min", from the temperature trend of the last hour.
+- **Trend** in °C per hour.
+- **Heating share**: how much of the last 24 h the room was heating.
+- **Heating power now and energy today**, from a power and an energy sensor you link to the room (for example the meter of the floor heating).
+- **Deviation from the comfort temperature** and a hint for dry or humid air.
+- A **history graph** of the room temperature with the target as a step line and the heating periods shaded.
+- A **compact** tile for an overview of all rooms.
+
+```yaml
+type: custom:loxone-room-controller-card
+entity: climate.bathroom_room_controller
+heating_power: sensor.floor_heating_bathroom_power    # optional, kW or W
+heating_energy: sensor.floor_heating_bathroom_energy  # optional, kWh (long-term statistics)
+name: Bathroom        # optional, default: the area name
+show_insights: true   # optional
+show_graph: true      # optional
+hours: 24             # optional, history window
+compact: false        # optional, small tile
+```
+
+The card finds the override reason and comfort temperature sensors on the controller's device by themselves.
+
 ## Installation
 
 ### HACS

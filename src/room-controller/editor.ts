@@ -1,0 +1,82 @@
+import { LitElement, html, nothing } from "lit";
+
+import { localize, type StringKey } from "../localize";
+import type { HomeAssistant } from "../types";
+import type { RoomControllerCardConfig } from "./card";
+import { ROOM_CONTROLLER_MODEL } from "./model";
+
+const SCHEMA = [
+  {
+    name: "entity",
+    selector: {
+      entity: {
+        filter: [{ domain: "climate", integration: "loxone", device: { model: ROOM_CONTROLLER_MODEL } }],
+      },
+    },
+  },
+  { name: "name", selector: { text: {} } },
+  { name: "heating_power", selector: { entity: { filter: [{ domain: "sensor", device_class: "power" }] } } },
+  { name: "heating_energy", selector: { entity: { filter: [{ domain: "sensor", device_class: "energy" }] } } },
+  {
+    type: "grid",
+    name: "",
+    schema: [
+      { name: "show_insights", selector: { boolean: {} } },
+      { name: "show_graph", selector: { boolean: {} } },
+      { name: "compact", selector: { boolean: {} } },
+      { name: "hours", selector: { number: { min: 1, max: 168, mode: "box" } } },
+    ],
+  },
+];
+
+const LABELS: Record<string, StringKey> = {
+  entity: "editor_entity",
+  name: "editor_name",
+  heating_power: "editor_heating_power",
+  heating_energy: "editor_heating_energy",
+  show_insights: "editor_show_insights",
+  show_graph: "editor_show_graph",
+  compact: "editor_compact",
+  hours: "editor_hours",
+};
+
+/** Visual editor, built on Home Assistant's own `ha-form`. */
+export class LoxoneRoomControllerCardEditor extends LitElement {
+  static properties = {
+    hass: { attribute: false },
+    _config: { state: true },
+  };
+
+  hass?: HomeAssistant;
+  private _config?: RoomControllerCardConfig;
+
+  setConfig(config: RoomControllerCardConfig): void {
+    this._config = config;
+  }
+
+  protected render() {
+    if (!this.hass || !this._config) return nothing;
+    const data = { show_graph: true, show_insights: true, compact: false, hours: 24, ...this._config };
+    return html`
+      <ha-form
+        .hass=${this.hass}
+        .data=${data}
+        .schema=${SCHEMA}
+        .computeLabel=${(field: { name: string }) =>
+          LABELS[field.name] ? localize(this.hass, LABELS[field.name]) : field.name}
+        @value-changed=${this._changed}
+      ></ha-form>
+    `;
+  }
+
+  private _changed(ev: CustomEvent<{ value: RoomControllerCardConfig }>): void {
+    ev.stopPropagation();
+    const config = { ...ev.detail.value };
+    for (const key of ["name", "heating_power", "heating_energy"] as const) {
+      if (!config[key]) delete config[key];
+    }
+    this.dispatchEvent(
+      new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }),
+    );
+  }
+}

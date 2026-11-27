@@ -12,6 +12,7 @@ export interface HassEntityState {
 export interface HassEntityRegistryEntry {
   entity_id: string;
   device_id?: string | null;
+  area_id?: string | null;
   platform?: string;
   hidden?: boolean;
   entity_category?: string | null;
@@ -24,15 +25,28 @@ export interface HassDevice {
   name_by_user?: string | null;
   model?: string | null;
   manufacturer?: string | null;
+  area_id?: string | null;
+}
+
+export interface HassArea {
+  area_id: string;
+  name: string;
 }
 
 export interface HomeAssistant {
   states: Record<string, HassEntityState>;
   entities: Record<string, HassEntityRegistryEntry>;
   devices: Record<string, HassDevice>;
+  areas?: Record<string, HassArea>;
   locale?: { language?: string };
   language?: string;
-  formatEntityState?: (stateObj: HassEntityState, state?: string) => string;
+  config?: { unit_system?: { temperature?: string } };
+  callWS?: <T>(message: Record<string, unknown>) => Promise<T>;
+  callService?: (
+    domain: string,
+    service: string,
+    data?: Record<string, unknown>,
+  ) => Promise<unknown>;
 }
 
 export interface LovelaceCardConfig {

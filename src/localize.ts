@@ -23,6 +23,46 @@ const STRINGS = {
     editor_shorten_names: "Shorten load names (drop the common prefix)",
     card_name: "Loxone Load Manager",
     card_description: "Load Manager in the style of the Loxone app: power against the limit and the state of every load.",
+    rc_card_name: "Loxone Room Controller",
+    rc_card_description: "Intelligent room controller in the style of the Loxone app, with trend, time to target and heating history.",
+    rc_target: "Target",
+    rc_heating: "Heating",
+    rc_cooling: "Cooling",
+    rc_idle: "Holding",
+    rc_off: "Off",
+    rc_schedule: "Schedule",
+    rc_window: "Window open",
+    rc_load_shedding: "Locked by load management",
+    rc_override: "Overridden",
+    rc_eta: "Reaches {target} in ~{time}",
+    rc_eta_hold: "At target",
+    rc_trend: "{trend} °C/h",
+    rc_heating_share: "Heated {share} of the last {span}",
+    rc_power_now: "{power} now",
+    rc_energy_today: "{energy} today",
+    rc_humidity_dry: "Dry air",
+    rc_humidity_humid: "Humid",
+    rc_humidity_ok: "Humidity OK",
+    rc_humidity_short: "RH",
+    rc_comfort_delta: "{delta} from comfort",
+    rc_missing: "Select a Loxone room controller (climate entity).",
+    reason_presence: "Presence",
+    reason_comfort: "Comfort override",
+    reason_eco: "Eco override",
+    reason_ecoplus: "Eco+ override",
+    reason_heatup: "Pre-heating",
+    reason_cooldown: "Pre-cooling",
+    reason_source: "Overridden by source",
+    reason_manual: "Manual",
+    reason_pause: "Pause timer",
+    editor_entity: "Room controller",
+    editor_name: "Name (optional)",
+    editor_heating_power: "Heating power sensor (optional)",
+    editor_heating_energy: "Heating energy sensor (optional)",
+    editor_show_graph: "Show history graph",
+    editor_show_insights: "Show insights",
+    editor_compact: "Compact",
+    editor_hours: "Hours of history",
   },
   nb: {
     average_power: "Snitteffekt",
@@ -46,6 +86,46 @@ const STRINGS = {
     editor_shorten_names: "Forkort lastnavn (fjern felles prefiks)",
     card_name: "Loxone lastfordeling",
     card_description: "Lastfordeling i stil med Loxone-appen: effekt mot grensen og status for hver last.",
+    rc_card_name: "Loxone romkontroller",
+    rc_card_description: "Intelligent romkontroller i stil med Loxone-appen, med trend, tid til måltemperatur og varmehistorikk.",
+    rc_target: "Mål",
+    rc_heating: "Varmer",
+    rc_cooling: "Kjøler",
+    rc_idle: "Holder",
+    rc_off: "Av",
+    rc_schedule: "Tidsplan",
+    rc_window: "Vindu åpent",
+    rc_load_shedding: "Sperret av lastfordeling",
+    rc_override: "Overstyrt",
+    rc_eta: "Når {target} om ca. {time}",
+    rc_eta_hold: "På måltemperatur",
+    rc_trend: "{trend} °C/t",
+    rc_heating_share: "Varmet {share} av siste {span}",
+    rc_power_now: "{power} nå",
+    rc_energy_today: "{energy} i dag",
+    rc_humidity_dry: "Tørr luft",
+    rc_humidity_humid: "Fuktig",
+    rc_humidity_ok: "Fuktighet OK",
+    rc_humidity_short: "RF",
+    rc_comfort_delta: "{delta} fra komfort",
+    rc_missing: "Velg en Loxone-romkontroller (climate-entitet).",
+    reason_presence: "Tilstedeværelse",
+    reason_comfort: "Komfort-overstyring",
+    reason_eco: "Eco-overstyring",
+    reason_ecoplus: "Eco+-overstyring",
+    reason_heatup: "Forvarming",
+    reason_cooldown: "Forkjøling",
+    reason_source: "Overstyrt av kilde",
+    reason_manual: "Manuell",
+    reason_pause: "Pausetimer",
+    editor_entity: "Romkontroller",
+    editor_name: "Navn (valgfritt)",
+    editor_heating_power: "Sensor for varmeeffekt (valgfri)",
+    editor_heating_energy: "Sensor for varmeenergi (valgfri)",
+    editor_show_graph: "Vis historikkgraf",
+    editor_show_insights: "Vis innsikt",
+    editor_compact: "Kompakt",
+    editor_hours: "Timer historikk",
   },
 } as const;
 
@@ -76,4 +156,26 @@ export function formatKw(
   if (value === null) return "– kW";
   const lang = language(hass) === "nb" ? "nb-NO" : "en-US";
   return `${value.toLocaleString(lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kW`;
+}
+
+/** A number in the user's language, with a fixed number of decimals. */
+export function formatNumber(
+  hass: Pick<HomeAssistant, "locale" | "language"> | undefined,
+  value: number,
+  decimals = 1,
+): string {
+  const lang = language(hass) === "nb" ? "nb-NO" : "en-US";
+  return value.toLocaleString(lang, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+}
+
+/** "45 min" or "1 h 20 min" ("1 t 20 min" in Norwegian). */
+export function formatMinutes(
+  hass: Pick<HomeAssistant, "locale" | "language"> | undefined,
+  minutes: number,
+): string {
+  const hour = language(hass) === "nb" ? "t" : "h";
+  if (minutes < 60) return `${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `${h} ${hour} ${m} min` : `${h} ${hour}`;
 }

@@ -1,0 +1,240 @@
+/**
+ * View model and analysis for a Loxone Intelligent Room Controller (PyLoxone
+ * `IRoomControllerV2`: a `climate` entity plus, on the same device, an
+ * override-reason sensor, comfort temperature sensors and a comfort override
+ * switch).
+ *
+ * Kept free of Lit and the DOM so it can be unit tested.
+ */
+
+import type { HassEntityState, HomeAssistant } from "../types";
+
+export const ROOM_CONTROLLER_MODEL = "RoomControllerV2";
+
+/** Override reasons as PyLoxone names them (sensor.py, OVERRIDE_REASONS). */
+export const OVERRIDE_REASON = {
+  none: "None",
+  presence: "Presence",
+  window: "Window Open",
+  comfort: "Comfort Override",
+  eco: "Eco Override",
+  ecoPlus: "Eco+ Override",
+  heatUp: "Prepare State Heat Up",
+  coolDown: "Prepare State Cool Down",
+  source: "Overridden by source",
+  manual: "Manual",
+  pause: "Pause timer",
+  loadShedding: "Load shedding",
+} as const;
+
+export interface RoomSiblings {
+  overrideReason?: string;
+  comfortTemperature?: string;
+  comfortTemperatureCool?: string;
+  comfortOverride?: string;
+}
+
+export interface RoomView {
+  entityId: string;
+  name: string;
+  available: boolean;
+  current: number | null;
+  target: number | null;
+  humidity: number | null;
+  co2: number | null;
+  hvacMode: string | null;
+  hvacAction: string | null;
+  presetMode: string | null;
+  presetModes: string[];
+  hvacModes: string[];
+  minTemp: number;
+  maxTemp: number;
+  step: number;
+  overridden: boolean;
+  overrideReason: string | null;
+  comfortTemperature: number | null;
+  windowOpen: boolean;
+  loadShedding: boolean;
+  demand: number | null;
+  siblings: RoomSiblings;
+}
+
+const num = (value: unknown): number | null => {
+  const n = typeof value === "number" ? value : Number.parseFloat(String(value));
+  return Number.isFinite(n) ? n : null;
+};
+
+const stateNum = (state: HassEntityState | undefined) => (state ? num(state.state) : null);
+
+/** Siblings of the climate entity on its device, recognised by their kind, not their id. */
+export function findSiblings(hass: HomeAssistant, entityId: string): RoomSiblings {
+  const deviceId = hass.entities[entityId]?.device_id;
+  if (!deviceId) return {};
+  const siblings: RoomSiblings = {};
+  for (const entry of Object.values(hass.entities)) {
+    if (entry.device_id !== deviceId || entry.entity_id === entityId) continue;
+    const state = hass.states[entry.entity_id];
+    if (!state) continue;
+    const id = entry.entity_id;
+    const options = state.attributes.options;
+    if (id.startsWith("sensor.") && Array.isArray(options) && options.includes(OVERRIDE_REASON.window)) {
+      siblings.overrideReason = id;
+    } else if (id.startsWith("sensor.") && state.attributes.device_class === "temperature") {
+      if (/cool$/i.test(id) || /cool$/i.test(String(state.attributes.friendly_name ?? ""))) {
+        siblings.comfortTemperatureCool = id;
+      } else {
+        siblings.comfortTemperature = id;
+      }
+    } else if (id.startsWith("switch.")) {
+      siblings.comfortOverride = id;
+    }
+  }
+  return siblings;
+}
+
+/** Name of the room: the area of the entity or its device, else the device name. */
+export function roomName(hass: HomeAssistant, entityId: string): string {
+  const entry = hass.entities[entityId];
+  const device = entry?.device_id ? hass.devices[entry.device_id] : undefined;
+  const areaId = entry?.area_id || device?.area_id;
+  const area = areaId ? hass.areas?.[areaId]?.name : undefined;
+  return (
+    area ||
+    device?.name_by_user ||
+    String(hass.states[entityId]?.attributes.friendly_name ?? "") ||
+    device?.name ||
+    entityId
+  );
+}
+
+export function buildRoomView(hass: HomeAssistant, entityId: string): RoomView | undefined {
+  const state = hass.states[entityId];
+  if (!state) return undefined;
+  const a = state.attributes;
+  const siblings = findSiblings(hass, entityId);
+  const reasonState = siblings.overrideReason ? hass.states[siblings.overrideReason] : undefined;
+  const reason = reasonState && reasonState.state !== OVERRIDE_REASON.none ? reasonState.state : null;
+  const preset = typeof a.preset_mode === "string" ? a.preset_mode : null;
+  return {
+    entityId,
+    name: roomName(hass, entityId),
+    available: state.state !== "unavailable" && state.state !== "unknown",
+    current: num(a.current_temperature),
+    target: num(a.temperature),
+    humidity: num(a.current_humidity),
+    co2: num(a.co2),
+    hvacMode: state.state,
+    hvacAction: typeof a.hvac_action === "string" ? a.hvac_action : null,
+    presetMode: preset,
+    presetModes: Array.isArray(a.preset_modes) ? (a.preset_modes as string[]) : [],
+    hvacModes: Array.isArray(a.hvac_modes) ? (a.hvac_modes as string[]) : [],
+    minTemp: num(a.min_temp) ?? 5,
+    maxTemp: num(a.max_temp) ?? 35,
+    step: num(a.target_temp_step) ?? 0.5,
+    overridden: Boolean(a.is_overridden) || (reason !== null && reason !== OVERRIDE_REASON.presence),
+    overrideReason: reason,
+    comfortTemperature: stateNum(siblings.comfortTemperature ? hass.states[siblings.comfortTemperature] : undefined),
+    windowOpen: reason === OVERRIDE_REASON.window || preset === "paused_door_window",
+    loadShedding: reason === OVERRIDE_REASON.loadShedding,
+    demand: num(a.demand),
+    siblings,
+  };
+}
+
+/** Clamp and round a requested target to the controller's range and step. */
+export function stepTarget(view: Pick<RoomView, "minTemp" | "maxTemp" | "step">, value: number): number {
+  const stepped = Math.round(value / view.step) * view.step;
+  return Math.min(Math.max(Number(stepped.toFixed(2)), view.minTemp), view.maxTemp);
+}
+
+// --- History analysis --------------------------------------------------------
+
+/** One recorded state of the climate entity. */
+export interface Sample {
+  /** Milliseconds since the epoch. */
+  t: number;
+  current: number | null;
+  target: number | null;
+  heating: boolean;
+}
+
+/** Turn a `history/history_during_period` row list into samples. */
+export function samplesFromHistory(
+  rows: Array<{ s?: string; a?: Record<string, unknown>; lu?: number; lc?: number }>,
+): Sample[] {
+  const samples: Sample[] = [];
+  let attributes: Record<string, unknown> = {};
+  for (const row of rows) {
+    if (row.a) attributes = row.a;
+    const seconds = row.lu ?? row.lc;
+    if (seconds === undefined) continue;
+    samples.push({
+      t: seconds * 1000,
+      current: num(attributes.current_temperature),
+      target: num(attributes.temperature),
+      heating: attributes.hvac_action === "heating",
+    });
+  }
+  return samples;
+}
+
+/**
+ * Share of the window in which the room was heating, 0..1. Each sample holds
+ * until the next one; the last holds until `now`.
+ */
+export function heatingShare(samples: Sample[], start: number, now: number): number | null {
+  if (!samples.length || now <= start) return null;
+  let heating = 0;
+  for (let i = 0; i < samples.length; i += 1) {
+    const from = Math.max(samples[i].t, start);
+    const to = Math.min(i + 1 < samples.length ? samples[i + 1].t : now, now);
+    if (to > from && samples[i].heating) heating += to - from;
+  }
+  const covered = now - Math.max(samples[0].t, start);
+  return covered > 0 ? heating / covered : null;
+}
+
+/**
+ * Rate of change of the room temperature in °C per hour, by least squares
+ * over the samples of the last `windowMs`. Needs a spread of at least 15 min.
+ */
+export function temperatureTrend(samples: Sample[], now: number, windowMs = 60 * 60 * 1000): number | null {
+  const points = samples.filter((s) => s.current !== null && s.t >= now - windowMs && s.t <= now);
+  if (points.length < 3) return null;
+  const span = points[points.length - 1].t - points[0].t;
+  if (span < 15 * 60 * 1000) return null;
+  const xs = points.map((p) => (p.t - points[0].t) / 3_600_000);
+  const ys = points.map((p) => p.current as number);
+  const mx = xs.reduce((s, x) => s + x, 0) / xs.length;
+  const my = ys.reduce((s, y) => s + y, 0) / ys.length;
+  let sxy = 0;
+  let sxx = 0;
+  for (let i = 0; i < xs.length; i += 1) {
+    sxy += (xs[i] - mx) * (ys[i] - my);
+    sxx += (xs[i] - mx) ** 2;
+  }
+  return sxx > 0 ? sxy / sxx : null;
+}
+
+/**
+ * Minutes until the room reaches its target at the current trend, or null if
+ * it is already there, moving away from it, or the trend is too flat.
+ */
+export function minutesToTarget(current: number | null, target: number | null, trend: number | null): number | null {
+  if (current === null || target === null || trend === null) return null;
+  const gap = target - current;
+  if (Math.abs(gap) < 0.25) return null;
+  if (Math.abs(trend) < 0.1 || Math.sign(gap) !== Math.sign(trend)) return null;
+  const minutes = (gap / trend) * 60;
+  return minutes > 0 && minutes < 24 * 60 ? Math.round(minutes) : null;
+}
+
+export type HumidityLevel = "dry" | "ok" | "humid";
+
+/** Indoor comfort band of 30-60 % relative humidity. */
+export function humidityLevel(humidity: number | null): HumidityLevel | null {
+  if (humidity === null) return null;
+  if (humidity < 30) return "dry";
+  if (humidity > 60) return "humid";
+  return "ok";
+}
