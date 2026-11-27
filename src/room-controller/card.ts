@@ -62,6 +62,29 @@ const MODE_COLORS = ["var(--lx-green)", "var(--lx-eco)", "var(--lx-protect)", "v
 // Loxone shows a fixed setpoint (a temperature set by hand) in yellow.
 const FIXED_COLOR = "var(--lx-fixed)";
 
+const HVAC_ICONS: Record<string, string> = {
+  auto: "mdi:thermostat-auto",
+  heat: "mdi:fire",
+  cool: "mdi:snowflake",
+  heat_cool: "mdi:sun-snowflake-variant",
+  off: "mdi:power",
+};
+
+const HVAC_KEYS: Record<string, StringKey> = {
+  auto: "lx_hvac_auto",
+  heat: "lx_hvac_heat",
+  cool: "lx_hvac_cool",
+  heat_cool: "lx_hvac_heat_cool",
+  off: "rc_off",
+};
+
+/** Auto first and off last, like Home Assistant's own mode menu. */
+const HVAC_ORDER = ["auto", "heat", "cool", "heat_cool", "off"];
+const hvacOrder = (mode: string) => {
+  const index = HVAC_ORDER.indexOf(mode);
+  return index < 0 ? HVAC_ORDER.length - 1 : index;
+};
+
 const startOfDay = (now: number) => {
   const d = new Date(now);
   d.setHours(0, 0, 0, 0);
@@ -84,7 +107,7 @@ export class LoxoneRoomControllerCard extends LitElement {
   private _pending?: number;
   private _samples: Sample[] = [];
   private _energyToday: number | null = null;
-  private _menuOpen = false;
+  private _menuOpen: "hvac" | "preset" | null = null;
   private _graphOpen = true;
   private _sendTimer?: number;
   private _refreshTimer?: number;
@@ -271,8 +294,22 @@ export class LoxoneRoomControllerCard extends LitElement {
     return MODE_COLORS[index >= 0 ? Math.min(index, MODE_COLORS.length - 1) : MODE_COLORS.length - 1];
   }
 
+  private _toggleMenu(menu: "hvac" | "preset"): void {
+    this._menuOpen = this._menuOpen === menu ? null : menu;
+  }
+
+  private _hvacLabel(mode: string): string {
+    const key = HVAC_KEYS[mode];
+    return key ? this._t(key) : mode;
+  }
+
+  private _selectHvac(mode: string): void {
+    this._menuOpen = null;
+    this._call("set_hvac_mode", { hvac_mode: mode });
+  }
+
   private _selectMode(view: RoomView, mode: string): void {
-    this._menuOpen = false;
+    this._menuOpen = null;
     const auto = view.hvacModes.includes("auto") ? "auto" : view.hvacModes.find((m) => m !== "off");
     if (mode === "off") {
       this._call("set_hvac_mode", { hvac_mode: "off" });
@@ -363,43 +400,67 @@ export class LoxoneRoomControllerCard extends LitElement {
       tone = "cool";
     }
     const mode = off ? "off" : view.presetMode;
-    const modes = [...view.presetModes.filter((m) => m !== "paused_door_window")];
-    if (view.hvacModes.includes("off")) modes.push("off");
+    const presets = view.presetModes.filter((m) => m !== "paused_door_window");
+    const hvac = view.hvacMode ?? "off";
 
     return html`
       <div class="pills">
-        <button class="pill status ${tone}" @click=${() => this._moreInfo(view.entityId)}>
-          <ha-icon icon=${icon}></ha-icon>
-          <span>${this._t(key)}</span>
-          <ha-icon class="chevron" icon="mdi:chevron-right"></ha-icon>
-        </button>
         <div class="menu-anchor">
           <button
-            class="pill"
+            class="pill status ${tone}"
             aria-haspopup="listbox"
-            aria-expanded=${this._menuOpen ? "true" : "false"}
-            @click=${() => (this._menuOpen = !this._menuOpen)}
+            aria-expanded=${this._menuOpen === "hvac" ? "true" : "false"}
+            @click=${() => this._toggleMenu("hvac")}
           >
-            <ha-icon icon="mdi:calendar-blank-outline"></ha-icon>
-            <span>${this._modeLabel(mode)}</span>
-            <ha-icon class="chevron" icon=${this._menuOpen ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
+            <ha-icon icon=${icon}></ha-icon>
+            <span>${this._t(key)}</span>
+            <ha-icon class="chevron" icon=${this._menuOpen === "hvac" ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
           </button>
-          ${this._menuOpen
-            ? html`<div class="menu" role="listbox" aria-label=${this._t("lx_modes")}>
-                ${modes.map(
+          ${this._menuOpen === "hvac"
+            ? html`<div class="menu" role="listbox" aria-label=${this._t("lx_hvac_mode")}>
+                ${[...view.hvacModes].sort((x, y) => hvacOrder(x) - hvacOrder(y)).map(
                   (m) => html`<button
-                    class="menu-item ${m === mode ? "selected" : ""}"
+                    class="menu-item ${m === hvac ? "selected" : ""}"
                     role="option"
-                    aria-selected=${m === mode ? "true" : "false"}
-                    @click=${() => this._selectMode(view, m)}
+                    aria-selected=${m === hvac ? "true" : "false"}
+                    @click=${() => this._selectHvac(m)}
                   >
-                    <span class="dot" style=${`background: ${this._modeColor(view, m)}`}></span>
-                    ${this._modeLabel(m)}
+                    <ha-icon icon=${HVAC_ICONS[m] ?? "mdi:thermostat"}></ha-icon>
+                    ${this._hvacLabel(m)}
                   </button>`,
                 )}
               </div>`
             : nothing}
         </div>
+        ${presets.length
+          ? html`<div class="menu-anchor">
+              <button
+                class="pill"
+                aria-haspopup="listbox"
+                aria-expanded=${this._menuOpen === "preset" ? "true" : "false"}
+                @click=${() => this._toggleMenu("preset")}
+              >
+                <ha-icon icon="mdi:calendar-blank-outline"></ha-icon>
+                <span>${this._modeLabel(mode)}</span>
+                <ha-icon class="chevron" icon=${this._menuOpen === "preset" ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
+              </button>
+              ${this._menuOpen === "preset"
+                ? html`<div class="menu" role="listbox" aria-label=${this._t("lx_modes")}>
+                    ${presets.map(
+                      (m) => html`<button
+                        class="menu-item ${m === mode ? "selected" : ""}"
+                        role="option"
+                        aria-selected=${m === mode ? "true" : "false"}
+                        @click=${() => this._selectMode(view, m)}
+                      >
+                        <span class="dot" style=${`background: ${this._modeColor(view, m)}`}></span>
+                        ${this._modeLabel(m)}
+                      </button>`,
+                    )}
+                  </div>`
+                : nothing}
+            </div>`
+          : nothing}
       </div>
       ${view.overrideReason && !view.loadShedding && !view.windowOpen
         ? html`<div class="reason" @click=${() => this._moreInfo(view.siblings.overrideReason)}>
@@ -824,6 +885,13 @@ export class LoxoneRoomControllerCard extends LitElement {
       border-radius: 6px;
       cursor: pointer;
       color: var(--primary-text-color);
+    }
+    .menu-item ha-icon {
+      --mdc-icon-size: 20px;
+      color: var(--secondary-text-color);
+    }
+    .menu-item.selected ha-icon {
+      color: var(--primary-color);
     }
     .menu-item:hover,
     .menu-item.selected {
