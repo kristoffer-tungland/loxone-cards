@@ -27,11 +27,11 @@ Requires the PyLoxone `LoadManager` entities ([JoDehli/PyLoxone#580](https://git
 
 ![Room Controller cards: two full cards and compact tiles, dark theme](docs/images/room-controller-view-dark-nb.png)
 
-For the Intelligent Room Controller (`IRoomControllerV2`). Like the Loxone app:
+For the Intelligent Room Controller (`IRoomControllerV2`), laid out like the Loxone app:
 
-- A dial with the room temperature, the target and the comfort temperature, and − / + buttons (changes are sent after a short pause, so several taps make one change).
-- The timer modes of the controller (comfort, eco, building protection, …) and off.
-- The state: heating, window open, the override reason, and **locked by load management** when the Load Manager has shed the room's heating.
+- The room temperature in large type (26°,7), a status pill (heating, holding, window open, **locked by load management**) and a mode pill that opens the controller's timer modes (comfort, eco, building protection, …) and off.
+- The target with − / + (changes are sent after a short pause, so several taps make one change) and a 00–24 bar with today's modes and the time now. PyLoxone does not expose the Loxone schedule, so the bar shows today's modes so far ("Comfort since 06:00").
+- "Room conditions" tiles and "Room history" with temperature statistics and the activity log.
 
 Things neither the Loxone app nor Home Assistant's thermostat card shows:
 
@@ -40,7 +40,7 @@ Things neither the Loxone app nor Home Assistant's thermostat card shows:
 - **Heating share**: how much of the last 24 h the room was heating.
 - **Heating power now and energy today**, from a power and an energy sensor you link to the room (for example the meter of the floor heating).
 - **Deviation from the comfort temperature** and a hint for dry or humid air.
-- A **history graph** of the room temperature with the target as a step line and the heating periods shaded.
+- **Temperature statistics** inline: the room temperature with the target as a step line and the heating periods shaded.
 - A **compact** tile for an overview of all rooms.
 
 ```yaml

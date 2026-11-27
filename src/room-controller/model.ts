@@ -156,6 +156,8 @@ export interface Sample {
   current: number | null;
   target: number | null;
   heating: boolean;
+  /** Active timer mode (preset) or "off". */
+  mode: string | null;
 }
 
 /** Turn a `history/history_during_period` row list into samples. */
@@ -173,6 +175,7 @@ export function samplesFromHistory(
       current: num(attributes.current_temperature),
       target: num(attributes.temperature),
       heating: attributes.hvac_action === "heating",
+      mode: row.s === "off" ? "off" : typeof attributes.preset_mode === "string" ? attributes.preset_mode : null,
     });
   }
   return samples;
@@ -237,4 +240,33 @@ export function humidityLevel(humidity: number | null): HumidityLevel | null {
   if (humidity < 30) return "dry";
   if (humidity > 60) return "humid";
   return "ok";
+}
+
+export interface ModeSegment {
+  mode: string | null;
+  from: number;
+  to: number;
+}
+
+/** Consecutive spans of the same mode between `start` and `now`. */
+export function modeSegments(samples: Sample[], start: number, now: number): ModeSegment[] {
+  const segments: ModeSegment[] = [];
+  for (let i = 0; i < samples.length; i += 1) {
+    const from = Math.max(samples[i].t, start);
+    const to = Math.min(i + 1 < samples.length ? samples[i + 1].t : now, now);
+    if (to <= from) continue;
+    const last = segments[segments.length - 1];
+    if (last && last.mode === samples[i].mode && last.to >= from) last.to = to;
+    else segments.push({ mode: samples[i].mode, from, to });
+  }
+  return segments;
+}
+
+/** Split a temperature into the whole degrees and the first decimal, as Loxone shows it. */
+export function splitTemperature(value: number): { whole: string; decimal: string } {
+  const rounded = Math.round(value * 10) / 10;
+  const whole = Math.trunc(rounded);
+  const decimal = Math.round(Math.abs(rounded - whole) * 10);
+  const sign = rounded < 0 && whole === 0 ? "-" : "";
+  return { whole: `${sign}${whole}`, decimal: String(decimal) };
 }

@@ -1,6 +1,15 @@
 import { LitElement, css, html, nothing, svg, type PropertyValues } from "lit";
 
-import { formatKw, formatMinutes, formatNumber, localize, type StringKey } from "../localize";
+import {
+  formatKw,
+  formatMinutes,
+  formatNumber,
+  formatTime,
+  formatWeekdayTime,
+  language,
+  localize,
+  type StringKey,
+} from "../localize";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 import {
   OVERRIDE_REASON,
@@ -9,7 +18,9 @@ import {
   heatingShare,
   humidityLevel,
   minutesToTarget,
+  modeSegments,
   samplesFromHistory,
+  splitTemperature,
   stepTarget,
   temperatureTrend,
   type RoomView,
@@ -32,6 +43,7 @@ export interface RoomControllerCardConfig extends LovelaceCardConfig {
 
 const REFRESH_MS = 5 * 60 * 1000;
 const SEND_DELAY_MS = 1200;
+const DAY_MS = 24 * 3_600_000;
 
 const REASON_KEYS: Record<string, StringKey> = {
   [OVERRIDE_REASON.presence]: "reason_presence",
@@ -45,19 +57,13 @@ const REASON_KEYS: Record<string, StringKey> = {
   [OVERRIDE_REASON.pause]: "reason_pause",
 };
 
-// Dial geometry: a 270° arc open at the bottom.
-const DIAL = { cx: 100, cy: 100, r: 80, start: 135, sweep: 270 };
+/** Colour of a timer mode on the day bar, by its position in the controller's list. */
+const MODE_COLORS = ["var(--lx-green)", "var(--lx-eco)", "var(--lx-protect)", "var(--lx-other)"];
 
-const polar = (deg: number, r = DIAL.r) => {
-  const rad = (deg * Math.PI) / 180;
-  return { x: DIAL.cx + r * Math.cos(rad), y: DIAL.cy + r * Math.sin(rad) };
-};
-
-const arc = (from: number, to: number) => {
-  const a = polar(from);
-  const b = polar(to);
-  const large = to - from > 180 ? 1 : 0;
-  return `M ${a.x.toFixed(2)} ${a.y.toFixed(2)} A ${DIAL.r} ${DIAL.r} 0 ${large} 1 ${b.x.toFixed(2)} ${b.y.toFixed(2)}`;
+const startOfDay = (now: number) => {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
 };
 
 export class LoxoneRoomControllerCard extends LitElement {
@@ -67,6 +73,8 @@ export class LoxoneRoomControllerCard extends LitElement {
     _pending: { state: true },
     _samples: { state: true },
     _energyToday: { state: true },
+    _menuOpen: { state: true },
+    _graphOpen: { state: true },
   };
 
   hass?: HomeAssistant;
@@ -74,6 +82,8 @@ export class LoxoneRoomControllerCard extends LitElement {
   private _pending?: number;
   private _samples: Sample[] = [];
   private _energyToday: number | null = null;
+  private _menuOpen = false;
+  private _graphOpen = true;
   private _sendTimer?: number;
   private _refreshTimer?: number;
   private _loadedFor?: string;
@@ -99,6 +109,7 @@ export class LoxoneRoomControllerCard extends LitElement {
     }
     const changed = config.entity !== this._config?.entity || config.hours !== this._config?.hours;
     this._config = { show_graph: true, show_insights: true, compact: false, hours: 24, ...config };
+    this._graphOpen = this._config.show_graph !== false;
     if (changed) {
       this._loadedFor = undefined;
       this._samples = [];
@@ -106,8 +117,8 @@ export class LoxoneRoomControllerCard extends LitElement {
   }
 
   getCardSize(): number {
-    if (this._config?.compact) return 1;
-    return 6 + (this._config?.show_graph ? 2 : 0) + (this._config?.show_insights ? 1 : 0);
+    if (this._config?.compact) return 2;
+    return 9 + (this._config?.show_insights ? 2 : 0) + (this._config?.show_graph ? 2 : 0);
   }
 
   getGridOptions() {
@@ -152,20 +163,19 @@ export class LoxoneRoomControllerCard extends LitElement {
     const config = this._config;
     if (!hass?.callWS || !config?.entity || config.compact) return;
     if (refresh && !this.isConnected) return;
-    const hours = config.hours ?? 24;
-    const start = new Date(Date.now() - hours * 3_600_000).toISOString();
+    const now = Date.now();
+    // Enough for the history window and for today's mode bar.
+    const from = Math.min(now - (config.hours ?? 24) * 3_600_000, startOfDay(now));
     try {
-      if (config.show_graph || config.show_insights) {
-        const result = await hass.callWS<Record<string, Array<Record<string, never>>>>({
-          type: "history/history_during_period",
-          start_time: start,
-          entity_ids: [config.entity],
-          minimal_response: false,
-          no_attributes: false,
-          significant_changes_only: false,
-        });
-        this._samples = samplesFromHistory(result[config.entity] ?? []);
-      }
+      const result = await hass.callWS<Record<string, Array<Record<string, never>>>>({
+        type: "history/history_during_period",
+        start_time: new Date(from).toISOString(),
+        entity_ids: [config.entity],
+        minimal_response: false,
+        no_attributes: false,
+        significant_changes_only: false,
+      });
+      this._samples = samplesFromHistory(result[config.entity] ?? []);
       if (config.heating_energy && config.show_insights) {
         const stats = await hass.callWS<{ change?: number | null }>({
           type: "recorder/statistic_during_period",
@@ -190,14 +200,14 @@ export class LoxoneRoomControllerCard extends LitElement {
   /** Samples with the live state appended, so trends follow without a reload. */
   private _liveSamples(view: RoomView): Sample[] {
     const now = Date.now();
-    const last = this._samples[this._samples.length - 1];
     const live: Sample = {
       t: now,
       current: view.current,
       target: view.target,
       heating: view.hvacAction === "heating",
+      mode: view.hvacMode === "off" ? "off" : view.presetMode,
     };
-    return last && now - last.t < 1000 ? this._samples : [...this._samples, live];
+    return [...this._samples.filter((s) => s.t < now), live];
   }
 
   private _t(key: StringKey, vars?: Record<string, string | number>): string {
@@ -208,10 +218,25 @@ export class LoxoneRoomControllerCard extends LitElement {
     return value === null ? "–" : `${formatNumber(this.hass, value, decimals)}°`;
   }
 
-  private _moreInfo(entityId: string | undefined): void {
+  /** 26°.7 the way Loxone writes it: big whole degrees, small decimal. */
+  private _bigTemp(value: number | null, cls: string) {
+    if (value === null) return html`<span class=${cls}><span class="whole">–</span></span>`;
+    const { whole, decimal } = splitTemperature(value);
+    return html`<span class=${cls}
+      ><span class="whole">${whole}</span><span class="deg">°</span><span class="decimal"
+        >${language(this.hass) === "nb" ? "," : "."}${decimal}</span
+      ></span
+    >`;
+  }
+
+  private _moreInfo(entityId: string | undefined, view?: "history" | "logbook"): void {
     if (!entityId) return;
     this.dispatchEvent(
-      new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }),
+      new CustomEvent("hass-more-info", {
+        detail: { entityId, ...(view ? { view } : {}) },
+        bubbles: true,
+        composed: true,
+      }),
     );
   }
 
@@ -230,9 +255,29 @@ export class LoxoneRoomControllerCard extends LitElement {
     }, SEND_DELAY_MS);
   }
 
-  private _presetLabel(preset: string): string {
-    if (preset === "schedule") return this._t("rc_schedule");
-    return preset;
+  private _modeLabel(mode: string | null): string {
+    if (mode === "off") return this._t("rc_off");
+    if (mode === "schedule") return this._t("rc_schedule");
+    // No timer mode while a temperature is set by hand.
+    return mode ?? this._t("reason_manual");
+  }
+
+  private _modeColor(view: RoomView, mode: string | null): string {
+    if (mode === "off") return "var(--lx-off)";
+    if (mode === null) return "var(--lx-other)"; // manual temperature
+    const index = view.presetModes.indexOf(mode);
+    return MODE_COLORS[index >= 0 ? Math.min(index, MODE_COLORS.length - 1) : MODE_COLORS.length - 1];
+  }
+
+  private _selectMode(view: RoomView, mode: string): void {
+    this._menuOpen = false;
+    const auto = view.hvacModes.includes("auto") ? "auto" : view.hvacModes.find((m) => m !== "off");
+    if (mode === "off") {
+      this._call("set_hvac_mode", { hvac_mode: "off" });
+      return;
+    }
+    if (view.hvacMode === "off" && auto) this._call("set_hvac_mode", { hvac_mode: auto });
+    this._call("set_preset_mode", { preset_mode: mode });
   }
 
   protected render() {
@@ -245,27 +290,7 @@ export class LoxoneRoomControllerCard extends LitElement {
     return this._config.compact ? this._renderCompact(view, name) : this._renderFull(view, name);
   }
 
-  private _status(view: RoomView) {
-    const chips = [];
-    if (view.hvacMode === "off") chips.push(html`<span class="chip off">${this._t("rc_off")}</span>`);
-    else if (view.hvacAction === "heating") {
-      chips.push(html`<span class="chip heating"><ha-icon icon="mdi:fire"></ha-icon>${this._t("rc_heating")}</span>`);
-    } else if (view.hvacAction === "cooling") {
-      chips.push(html`<span class="chip cooling"><ha-icon icon="mdi:snowflake"></ha-icon>${this._t("rc_cooling")}</span>`);
-    }
-    if (view.loadShedding) {
-      chips.push(html`<span class="chip critical"><ha-icon icon="mdi:power-plug-off"></ha-icon>${this._t("rc_load_shedding")}</span>`);
-    }
-    if (view.windowOpen) {
-      chips.push(html`<span class="chip warning"><ha-icon icon="mdi:window-open-variant"></ha-icon>${this._t("rc_window")}</span>`);
-    }
-    const reasonKey = view.overrideReason ? REASON_KEYS[view.overrideReason] : undefined;
-    if (view.overrideReason && !view.loadShedding && !view.windowOpen) {
-      chips.push(html`<span class="chip info" @click=${() => this._moreInfo(view.siblings.overrideReason)}
-        >${reasonKey ? this._t(reasonKey) : view.overrideReason}</span>`);
-    }
-    return chips;
-  }
+  // --- Compact tile -------------------------------------------------------------
 
   private _renderCompact(view: RoomView, name: string) {
     const heating = view.hvacAction === "heating";
@@ -273,201 +298,303 @@ export class LoxoneRoomControllerCard extends LitElement {
       <ha-card class="compact" @click=${() => this._moreInfo(view.entityId)}>
         <div class="compact-head">
           <span class="compact-name">${name}</span>
-          <ha-icon class=${heating ? "heating-icon" : "idle-icon"} icon=${heating ? "mdi:fire" : "mdi:thermometer"}></ha-icon>
+          ${heating ? html`<ha-icon class="flame" icon="mdi:fire"></ha-icon>` : nothing}
         </div>
         <div class="compact-body">
-          <span class="compact-temp">${this._temp(view.current)}</span>
+          ${this._bigTemp(view.current, "temp-medium")}
           <span class="compact-sub">
             ${view.loadShedding
               ? html`<span class="critical-text">${this._t("rc_load_shedding")}</span>`
               : view.windowOpen
                 ? this._t("rc_window")
-                : html`→ ${this._temp(view.target)}`}
+                : html`<span
+                      class="dot small"
+                      style=${`background: ${this._modeColor(view, view.hvacMode === "off" ? "off" : view.presetMode)}`}
+                      title=${this._modeLabel(view.hvacMode === "off" ? "off" : view.presetMode)}
+                    ></span
+                    >${view.hvacMode === "off" ? this._t("rc_off") : this._temp(view.target)}`}
           </span>
         </div>
       </ha-card>
     `;
   }
 
+  // --- Full card ----------------------------------------------------------------
+
   private _renderFull(view: RoomView, name: string) {
-    const target = this._pending ?? view.target;
     return html`
       <ha-card>
-        <div class="header">
-          <div class="title" @click=${() => this._moreInfo(view.entityId)}>${name}</div>
-          <div class="chips">${this._status(view)}</div>
-        </div>
-        ${this._renderDial(view, target)}
-        ${this._renderModes(view)}
-        ${this._config!.show_insights ? this._renderInsights(view) : nothing}
-        ${this._config!.show_graph ? this._renderGraph(view) : nothing}
+        <div class="room" @click=${() => this._moreInfo(view.entityId)}>${name}</div>
+        <div class="hero" @click=${() => this._moreInfo(view.entityId)}>${this._bigTemp(view.current, "temp-hero")}</div>
+        ${this._renderPills(view)}
+        ${this._renderControl(view)}
+        ${this._config!.show_insights ? this._renderConditions(view) : nothing}
+        ${this._renderHistory(view)}
       </ha-card>
     `;
   }
 
-  private _renderDial(view: RoomView, target: number | null) {
-    // Show a comfortable range around the values rather than 5-40 °C.
-    const values = [view.current, target, view.comfortTemperature].filter((v): v is number => v !== null);
-    const lo = Math.max(view.minTemp, Math.floor(Math.min(15, ...values) - 1));
-    const hi = Math.min(view.maxTemp, Math.ceil(Math.max(28, ...values) + 1));
-    const angle = (v: number) => DIAL.start + (Math.min(Math.max(v, lo), hi) - lo) / (hi - lo) * DIAL.sweep;
-    const end = DIAL.start + DIAL.sweep;
+  private _renderPills(view: RoomView) {
     const off = view.hvacMode === "off";
-    const heating = view.hvacAction === "heating";
-    const cooling = view.hvacAction === "cooling";
-    const tone = off ? "off" : heating ? "heating" : cooling ? "cooling" : "idle";
-    const cur = view.current !== null ? angle(view.current) : null;
-    const tgt = target !== null ? angle(target) : null;
-    const comfort = view.comfortTemperature !== null ? angle(view.comfortTemperature) : null;
-    const segment =
-      cur !== null && tgt !== null && Math.abs(tgt - cur) > 0.5 ? arc(Math.min(cur, tgt), Math.max(cur, tgt)) : null;
-    const delta =
-      view.comfortTemperature !== null && target !== null && Math.abs(target - view.comfortTemperature) >= 0.25
-        ? target - view.comfortTemperature
-        : null;
+    let icon = "mdi:thermometer-check";
+    let key: StringKey = "lx_status_idle";
+    let tone = "";
+    if (off) {
+      icon = "mdi:power";
+      key = "lx_status_off";
+    } else if (view.loadShedding) {
+      icon = "mdi:power-plug-off";
+      key = "rc_load_shedding";
+      tone = "critical";
+    } else if (view.windowOpen) {
+      icon = "mdi:window-open-variant";
+      key = "rc_window";
+      tone = "warning";
+    } else if (view.hvacAction === "heating") {
+      icon = "mdi:fire";
+      key = "lx_status_heating";
+      tone = "heat";
+    } else if (view.hvacAction === "cooling") {
+      icon = "mdi:snowflake";
+      key = "lx_status_cooling";
+      tone = "cool";
+    }
+    const mode = off ? "off" : view.presetMode;
+    const modes = [...view.presetModes.filter((m) => m !== "paused_door_window")];
+    if (view.hvacModes.includes("off")) modes.push("off");
 
     return html`
-      <div class="dial-wrap">
-        <div class="dial ${tone}" @click=${() => this._moreInfo(view.entityId)}>
-          <svg viewBox="0 0 200 175" role="img" aria-label=${`${this._temp(view.current)} → ${this._temp(target)}`}>
-            <path class="track" d=${arc(DIAL.start, end)}></path>
-            ${segment ? svg`<path class="segment" d=${segment}></path>` : nothing}
-            ${comfort !== null
-              ? svg`<circle class="comfort" cx=${polar(comfort, DIAL.r + 13).x} cy=${polar(comfort, DIAL.r + 13).y} r="2.5"></circle>`
-              : nothing}
-            ${cur !== null ? svg`<circle class="current" cx=${polar(cur).x} cy=${polar(cur).y} r="5"></circle>` : nothing}
-            ${tgt !== null ? svg`<circle class="target" cx=${polar(tgt).x} cy=${polar(tgt).y} r="9"></circle>` : nothing}
-            <text class="big" x="100" y="102" text-anchor="middle">${this._temp(view.current)}</text>
-            <text class="small" x="100" y="128" text-anchor="middle">
-              ${this._t("rc_target")} ${this._temp(target)}${this._pending !== undefined ? " …" : ""}
-            </text>
-            ${view.humidity !== null
-              ? svg`<text class="small dim" x="100" y="70" text-anchor="middle">${formatNumber(this.hass, view.humidity, 0)} % ${this._t("rc_humidity_short")}</text>`
-              : nothing}
-            ${delta !== null
-              ? svg`<text class="tiny dim" x="100" y="146" text-anchor="middle">${this._t("rc_comfort_delta", {
-                  delta: `${delta > 0 ? "+" : "−"}${formatNumber(this.hass, Math.abs(delta), 1)}°`,
-                })}</text>`
-              : nothing}
-          </svg>
+      <div class="pills">
+        <button class="pill status ${tone}" @click=${() => this._moreInfo(view.entityId)}>
+          <ha-icon icon=${icon}></ha-icon>
+          <span>${this._t(key)}</span>
+          <ha-icon class="chevron" icon="mdi:chevron-right"></ha-icon>
+        </button>
+        <div class="menu-anchor">
+          <button
+            class="pill"
+            aria-haspopup="listbox"
+            aria-expanded=${this._menuOpen ? "true" : "false"}
+            @click=${() => (this._menuOpen = !this._menuOpen)}
+          >
+            <ha-icon icon="mdi:calendar-blank-outline"></ha-icon>
+            <span>${this._modeLabel(mode)}</span>
+            <ha-icon class="chevron" icon=${this._menuOpen ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
+          </button>
+          ${this._menuOpen
+            ? html`<div class="menu" role="listbox" aria-label=${this._t("lx_modes")}>
+                ${modes.map(
+                  (m) => html`<button
+                    class="menu-item ${m === mode ? "selected" : ""}"
+                    role="option"
+                    aria-selected=${m === mode ? "true" : "false"}
+                    @click=${() => this._selectMode(view, m)}
+                  >
+                    <span class="dot" style=${`background: ${this._modeColor(view, m)}`}></span>
+                    ${this._modeLabel(m)}
+                  </button>`,
+                )}
+              </div>`
+            : nothing}
         </div>
-        <div class="nudges">
-          <button class="nudge" ?disabled=${off || target === null} @click=${() => this._nudge(view, -1)} aria-label="-">
+      </div>
+      ${view.overrideReason && !view.loadShedding && !view.windowOpen
+        ? html`<div class="reason" @click=${() => this._moreInfo(view.siblings.overrideReason)}>
+            ${REASON_KEYS[view.overrideReason] ? this._t(REASON_KEYS[view.overrideReason]) : view.overrideReason}
+          </div>`
+        : nothing}
+    `;
+  }
+
+  private _renderControl(view: RoomView) {
+    const off = view.hvacMode === "off";
+    const target = this._pending ?? view.target;
+    const label: StringKey =
+      view.hvacAction === "cooling" || view.hvacMode === "cool"
+        ? "lx_label_max"
+        : view.hvacMode === "heat" || view.hvacMode === "auto"
+          ? "lx_label_min"
+          : "lx_label_target";
+    return html`
+      <div class="control">
+        <div class="setpoint">
+          <button class="step" ?disabled=${off || target === null} @click=${() => this._nudge(view, -1)} aria-label="−">
             <ha-icon icon="mdi:minus"></ha-icon>
           </button>
-          <button class="nudge" ?disabled=${off || target === null} @click=${() => this._nudge(view, 1)} aria-label="+">
+          <div class="target ${this._pending !== undefined ? "pending" : ""}">
+            ${this._bigTemp(off ? null : target, "temp-target")}
+            <span class="target-label">${this._t(label)}</span>
+          </div>
+          <button class="step" ?disabled=${off || target === null} @click=${() => this._nudge(view, 1)} aria-label="+">
             <ha-icon icon="mdi:plus"></ha-icon>
           </button>
         </div>
+        ${this._renderDay(view)}
       </div>
     `;
   }
 
-  private _renderModes(view: RoomView) {
-    const presets = view.presetModes.filter((p) => p !== "paused_door_window");
-    const off = view.hvacMode === "off";
-    const auto = view.hvacModes.includes("auto") ? "auto" : view.hvacModes.find((m) => m !== "off");
+  /** Today's modes from 00 to 24, with a marker for now (Loxone shows the schedule here). */
+  private _renderDay(view: RoomView) {
+    const now = Date.now();
+    const day = startOfDay(now);
+    const pos = (t: number) => ((t - day) / DAY_MS) * 100;
+    const segments = modeSegments(this._liveSamples(view), day, now);
+    const current = segments[segments.length - 1];
+    const mode = view.hvacMode === "off" ? "off" : view.presetMode;
+    const since = current && current.from > day ? formatTime(this.hass, new Date(current.from)) : null;
+    const nowPos = pos(now);
     return html`
-      <div class="modes">
-        ${presets.map(
-          (preset) => html`<button
-            class="mode ${!off && view.presetMode === preset ? "active" : ""}"
-            @click=${() => {
-              if (off && auto) this._call("set_hvac_mode", { hvac_mode: auto });
-              this._call("set_preset_mode", { preset_mode: preset });
-            }}
-          >
-            ${this._presetLabel(preset)}
-          </button>`,
-        )}
-        ${view.hvacModes.includes("off")
-          ? html`<button
-              class="mode ${off ? "active off" : ""}"
-              @click=${() => this._call("set_hvac_mode", { hvac_mode: off && auto ? auto : "off" })}
-            >
-              <ha-icon icon="mdi:power"></ha-icon>${this._t("rc_off")}
-            </button>`
-          : nothing}
+      <div class="day">
+        <div
+          class="now-label"
+          style=${`left: ${Math.min(Math.max(nowPos, 8), 92)}%`}
+        >${formatWeekdayTime(this.hass, new Date(now))}</div>
+        <div class="day-bar">
+          ${segments.map(
+            (seg) => html`<span
+              class="seg"
+              style=${`left: ${pos(seg.from)}%; width: ${Math.max(pos(seg.to) - pos(seg.from), 0.3)}%; background: ${this._modeColor(view, seg.mode)}`}
+              title=${this._modeLabel(seg.mode)}
+            ></span>`,
+          )}
+          <span class="now" style=${`left: ${nowPos}%`}></span>
+        </div>
+        <div class="day-axis"><span>00</span><span>24</span></div>
+        <div class="legend">
+          <span class="dot" style=${`background: ${this._modeColor(view, mode)}`}></span>
+          ${since ? this._t("lx_since", { mode: this._modeLabel(mode), time: since }) : this._modeLabel(mode)}
+        </div>
       </div>
     `;
   }
 
-  private _renderInsights(view: RoomView) {
+  private _renderConditions(view: RoomView) {
     const now = Date.now();
     const samples = this._liveSamples(view);
     const hours = this._config!.hours ?? 24;
-    const trend = temperatureTrend(samples, now);
-    const eta = minutesToTarget(view.current, this._pending ?? view.target, trend);
     const windowStart = now - hours * 3_600_000;
+    const trend = temperatureTrend(samples, now);
+    const target = this._pending ?? view.target;
+    const eta = minutesToTarget(view.current, target, trend);
     const share = heatingShare(samples, windowStart, now);
-    const coveredMinutes = samples.length
-      ? Math.round((now - Math.max(samples[0].t, windowStart)) / 60_000)
-      : 0;
+    const covered = samples.length ? Math.round((now - Math.max(samples[0].t, windowStart)) / 60_000) : 0;
     const humidity = humidityLevel(view.humidity);
     const power = this._config!.heating_power ? this.hass!.states[this._config!.heating_power] : undefined;
     const powerValue = power ? Number.parseFloat(power.state) : NaN;
     const powerKw =
-      Number.isFinite(powerValue) && power
+      power && Number.isFinite(powerValue)
         ? power.attributes.unit_of_measurement === "W" ? powerValue / 1000 : powerValue
         : null;
-    const items = [];
 
+    const tiles = [];
+    const tile = (label: string, value: string, opts: { hint?: string; tone?: string; entity?: string } = {}) =>
+      html`<div class="tile ${opts.entity ? "clickable" : ""}" @click=${() => this._moreInfo(opts.entity)}>
+        <span class="tile-label">${label}</span>
+        <span class="tile-value">${value}</span>
+        ${opts.hint ? html`<span class="tile-hint ${opts.tone ?? ""}">${opts.hint}</span>` : nothing}
+      </div>`;
+
+    if (view.humidity !== null) {
+      tiles.push(
+        tile(this._t("lx_humidity"), `${formatNumber(this.hass, view.humidity, 0)} %`, {
+          hint:
+            humidity === "dry"
+              ? this._t("rc_humidity_dry")
+              : humidity === "humid"
+                ? this._t("rc_humidity_humid")
+                : undefined,
+          tone: "warning",
+          entity: view.entityId,
+        }),
+      );
+    }
+    if (view.co2 !== null) tiles.push(tile(this._t("lx_co2"), `${Math.round(view.co2)} ppm`));
+    if (view.comfortTemperature !== null) {
+      const delta = target !== null ? target - view.comfortTemperature : 0;
+      tiles.push(
+        tile(this._t("lx_comfort"), this._temp(view.comfortTemperature), {
+          hint:
+            Math.abs(delta) >= 0.25
+              ? this._t("rc_comfort_delta", {
+                  delta: `${delta > 0 ? "+" : "−"}${formatNumber(this.hass, Math.abs(delta), 1)}°`,
+                })
+              : undefined,
+          entity: view.siblings.comfortTemperature,
+        }),
+      );
+    }
     if (eta !== null) {
-      items.push(html`<div class="insight"><ha-icon icon="mdi:timer-sand"></ha-icon>${this._t("rc_eta", {
-        target: this._temp(this._pending ?? view.target),
-        time: formatMinutes(this.hass, eta),
-      })}</div>`);
-    } else if (view.current !== null && view.target !== null && Math.abs(view.target - view.current) < 0.25) {
-      items.push(html`<div class="insight"><ha-icon icon="mdi:check-circle-outline"></ha-icon>${this._t("rc_eta_hold")}</div>`);
+      tiles.push(tile(this._t("lx_time_to_target"), formatMinutes(this.hass, eta), { hint: this._temp(target) }));
     }
     if (trend !== null && Math.abs(trend) >= 0.05) {
-      items.push(html`<div class="insight"><ha-icon icon=${trend > 0 ? "mdi:trending-up" : "mdi:trending-down"}></ha-icon>${this._t(
-        "rc_trend",
-        { trend: `${trend > 0 ? "+" : "−"}${formatNumber(this.hass, Math.abs(trend), 1)}` },
-      )}</div>`);
+      const unit = language(this.hass) === "nb" ? "t" : "h";
+      tiles.push(
+        tile(this._t("lx_trend"), `${trend > 0 ? "+" : "−"}${formatNumber(this.hass, Math.abs(trend), 1)} °C/${unit}`),
+      );
     }
-    if (share !== null && coveredMinutes >= 10) {
-      items.push(html`<div class="insight"><ha-icon icon="mdi:fire-circle"></ha-icon>${this._t("rc_heating_share", {
-        share: `${Math.round(share * 100)} %`,
-        span: formatMinutes(this.hass, coveredMinutes >= 120 ? Math.round(coveredMinutes / 60) * 60 : coveredMinutes),
-      })}</div>`);
+    if (share !== null && covered >= 10) {
+      tiles.push(
+        tile(
+          this._t("lx_heating_share", {
+            span: formatMinutes(this.hass, covered >= 120 ? Math.round(covered / 60) * 60 : covered),
+          }),
+          `${Math.round(share * 100)} %`,
+        ),
+      );
     }
     if (powerKw !== null) {
-      items.push(html`<div class="insight clickable" @click=${() => this._moreInfo(this._config!.heating_power)}>
-        <ha-icon icon="mdi:flash"></ha-icon>${this._t("rc_power_now", { power: formatKw(this.hass, powerKw) })}</div>`);
+      tiles.push(tile(this._t("lx_heating_power"), formatKw(this.hass, powerKw), { entity: this._config!.heating_power }));
     }
     if (this._energyToday !== null) {
-      items.push(html`<div class="insight clickable" @click=${() => this._moreInfo(this._config!.heating_energy)}>
-        <ha-icon icon="mdi:lightning-bolt-circle"></ha-icon>${this._t("rc_energy_today", {
-          energy: `${formatNumber(this.hass, this._energyToday, 1)} kWh`,
-        })}</div>`);
+      tiles.push(
+        tile(this._t("lx_energy_today"), `${formatNumber(this.hass, this._energyToday, 1)} kWh`, {
+          entity: this._config!.heating_energy,
+        }),
+      );
     }
-    if (humidity && humidity !== "ok") {
-      items.push(html`<div class="insight ${humidity}"><ha-icon icon="mdi:water-percent"></ha-icon>${this._t(
-        humidity === "dry" ? "rc_humidity_dry" : "rc_humidity_humid",
-      )}</div>`);
-    }
-    return items.length ? html`<div class="insights">${items}</div>` : nothing;
+    if (!tiles.length) return nothing;
+    return html`
+      <div class="section-title">${this._t("lx_room_conditions")}</div>
+      <div class="tiles">${tiles}</div>
+    `;
+  }
+
+  private _renderHistory(view: RoomView) {
+    return html`
+      <div class="section-title">${this._t("lx_room_history")}</div>
+      <div class="rows">
+        <button class="row" aria-expanded=${this._graphOpen ? "true" : "false"} @click=${() => (this._graphOpen = !this._graphOpen)}>
+          <span>${this._t("lx_temperature_statistics")}</span>
+          <ha-icon icon=${this._graphOpen ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
+        </button>
+        ${this._graphOpen ? this._renderGraph(view) : nothing}
+        <button class="row" @click=${() => this._moreInfo(view.entityId, "logbook")}>
+          <span>${this._t("lx_activity_log")}</span>
+          <ha-icon icon="mdi:chevron-right"></ha-icon>
+        </button>
+      </div>
+    `;
   }
 
   private _renderGraph(view: RoomView) {
     const now = Date.now();
     const hours = this._config!.hours ?? 24;
     const windowStart = now - hours * 3_600_000;
-    const all = this._liveSamples(view).filter((s) => s.t >= windowStart - 3_600_000);
+    const samples = this._liveSamples(view).filter((s) => s.t >= windowStart - 3_600_000);
     // Draw the span there is data for, so a young recorder still gives a graph.
-    const start = Math.max(windowStart, all[0]?.t ?? windowStart);
-    const samples = all;
+    const start = Math.max(windowStart, samples[0]?.t ?? windowStart);
     const spanMinutes = Math.round((now - start) / 60_000);
     const temps = samples.flatMap((s) => [s.current, s.target]).filter((v): v is number => v !== null);
-    if (samples.length < 2 || !temps.length || spanMinutes < 10) return nothing;
+    if (samples.length < 2 || !temps.length || spanMinutes < 10) {
+      return html`<div class="graph empty">–</div>`;
+    }
     const W = 300;
-    const H = 70;
+    const H = 80;
     const lo = Math.floor(Math.min(...temps) - 0.5);
     const hi = Math.ceil(Math.max(...temps) + 0.5);
     const x = (t: number) => ((Math.max(t, start) - start) / (now - start)) * W;
     const y = (v: number) => H - ((v - lo) / (hi - lo || 1)) * (H - 8) - 4;
-
     const line = (key: "current" | "target", step: boolean) => {
       let d = "";
       let prev: number | null = null;
@@ -481,15 +608,14 @@ export class LoxoneRoomControllerCard extends LitElement {
       }
       return d;
     };
-    const heatBands = samples
+    const bands = samples
       .map((s, i) => ({ s, next: samples[i + 1]?.t ?? now }))
       .filter(({ s }) => s.heating)
       .map(({ s, next }) => svg`<rect class="heat-band" x=${x(s.t)} y="0" width=${Math.max(x(next) - x(s.t), 0.5)} height=${H}></rect>`);
-
     return html`
-      <div class="graph" @click=${() => this._moreInfo(view.entityId)}>
-        <svg viewBox=${`0 0 ${W} ${H}`} preserveAspectRatio="none">
-          ${heatBands}
+      <div class="graph" @click=${() => this._moreInfo(view.entityId, "history")}>
+        <svg viewBox=${`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img">
+          ${bands}
           <path class="target-line" d=${line("target", true)}></path>
           <path class="temp-line" d=${line("current", false)}></path>
         </svg>
@@ -503,238 +629,357 @@ export class LoxoneRoomControllerCard extends LitElement {
 
   static styles = css`
     :host {
-      --rc-heat: var(--state-climate-heat-color, #ff8100);
-      --rc-cool: var(--state-climate-cool-color, #2b9af9);
-      --rc-idle: var(--success-color, #69c350);
-      --rc-off: var(--disabled-color, #bdbdbd);
-      --rc-critical: var(--error-color, #db4437);
-      --rc-warning: var(--warning-color, #f4b400);
-      --rc-track: var(--secondary-background-color, rgba(127, 127, 127, 0.25));
-    }
-    :host {
       display: block;
       height: 100%;
+      --lx-green: #69c350;
+      --lx-eco: #f5a623;
+      --lx-protect: #4a90e2;
+      --lx-other: #9b6ad6;
+      --lx-off: var(--disabled-color, #8a8a8a);
+      --lx-heat: var(--state-climate-heat-color, #ff8100);
+      --lx-cool: var(--state-climate-cool-color, #2b9af9);
+      --lx-critical: var(--error-color, #db4437);
+      --lx-warning: var(--warning-color, #f4b400);
+      --lx-surface: var(--secondary-background-color, rgba(127, 127, 127, 0.18));
+      --lx-surface-2: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
     }
     ha-card {
       padding: 16px;
-      overflow: hidden;
       box-sizing: border-box;
       height: 100%;
     }
-    .header {
+    button {
+      font: inherit;
+      color: inherit;
+    }
+    .room {
+      text-align: center;
+      font-size: 0.9em;
+      color: var(--secondary-text-color);
+      cursor: pointer;
+    }
+    .hero {
       display: flex;
+      justify-content: center;
+      margin: 2px 0 10px;
+      cursor: pointer;
+    }
+    .temp-hero,
+    .temp-target,
+    .temp-medium {
+      display: inline-flex;
       align-items: flex-start;
-      justify-content: space-between;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .title {
-      font-size: 1.2em;
-      font-weight: 500;
+      line-height: 1;
       color: var(--primary-text-color);
-      cursor: pointer;
+      font-weight: 300;
+      font-variant-numeric: tabular-nums;
     }
-    .chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      justify-content: flex-end;
+    .temp-hero .whole {
+      font-size: 88px;
+      letter-spacing: -2px;
     }
-    .chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      font-size: 0.8em;
-      font-weight: 500;
-      padding: 2px 10px;
-      border-radius: 12px;
-      background: var(--rc-track);
-      color: var(--primary-text-color);
-      --mdc-icon-size: 16px;
+    .temp-hero .deg {
+      font-size: 52px;
+      margin-top: 4px;
     }
-    .chip.heating {
-      background: color-mix(in srgb, var(--rc-heat) 22%, transparent);
-      color: var(--rc-heat);
-    }
-    .chip.cooling {
-      background: color-mix(in srgb, var(--rc-cool) 22%, transparent);
-      color: var(--rc-cool);
-    }
-    .chip.critical {
-      background: var(--rc-critical);
-      color: #fff;
-    }
-    .chip.warning {
-      background: var(--rc-warning);
-      color: #000;
-    }
-    .chip.info {
-      cursor: pointer;
-    }
-    .dial-wrap {
-      position: relative;
-      max-width: 280px;
-      margin: 4px auto 0;
-    }
-    .dial {
-      cursor: pointer;
-      width: 100%;
-    }
-    .nudges {
-      position: absolute;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      display: flex;
-      justify-content: space-between;
-      pointer-events: none;
-    }
-    .nudges .nudge {
-      pointer-events: auto;
-    }
-    .dial svg {
-      width: 100%;
-      display: block;
-    }
-    .track {
-      fill: none;
-      stroke: var(--rc-track);
-      stroke-width: 12;
-      stroke-linecap: round;
-    }
-    .segment {
-      fill: none;
-      stroke: var(--rc-idle);
-      stroke-width: 12;
-      stroke-linecap: round;
-      transition: d 0.4s ease;
-    }
-    .heating .segment {
-      stroke: var(--rc-heat);
-    }
-    .cooling .segment {
-      stroke: var(--rc-cool);
-    }
-    .current {
-      fill: var(--primary-text-color);
-    }
-    .target {
-      fill: var(--card-background-color, #fff);
-      stroke: var(--rc-idle);
-      stroke-width: 4;
-    }
-    .heating .target {
-      stroke: var(--rc-heat);
-    }
-    .cooling .target {
-      stroke: var(--rc-cool);
-    }
-    .off .target {
-      stroke: var(--rc-off);
-    }
-    .comfort {
-      fill: var(--secondary-text-color);
-    }
-    text {
-      fill: var(--primary-text-color);
-      font-family: inherit;
-    }
-    .big {
+    .temp-hero .decimal {
       font-size: 36px;
-      font-weight: 400;
+      color: var(--secondary-text-color);
+      align-self: flex-end;
+      margin: 0 0 8px -24px;
     }
-    .small {
-      font-size: 13px;
+    .temp-target .whole {
+      font-size: 32px;
     }
-    .tiny {
-      font-size: 10px;
+    .temp-target .deg {
+      font-size: 22px;
     }
-    .dim {
-      fill: var(--secondary-text-color);
+    .temp-target .decimal {
+      font-size: 16px;
+      color: var(--secondary-text-color);
+      align-self: flex-end;
+      margin: 0 0 3px -8px;
     }
-    .nudge {
-      all: unset;
-      box-sizing: border-box;
-      width: 44px;
-      height: 44px;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--rc-track);
-      color: var(--primary-text-color);
-      cursor: pointer;
+    .temp-medium .whole {
+      font-size: 34px;
     }
-    .nudge:disabled {
-      opacity: 0.4;
-      cursor: default;
+    .temp-medium .deg {
+      font-size: 22px;
     }
-    .nudge:focus-visible,
-    .mode:focus-visible {
-      outline: 2px solid var(--primary-color);
+    .temp-medium .decimal {
+      font-size: 16px;
+      color: var(--secondary-text-color);
+      align-self: flex-end;
+      margin: 0 0 3px -8px;
     }
-    .modes {
+    .pills {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px;
-      justify-content: center;
-      margin: 8px 0 4px;
+      gap: 8px;
     }
-    .mode {
+    .pill {
       all: unset;
       box-sizing: border-box;
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      padding: 6px 12px;
-      border-radius: 16px;
-      background: var(--rc-track);
+      gap: 6px;
+      padding: 8px 10px 8px 12px;
+      border-radius: 8px;
+      background: var(--lx-surface);
       color: var(--primary-text-color);
       font-size: 0.9em;
       cursor: pointer;
-      --mdc-icon-size: 16px;
+      --mdc-icon-size: 18px;
     }
-    .mode.active {
-      background: var(--rc-idle);
-      color: #fff;
-    }
-    .mode.active.off {
-      background: var(--rc-off);
-      color: #000;
-    }
-    .insights {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px 14px;
-      justify-content: center;
-      margin: 10px 0 4px;
+    .pill.status span {
+      text-transform: uppercase;
+      font-weight: 700;
+      letter-spacing: 0.02em;
       font-size: 0.85em;
+    }
+    .pill .chevron {
+      --mdc-icon-size: 18px;
       color: var(--secondary-text-color);
     }
-    .insight {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      --mdc-icon-size: 16px;
+    .pill.heat ha-icon:first-child {
+      color: var(--lx-heat);
     }
-    .insight.clickable {
+    .pill.cool ha-icon:first-child {
+      color: var(--lx-cool);
+    }
+    .pill.critical {
+      background: var(--lx-critical);
+      color: #fff;
+    }
+    .pill.warning {
+      background: var(--lx-warning);
+      color: #000;
+    }
+    .pill.critical .chevron,
+    .pill.warning .chevron {
+      color: inherit;
+    }
+    .menu-anchor {
+      position: relative;
+    }
+    .menu {
+      position: absolute;
+      z-index: 2;
+      top: calc(100% + 4px);
+      left: 0;
+      min-width: 200px;
+      padding: 4px;
+      border-radius: 10px;
+      background: var(--card-background-color, #fff);
+      box-shadow: var(--ha-card-box-shadow, 0 4px 16px rgba(0, 0, 0, 0.3));
+      border: 1px solid var(--divider-color);
+      display: flex;
+      flex-direction: column;
+    }
+    .menu-item {
+      all: unset;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      color: var(--primary-text-color);
+    }
+    .menu-item:hover,
+    .menu-item.selected {
+      background: var(--lx-surface);
+    }
+    .menu-item.selected {
+      font-weight: 600;
+    }
+    .reason {
+      margin-top: 6px;
+      font-size: 0.85em;
+      color: var(--secondary-text-color);
       cursor: pointer;
     }
-    .insight.dry,
-    .insight.humid {
-      color: var(--rc-warning);
+    .control {
+      margin-top: 8px;
+      padding: 10px;
+      border-radius: 12px;
+      background: var(--lx-surface-2);
+    }
+    .setpoint {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 10px;
+    }
+    .step {
+      all: unset;
+      box-sizing: border-box;
+      height: 56px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--lx-surface);
+      color: var(--primary-text-color);
+      cursor: pointer;
+    }
+    .step:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    .step:focus-visible,
+    .pill:focus-visible,
+    .row:focus-visible,
+    .menu-item:focus-visible {
+      outline: 2px solid var(--primary-color);
+    }
+    .target {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 72px;
+    }
+    .target.pending {
+      opacity: 0.7;
+    }
+    .target-label {
+      font-size: 0.7em;
+      font-weight: 600;
+      text-transform: uppercase;
+      color: var(--secondary-text-color);
+    }
+    .day {
+      position: relative;
+      margin: 26px 2px 2px;
+    }
+    .now-label {
+      position: absolute;
+      top: -20px;
+      transform: translateX(-50%);
+      font-size: 0.75em;
+      font-weight: 600;
+      color: var(--primary-text-color);
+      white-space: nowrap;
+    }
+    .day-bar {
+      position: relative;
+      height: 6px;
+      border-radius: 3px;
+      background: var(--lx-surface);
+    }
+    .seg {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      border-radius: 3px;
+    }
+    .now {
+      position: absolute;
+      top: -4px;
+      bottom: -4px;
+      width: 2px;
+      margin-left: -1px;
+      background: var(--primary-text-color);
+    }
+    .day-axis {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.7em;
+      color: var(--secondary-text-color);
+      margin-top: 4px;
+    }
+    .legend {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+      font-size: 0.85em;
+      color: var(--primary-text-color);
+    }
+    .dot {
+      flex: none;
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+    .dot.small {
+      width: 8px;
+      height: 8px;
+      margin-right: 5px;
+    }
+    .section-title {
+      margin: 16px 0 6px;
+      font-size: 0.85em;
+      font-weight: 600;
+      color: var(--secondary-text-color);
+    }
+    .tiles {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 130px), 1fr));
+      gap: 8px;
+    }
+    .tile {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--lx-surface-2);
+      min-height: 64px;
+      box-sizing: border-box;
+    }
+    .tile.clickable {
+      cursor: pointer;
+    }
+    .tile-label {
+      font-size: 0.75em;
+      color: var(--secondary-text-color);
+    }
+    .tile-value {
+      font-size: 1.25em;
+      color: var(--primary-text-color);
+      margin-top: auto;
+    }
+    .tile-hint {
+      font-size: 0.75em;
+      color: var(--secondary-text-color);
+    }
+    .tile-hint.warning {
+      color: var(--lx-warning);
+    }
+    .rows {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .row {
+      all: unset;
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--lx-surface-2);
+      color: var(--primary-text-color);
+      cursor: pointer;
     }
     .graph {
-      margin-top: 10px;
+      padding: 0 4px;
       cursor: pointer;
+    }
+    .graph.empty {
+      text-align: center;
+      color: var(--secondary-text-color);
     }
     .graph svg {
       width: 100%;
-      height: 70px;
+      height: 80px;
       display: block;
     }
     .heat-band {
-      fill: var(--rc-heat);
+      fill: var(--lx-heat);
       opacity: 0.15;
     }
     .temp-line {
@@ -745,7 +990,7 @@ export class LoxoneRoomControllerCard extends LitElement {
     }
     .target-line {
       fill: none;
-      stroke: var(--rc-heat);
+      stroke: var(--lx-green);
       stroke-width: 1.5;
       stroke-dasharray: 4 3;
       vector-effect: non-scaling-stroke;
@@ -770,41 +1015,33 @@ export class LoxoneRoomControllerCard extends LitElement {
       gap: 8px;
       --mdc-icon-size: 18px;
     }
-    .compact-body {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 8px;
-      margin-top: 2px;
-    }
     .compact-name {
-      font-weight: 500;
-      color: var(--primary-text-color);
+      font-size: 0.9em;
+      color: var(--secondary-text-color);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    .compact-body {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 8px;
+    }
     .compact-sub {
-      font-size: 0.85em;
+      font-size: 0.8em;
       color: var(--secondary-text-color);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
       min-width: 0;
+      padding-bottom: 4px;
     }
-    .compact-temp {
-      flex: none;
-      font-size: 1.4em;
-      color: var(--primary-text-color);
-    }
-    .heating-icon {
-      color: var(--rc-heat);
-    }
-    .idle-icon {
-      color: var(--secondary-text-color);
+    .flame {
+      color: var(--lx-heat);
     }
     .critical-text {
-      color: var(--rc-critical);
+      color: var(--lx-critical);
     }
     .missing {
       color: var(--secondary-text-color);

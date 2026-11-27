@@ -44,6 +44,27 @@ const STRINGS = {
     rc_humidity_humid: "Humid",
     rc_humidity_ok: "Humidity OK",
     rc_humidity_short: "RH",
+    lx_status_heating: "Heating",
+    lx_status_cooling: "Cooling",
+    lx_status_idle: "Holding",
+    lx_status_off: "Off",
+    lx_label_min: "Min",
+    lx_label_max: "Max",
+    lx_label_target: "Target",
+    lx_since: "{mode} since {time}",
+    lx_room_conditions: "Room conditions",
+    lx_room_history: "Room history",
+    lx_temperature_statistics: "Temperature statistics",
+    lx_activity_log: "Activity log",
+    lx_humidity: "Humidity",
+    lx_co2: "CO₂",
+    lx_comfort: "Comfort temperature",
+    lx_heating_power: "Heating power",
+    lx_energy_today: "Energy today",
+    lx_heating_share: "Heated, last {span}",
+    lx_time_to_target: "Time to target",
+    lx_trend: "Trend",
+    lx_modes: "Mode",
     rc_comfort_delta: "{delta} from comfort",
     rc_missing: "Select a Loxone room controller (climate entity).",
     reason_presence: "Presence",
@@ -107,6 +128,27 @@ const STRINGS = {
     rc_humidity_humid: "Fuktig",
     rc_humidity_ok: "Fuktighet OK",
     rc_humidity_short: "RF",
+    lx_status_heating: "Oppvarming",
+    lx_status_cooling: "Kjøling",
+    lx_status_idle: "Holder",
+    lx_status_off: "Av",
+    lx_label_min: "Min",
+    lx_label_max: "Maks",
+    lx_label_target: "Mål",
+    lx_since: "{mode} siden {time}",
+    lx_room_conditions: "Romforhold",
+    lx_room_history: "Romhistorikk",
+    lx_temperature_statistics: "Temperaturstatistikk",
+    lx_activity_log: "Aktivitetslogg",
+    lx_humidity: "Fuktighet",
+    lx_co2: "CO₂",
+    lx_comfort: "Komforttemperatur",
+    lx_heating_power: "Varmeeffekt",
+    lx_energy_today: "Energi i dag",
+    lx_heating_share: "Varmet, siste {span}",
+    lx_time_to_target: "Tid til mål",
+    lx_trend: "Trend",
+    lx_modes: "Modus",
     rc_comfort_delta: "{delta} fra komfort",
     rc_missing: "Velg en Loxone-romkontroller (climate-entitet).",
     reason_presence: "Tilstedeværelse",
@@ -178,4 +220,19 @@ export function formatMinutes(
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   return m ? `${h} ${hour} ${m} min` : `${h} ${hour}`;
+}
+
+/** "fr. 20:53" style: short weekday and time in the user's language. */
+export function formatWeekdayTime(
+  hass: Pick<HomeAssistant, "locale" | "language"> | undefined,
+  date: Date,
+): string {
+  const lang = language(hass) === "nb" ? "nb-NO" : "en-GB";
+  const day = date.toLocaleDateString(lang, { weekday: "short" });
+  return `${day} ${formatTime(hass, date)}`;
+}
+
+export function formatTime(hass: Pick<HomeAssistant, "locale" | "language"> | undefined, date: Date): string {
+  const lang = language(hass) === "nb" ? "nb-NO" : "en-GB";
+  return date.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
 }

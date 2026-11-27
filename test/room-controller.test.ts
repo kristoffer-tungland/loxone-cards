@@ -7,7 +7,9 @@ import {
   heatingShare,
   humidityLevel,
   minutesToTarget,
+  modeSegments,
   samplesFromHistory,
+  splitTemperature,
   stepTarget,
   temperatureTrend,
   type Sample,
@@ -107,21 +109,21 @@ describe("room view", () => {
 const H = 3_600_000;
 const NOW = 100 * H;
 
-function sample(hoursAgo: number, current: number | null, heating = false, target = 22): Sample {
-  return { t: NOW - hoursAgo * H, current, target, heating };
+function sample(hoursAgo: number, current: number | null, heating = false, target = 22, mode: string | null = null): Sample {
+  return { t: NOW - hoursAgo * H, current, target, heating, mode };
 }
 
 describe("history analysis", () => {
   it("parses compressed history rows, carrying attributes forward", () => {
     const samples = samplesFromHistory([
-      { s: "auto", a: { current_temperature: 20, temperature: 22, hvac_action: "heating" }, lu: 10 },
-      { s: "auto", lu: 20 },
-      { s: "auto", a: { current_temperature: 21, temperature: 22, hvac_action: "idle" }, lu: 30 },
+      { s: "auto", a: { current_temperature: 20, temperature: 22, hvac_action: "heating", preset_mode: "Comfort" }, lu: 10 },
+      { s: "off", lu: 20 },
+      { s: "auto", a: { current_temperature: 21, temperature: 22, hvac_action: "idle", preset_mode: "Eco" }, lu: 30 },
     ]);
     expect(samples).toEqual([
-      { t: 10_000, current: 20, target: 22, heating: true },
-      { t: 20_000, current: 20, target: 22, heating: true },
-      { t: 30_000, current: 21, target: 22, heating: false },
+      { t: 10_000, current: 20, target: 22, heating: true, mode: "Comfort" },
+      { t: 20_000, current: 20, target: 22, heating: true, mode: "off" },
+      { t: 30_000, current: 21, target: 22, heating: false, mode: "Eco" },
     ]);
   });
 
@@ -149,6 +151,27 @@ describe("history analysis", () => {
     expect(minutesToTarget(20, 22, 0.05)).toBeNull(); // too flat
     expect(minutesToTarget(21.9, 22, 1)).toBeNull(); // already there
     expect(minutesToTarget(null, 22, 1)).toBeNull();
+  });
+
+  it("merges the modes into day segments", () => {
+    const samples = [
+      sample(5, 20, false, 22, "Eco"),
+      sample(4, 20, false, 22, "Comfort"),
+      sample(3, 20, false, 22, "Comfort"),
+      sample(1, 20, false, 22, "Eco"),
+    ];
+    expect(modeSegments(samples, NOW - 4.5 * H, NOW)).toEqual([
+      { mode: "Eco", from: NOW - 4.5 * H, to: NOW - 4 * H },
+      { mode: "Comfort", from: NOW - 4 * H, to: NOW - 1 * H },
+      { mode: "Eco", from: NOW - 1 * H, to: NOW },
+    ]);
+  });
+
+  it("splits a temperature like Loxone writes it", () => {
+    expect(splitTemperature(26.7)).toEqual({ whole: "26", decimal: "7" });
+    expect(splitTemperature(21.96)).toEqual({ whole: "22", decimal: "0" });
+    expect(splitTemperature(-0.4)).toEqual({ whole: "-0", decimal: "4" });
+    expect(splitTemperature(-3.5)).toEqual({ whole: "-3", decimal: "5" });
   });
 
   it("classifies the humidity", () => {
