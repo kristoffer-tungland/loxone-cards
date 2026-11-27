@@ -544,7 +544,7 @@ export class LoxoneRoomControllerCard extends LitElement {
       html`<div class="tile ${opts.entity ? "clickable" : ""}" @click=${() => this._moreInfo(opts.entity)}>
         <span class="tile-label">${label}</span>
         <span class="tile-value">${value}</span>
-        ${opts.hint ? html`<span class="tile-hint ${opts.tone ?? ""}">${opts.hint}</span>` : nothing}
+        <span class="tile-hint ${opts.tone ?? ""}">${opts.hint ?? ""}</span>
       </div>`;
 
     if (view.humidity !== null) {
@@ -985,9 +985,11 @@ export class LoxoneRoomControllerCard extends LitElement {
       gap: 8px;
     }
     .tile {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
+      /* Label at the top, then the value and a hint line that every tile
+         reserves, so the values of a row line up. */
+      display: grid;
+      grid-template-rows: auto 1fr auto auto;
+      row-gap: 4px;
       padding: 10px 12px;
       border-radius: 10px;
       background: var(--lx-surface-2);
@@ -1001,13 +1003,19 @@ export class LoxoneRoomControllerCard extends LitElement {
       font-size: 0.75em;
       color: var(--secondary-text-color);
     }
+    .tile-label {
+      grid-row: 1;
+    }
     .tile-value {
+      grid-row: 3;
       font-size: 1.25em;
       color: var(--primary-text-color);
-      margin-top: auto;
     }
     .tile-hint {
+      grid-row: 4;
+      min-height: 1.35em;
       font-size: 0.75em;
+      line-height: 1.35em;
       color: var(--secondary-text-color);
     }
     .tile-hint.warning {
