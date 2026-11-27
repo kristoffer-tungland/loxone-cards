@@ -10,6 +10,9 @@ import {
   buildLightView,
   circuitNames,
   findCircuits,
+  hsFromPoint,
+  kelvinToRgb,
+  pointFromHs,
   type LightView,
 } from "./model";
 
@@ -49,6 +52,8 @@ export class LoxoneLightControllerCard extends LitElement {
     _config: { state: true },
     _drag: { state: true },
     _page: { state: true },
+    _colorFor: { state: true },
+    _wheel: { state: true },
   };
 
   hass?: HomeAssistant;
@@ -59,6 +64,10 @@ export class LoxoneLightControllerCard extends LitElement {
   private _drag: Record<string, number> = {};
   /** The full layout's page: the moods, or "More" with the light circuits. */
   private _page: "moods" | "circuits" = "moods";
+  /** The circuit whose colour picker is open. */
+  private _colorFor: string | null = null;
+  /** Hue and saturation while the colour wheel is dragged. */
+  private _wheel: [number, number] | null = null;
   private _grid = new GridSnapper(this);
 
   static getConfigElement(): HTMLElement {
@@ -318,6 +327,7 @@ export class LoxoneLightControllerCard extends LitElement {
         <div class="full-body">
           ${this._page === "circuits" ? this._renderCircuitsPage(view) : this._renderMoodsPage(view, name)}
         </div>
+        ${this._renderColorPopover()}
       </ha-card>
     `;
   }
@@ -409,7 +419,8 @@ export class LoxoneLightControllerCard extends LitElement {
     if (!circuit) return nothing;
     const value = this._drag[entityId] ?? circuit.brightness;
     const status = !circuit.on ? this._t("lc_off") : value !== null ? `${value} %` : this._t("lc_on");
-    return html`<div class="circuit-row ${circuit.dimmable ? "" : "no-slider"}" @click=${() => this._moreInfo(entityId)}>
+    const colour = circuit.color.hs || circuit.color.temp;
+    return html`<div class="circuit-row ${colour ? "has-color" : ""}" @click=${() => this._moreInfo(entityId)}>
       <ha-state-icon class="icon ${circuit.on ? "on" : ""}" .hass=${this.hass} .stateObj=${circuit.stateObj}></ha-state-icon>
       <div class="text">
         <span class="name">${name}</span>
@@ -417,6 +428,7 @@ export class LoxoneLightControllerCard extends LitElement {
       </div>
       <div class="controls">
         ${circuit.dimmable ? this._sliderFor(entityId, circuit.brightness, circuit.on, circuit.available) : nothing}
+        ${colour ? this._renderSwatch(circuit, name) : nothing}
         ${this._switchFor(
           circuit.on,
           circuit.available,
@@ -427,6 +439,114 @@ export class LoxoneLightControllerCard extends LitElement {
     </div>`;
   }
 
+
+  /** The current colour of a light as CSS, for its swatch. */
+  private _swatchColor(circuit: LightView): string {
+    const { rgb, kelvin } = circuit.color;
+    if (!circuit.on) return "transparent";
+    if (rgb) return `rgb(${rgb.join(", ")})`;
+    if (kelvin) return `rgb(${kelvinToRgb(kelvin).join(", ")})`;
+    return "var(--lx-light)";
+  }
+
+  /** A round swatch with the light's colour; it opens the colour picker. */
+  private _renderSwatch(circuit: LightView, name: string) {
+    return html`<button
+      class="swatch ${circuit.on ? "on" : ""}"
+      style=${`--swatch: ${this._swatchColor(circuit)}`}
+      aria-haspopup="dialog"
+      aria-label=${`${this._t("lc_color")}: ${name}`}
+      ?disabled=${!circuit.available}
+      @click=${(ev: Event) => this._openColor(ev, circuit.entityId)}
+    ></button>`;
+  }
+
+  private async _openColor(ev: Event, entityId: string): Promise<void> {
+    ev.stopPropagation();
+    const button = ev.currentTarget as HTMLElement;
+    this._colorFor = entityId;
+    this._wheel = null;
+    await this.updateComplete;
+    const popover = this.shadowRoot?.querySelector<HTMLElement>(".color-popover");
+    if (!popover?.showPopover) return;
+    const rect = button.getBoundingClientRect();
+    popover.style.left = `${Math.round(rect.right)}px`;
+    popover.style.top = `${Math.round(rect.bottom + 4)}px`;
+    popover.showPopover();
+    // Right-align to the button and keep it on screen.
+    const menu = popover.getBoundingClientRect();
+    popover.style.left = `${Math.max(8, Math.round(rect.right - menu.width))}px`;
+    if (menu.bottom > window.innerHeight - 8) {
+      popover.style.top = `${Math.max(8, Math.round(rect.top - menu.height - 4))}px`;
+    }
+  }
+
+  /** Hue and saturation under the pointer on the colour wheel. */
+  private _wheelAt(ev: PointerEvent): [number, number] {
+    const wheel = ev.currentTarget as HTMLElement;
+    const rect = wheel.getBoundingClientRect();
+    const radius = rect.width / 2;
+    return hsFromPoint(ev.clientX - rect.left - radius, ev.clientY - rect.top - radius, radius);
+  }
+
+  /** Colour picker for an RGBW circuit: a hue/saturation wheel and a white slider. */
+  private _renderColorPopover() {
+    const id = this._colorFor;
+    const circuit = id ? buildLightView(this.hass!, id) : undefined;
+    const name = id && circuit ? circuitNames(this.hass!, [id])[0] : "";
+    const hs = this._wheel ?? circuit?.color.hsColor ?? null;
+    const [mx, my] = hs ? pointFromHs(hs[0], hs[1], 50) : [0, 0];
+    const temp = circuit?.color;
+    return html`<div class="color-popover" popover="auto" role="dialog" aria-label=${this._t("lc_color")}>
+      ${circuit
+        ? html`
+            <div class="color-title">${name}</div>
+            ${circuit.color.hs
+              ? html`<div
+                  class="wheel"
+                  @pointerdown=${(ev: PointerEvent) => {
+                    (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
+                    this._wheel = this._wheelAt(ev);
+                  }}
+                  @pointermove=${(ev: PointerEvent) => {
+                    if (this._wheel) this._wheel = this._wheelAt(ev);
+                  }}
+                  @pointerup=${(ev: PointerEvent) => {
+                    const value = this._wheelAt(ev);
+                    this._wheel = null;
+                    this._call("turn_on", { hs_color: value }, circuit.entityId);
+                  }}
+                >
+                  ${hs
+                    ? html`<span class="wheel-marker" style=${`left: ${50 + mx}%; top: ${50 + my}%; background: hsl(${hs[0]}, 100%, ${100 - hs[1] / 2}%)`}></span>`
+                    : nothing}
+                </div>`
+              : nothing}
+            ${temp?.temp
+              ? html`<div class="white">
+                  <span class="white-label">${this._t("lc_white")}</span>
+                  <input
+                    class="kelvin"
+                    type="range"
+                    min=${temp.minKelvin}
+                    max=${temp.maxKelvin}
+                    step="50"
+                    .value=${String(temp.kelvin ?? Math.round((temp.minKelvin + temp.maxKelvin) / 2))}
+                    style=${`--warm: rgb(${kelvinToRgb(temp.minKelvin).join(",")}); --cool: rgb(${kelvinToRgb(temp.maxKelvin).join(",")})`}
+                    aria-label=${this._t("lc_white")}
+                    @change=${(ev: Event) =>
+                      this._call(
+                        "turn_on",
+                        { color_temp_kelvin: Number((ev.target as HTMLInputElement).value) },
+                        circuit.entityId,
+                      )}
+                  />
+                </div>`
+              : nothing}
+          `
+        : nothing}
+    </div>`;
+  }
 
   private _renderMoodPopover(view: LightView) {
     if (!view.moods.length) return nothing;
@@ -820,7 +940,7 @@ export class LoxoneLightControllerCard extends LitElement {
        icon, name (up to 120 px), slider (at least 64 px), switch. */
     .circuits {
       display: grid;
-      grid-template-columns: auto fit-content(120px) minmax(64px, 1fr) auto;
+      grid-template-columns: auto fit-content(120px) minmax(64px, 1fr) auto auto;
       row-gap: 6px;
     }
     .circuit-row {
@@ -836,8 +956,115 @@ export class LoxoneLightControllerCard extends LitElement {
       background: var(--lx-surface-2);
       cursor: pointer;
     }
-    .circuit-row .switch {
+    .circuit-row .slider {
+      grid-column: 3;
+    }
+    /* Without a colour button the slider also takes its column. */
+    .circuit-row:not(.has-color) .slider {
+      grid-column: 3 / span 2;
+    }
+    .circuit-row .swatch {
       grid-column: 4;
+    }
+    .circuit-row .switch {
+      grid-column: 5;
+    }
+    /* Colour button: the light's colour in a ring, a hollow ring when off. */
+    .swatch {
+      all: unset;
+      box-sizing: border-box;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--swatch);
+      box-shadow:
+        inset 0 0 0 2px var(--card-background-color, #1c1c1c),
+        0 0 0 1.5px color-mix(in srgb, var(--primary-text-color) 35%, transparent);
+      cursor: pointer;
+    }
+    .swatch:not(.on) {
+      background:
+        conic-gradient(from 90deg, #f44, #fd4, #4f4, #4ff, #44f, #f4f, #f44);
+      opacity: 0.55;
+    }
+    .swatch:focus-visible {
+      outline: 2px solid var(--primary-color);
+    }
+    .color-popover {
+      position: fixed;
+      inset: auto;
+      margin: 0;
+      width: 240px;
+      box-sizing: border-box;
+      padding: 14px;
+      border-radius: 12px;
+      border: 1px solid var(--divider-color);
+      background: var(--card-background-color, #fff);
+      color: var(--primary-text-color);
+      box-shadow: var(--ha-card-box-shadow, 0 4px 16px rgba(0, 0, 0, 0.3));
+    }
+    .color-popover:popover-open {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .color-title {
+      font-weight: 600;
+    }
+    /* Hue around the wheel (0 deg on the right, clockwise), white in the middle. */
+    .wheel {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background:
+        radial-gradient(closest-side, #fff, rgba(255, 255, 255, 0)),
+        conic-gradient(from 90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+      cursor: crosshair;
+      touch-action: none;
+    }
+    .wheel-marker {
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      margin: -10px 0 0 -10px;
+      border-radius: 50%;
+      border: 3px solid #fff;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+      pointer-events: none;
+    }
+    .white {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .white-label {
+      font-size: 0.85em;
+      color: var(--secondary-text-color);
+    }
+    .kelvin {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 28px;
+      margin: 0;
+      border-radius: var(--feature-border-radius, 12px);
+      background: linear-gradient(to right, var(--warm), #fff, var(--cool));
+      cursor: pointer;
+    }
+    .kelvin::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 4px;
+      height: 18px;
+      border-radius: 2px;
+      background: #555;
+    }
+    .kelvin::-moz-range-thumb {
+      width: 4px;
+      height: 18px;
+      border: none;
+      border-radius: 2px;
+      background: #555;
     }
     .circuit-row .text {
       min-width: 0;

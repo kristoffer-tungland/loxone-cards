@@ -25,10 +25,37 @@ export interface LightView {
   /** Brightness 0..100, or null when off or not dimmable. */
   brightness: number | null;
   dimmable: boolean;
+  /** Colour support and the current colour (RGBW circuits, e.g. a Loxone LED strip). */
+  color: LightColor;
   stateObj: HassEntityState;
 }
 
+export interface LightColor {
+  /** Hue and saturation can be set (modes hs, rgb, rgbw, rgbww, xy). */
+  hs: boolean;
+  /** White colour temperature can be set (mode color_temp). */
+  temp: boolean;
+  /** Current colour as [hue 0..360, saturation 0..100], when known. */
+  hsColor: [number, number] | null;
+  /** Current colour as RGB, for the swatch, when known. */
+  rgb: [number, number, number] | null;
+  kelvin: number | null;
+  minKelvin: number;
+  maxKelvin: number;
+}
+
 const DIMMABLE_MODES = ["brightness", "color_temp", "hs", "xy", "rgb", "rgbw", "rgbww", "white"];
+const COLOR_MODES = ["hs", "xy", "rgb", "rgbw", "rgbww"];
+
+const pair = (value: unknown): [number, number] | null =>
+  Array.isArray(value) && value.length >= 2 && value.every((n) => typeof n === "number")
+    ? [value[0] as number, value[1] as number]
+    : null;
+
+const triple = (value: unknown): [number, number, number] | null =>
+  Array.isArray(value) && value.length >= 3 && value.slice(0, 3).every((n) => typeof n === "number")
+    ? [value[0] as number, value[1] as number, value[2] as number]
+    : null;
 
 export function buildLightView(hass: HomeAssistant, entityId: string): LightView | undefined {
   const state = hass.states[entityId];
@@ -49,8 +76,45 @@ export function buildLightView(hass: HomeAssistant, entityId: string): LightView
     moods,
     brightness: on && dimmable && Number.isFinite(raw) ? Math.round((raw / 255) * 100) : null,
     dimmable,
+    color: {
+      hs: modes.some((mode) => COLOR_MODES.includes(mode)),
+      temp: modes.includes("color_temp"),
+      hsColor: pair(a.hs_color),
+      rgb: triple(a.rgb_color),
+      kelvin: typeof a.color_temp_kelvin === "number" ? a.color_temp_kelvin : null,
+      minKelvin: typeof a.min_color_temp_kelvin === "number" ? a.min_color_temp_kelvin : 2000,
+      maxKelvin: typeof a.max_color_temp_kelvin === "number" ? a.max_color_temp_kelvin : 6500,
+    },
     stateObj: state,
   };
+}
+
+/**
+ * A point on a colour wheel of radius `radius` (centre at 0,0, y down) to
+ * [hue, saturation]: hue from the angle (0 = right, clockwise), saturation from
+ * the distance to the centre, clamped to the wheel.
+ */
+export function hsFromPoint(x: number, y: number, radius: number): [number, number] {
+  const hue = ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+  const sat = Math.min(1, Math.hypot(x, y) / radius) * 100;
+  return [Math.round(hue), Math.round(sat)];
+}
+
+/** Where [hue, saturation] sits on a wheel of radius `radius` (centre at 0,0, y down). */
+export function pointFromHs(hue: number, sat: number, radius: number): [number, number] {
+  const angle = (hue * Math.PI) / 180;
+  const r = (Math.min(100, Math.max(0, sat)) / 100) * radius;
+  return [Math.cos(angle) * r, Math.sin(angle) * r];
+}
+
+/** An approximate RGB colour for a white temperature, for swatches. */
+export function kelvinToRgb(kelvin: number): [number, number, number] {
+  const t = kelvin / 100;
+  const clamp = (n: number) => Math.round(Math.min(255, Math.max(0, n)));
+  const r = t <= 66 ? 255 : 329.7 * (t - 60) ** -0.1332;
+  const g = t <= 66 ? 99.47 * Math.log(t) - 161.12 : 288.12 * (t - 60) ** -0.0755;
+  const b = t >= 66 ? 255 : t <= 19 ? 0 : 138.52 * Math.log(t - 10) - 305.04;
+  return [clamp(r), clamp(g), clamp(b)];
 }
 
 /** The "Off" mood of a controller, whatever it is called ("Off", "Av", ...). */

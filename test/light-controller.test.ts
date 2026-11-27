@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { brightnessPct, buildLightView, circuitNames, findCircuits } from "../src/light-controller/model";
+import {
+  brightnessPct,
+  buildLightView,
+  circuitNames,
+  findCircuits,
+  hsFromPoint,
+  kelvinToRgb,
+  pointFromHs,
+} from "../src/light-controller/model";
 import type { HassEntityState, HomeAssistant } from "../src/types";
 
 function st(entity_id: string, state: string, attributes: Record<string, unknown>): HassEntityState {
@@ -120,5 +128,54 @@ describe("light circuits", () => {
   it("shortens the circuit names", () => {
     const h = room();
     expect(circuitNames(h, findCircuits(h, "light.kitchen_controller"))).toEqual(["Pendant", "Spots", "Socket"]);
+  });
+});
+
+describe("colour", () => {
+  it("reads the colour of an RGBW circuit (Loxone ColorPickerV2 in HA)", () => {
+    const h = hass(
+      st("light.led", "on", {
+        supported_color_modes: ["color_temp", "hs"],
+        hs_color: [30, 80],
+        rgb_color: [255, 153, 51],
+        color_temp_kelvin: null,
+        min_color_temp_kelvin: 2700,
+        max_color_temp_kelvin: 6500,
+        brightness: 200,
+      }),
+    );
+    expect(buildLightView(h, "light.led")!.color).toEqual({
+      hs: true,
+      temp: true,
+      hsColor: [30, 80],
+      rgb: [255, 153, 51],
+      kelvin: null,
+      minKelvin: 2700,
+      maxKelvin: 6500,
+    });
+  });
+
+  it("has no colour for a plain dimmer", () => {
+    const h = hass(st("light.dim", "on", { supported_color_modes: ["brightness"] }));
+    expect(buildLightView(h, "light.dim")!.color).toMatchObject({ hs: false, temp: false });
+  });
+
+  it("maps wheel points to hue and saturation and back", () => {
+    expect(hsFromPoint(100, 0, 100)).toEqual([0, 100]); // right: red
+    expect(hsFromPoint(0, 100, 100)).toEqual([90, 100]); // down: clockwise
+    expect(hsFromPoint(-50, 0, 100)).toEqual([180, 50]);
+    expect(hsFromPoint(0, 0, 100)).toEqual([0, 0]); // centre: white
+    expect(hsFromPoint(300, 0, 100)).toEqual([0, 100]); // outside: clamped
+    const [x, y] = pointFromHs(180, 50, 100);
+    expect(x).toBeCloseTo(-50);
+    expect(y).toBeCloseTo(0);
+  });
+
+  it("turns a white temperature into a swatch colour", () => {
+    const [r, , b] = kelvinToRgb(2700);
+    expect(r).toBe(255);
+    expect(b).toBeLessThan(200); // warm
+    const cool = kelvinToRgb(6500);
+    expect(cool[2]).toBeGreaterThan(240);
   });
 });
