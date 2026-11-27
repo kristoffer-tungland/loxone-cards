@@ -11,8 +11,10 @@ import {
   circuitNames,
   findCircuits,
   hsFromPoint,
+  kelvinFromY,
   kelvinToRgb,
   pointFromHs,
+  yFromKelvin,
   type LightView,
 } from "./model";
 
@@ -54,6 +56,8 @@ export class LoxoneLightControllerCard extends LitElement {
     _page: { state: true },
     _colorFor: { state: true },
     _wheel: { state: true },
+    _pickerMode: { state: true },
+    _kelvin: { state: true },
   };
 
   hass?: HomeAssistant;
@@ -68,6 +72,10 @@ export class LoxoneLightControllerCard extends LitElement {
   private _colorFor: string | null = null;
   /** Hue and saturation while the colour wheel is dragged. */
   private _wheel: [number, number] | null = null;
+  /** The colour picker shows the colour wheel or the white circle. */
+  private _pickerMode: "color" | "white" = "color";
+  /** White temperature while the white circle is dragged. */
+  private _kelvin: number | null = null;
   private _grid = new GridSnapper(this);
 
   static getConfigElement(): HTMLElement {
@@ -468,6 +476,9 @@ export class LoxoneLightControllerCard extends LitElement {
     const button = ev.currentTarget as HTMLElement;
     this._colorFor = entityId;
     this._wheel = null;
+    this._kelvin = null;
+    const color = buildLightView(this.hass!, entityId)?.color;
+    this._pickerMode = color && (color.white || !color.hs) && color.temp ? "white" : "color";
     await this.updateComplete;
     const popover = this.shadowRoot?.querySelector<HTMLElement>(".color-popover");
     if (!popover?.showPopover) return;
@@ -494,63 +505,103 @@ export class LoxoneLightControllerCard extends LitElement {
   }
 
   /** Colour picker for an RGBW circuit: a hue/saturation wheel and a white slider. */
+  /** White temperature under the pointer in the white circle. */
+  private _whiteAt(ev: PointerEvent, minKelvin: number, maxKelvin: number): number {
+    const rect = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+    return kelvinFromY(ev.clientY - rect.top, rect.height, minKelvin, maxKelvin);
+  }
+
+  /**
+   * Colour picker for an RGBW circuit, as in the Loxone app: one circle that
+   * is either the colour wheel or the white circle (cold at the top, warm at
+   * the bottom), with a round button at its corner to switch between them.
+   */
   private _renderColorPopover() {
     const id = this._colorFor;
     const circuit = id ? buildLightView(this.hass!, id) : undefined;
     const name = id && circuit ? circuitNames(this.hass!, [id])[0] : "";
-    const hs = this._wheel ?? circuit?.color.hsColor ?? null;
-    const [mx, my] = hs ? pointFromHs(hs[0], hs[1], 50) : [0, 0];
-    const temp = circuit?.color;
+    const color = circuit?.color;
+    const mode = color && !color.hs ? "white" : color && !color.temp ? "color" : this._pickerMode;
+    const canSwitch = Boolean(color?.hs && color?.temp);
     return html`<div class="color-popover" popover="auto" role="dialog" aria-label=${this._t("lc_color")}>
-      ${circuit
+      ${circuit && color
         ? html`
             <div class="color-title">${name}</div>
-            ${circuit.color.hs
-              ? html`<div
-                  class="wheel"
-                  @pointerdown=${(ev: PointerEvent) => {
-                    (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
-                    this._wheel = this._wheelAt(ev);
-                  }}
-                  @pointermove=${(ev: PointerEvent) => {
-                    if (this._wheel) this._wheel = this._wheelAt(ev);
-                  }}
-                  @pointerup=${(ev: PointerEvent) => {
-                    const value = this._wheelAt(ev);
-                    this._wheel = null;
-                    this._call("turn_on", { hs_color: value }, circuit.entityId);
-                  }}
-                >
-                  ${hs
-                    ? html`<span class="wheel-marker" style=${`left: ${50 + mx}%; top: ${50 + my}%; background: hsl(${hs[0]}, 100%, ${100 - hs[1] / 2}%)`}></span>`
-                    : nothing}
-                </div>`
-              : nothing}
-            ${temp?.temp
-              ? html`<div class="white">
-                  <span class="white-label">${this._t("lc_white")}</span>
-                  <input
-                    class="kelvin"
-                    type="range"
-                    min=${temp.minKelvin}
-                    max=${temp.maxKelvin}
-                    step="50"
-                    .value=${String(temp.kelvin ?? Math.round((temp.minKelvin + temp.maxKelvin) / 2))}
-                    style=${`--warm: rgb(${kelvinToRgb(temp.minKelvin).join(",")}); --cool: rgb(${kelvinToRgb(temp.maxKelvin).join(",")})`}
-                    aria-label=${this._t("lc_white")}
-                    @change=${(ev: Event) =>
-                      this._call(
-                        "turn_on",
-                        { color_temp_kelvin: Number((ev.target as HTMLInputElement).value) },
-                        circuit.entityId,
-                      )}
-                  />
-                </div>`
-              : nothing}
+            <div class="picker">
+              ${mode === "white" ? this._renderWhiteCircle(circuit) : this._renderWheel(circuit)}
+              ${canSwitch
+                ? html`<button
+                    class="mode-switch ${mode === "white" ? "to-color" : "to-white"}"
+                    aria-label=${mode === "white" ? this._t("lc_color") : this._t("lc_white")}
+                    @click=${() => (this._pickerMode = mode === "white" ? "color" : "white")}
+                  ></button>`
+                : nothing}
+            </div>
           `
         : nothing}
     </div>`;
   }
+
+  private _renderWheel(circuit: LightView) {
+    const hs = this._wheel ?? (circuit.color.white ? null : circuit.color.hsColor);
+    const [mx, my] = hs ? pointFromHs(hs[0], hs[1], 50) : [0, 0];
+    return html`<div
+      class="wheel"
+      @pointerdown=${(ev: PointerEvent) => {
+        (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
+        this._wheel = this._wheelAt(ev);
+      }}
+      @pointermove=${(ev: PointerEvent) => {
+        if (this._wheel) this._wheel = this._wheelAt(ev);
+      }}
+      @pointerup=${(ev: PointerEvent) => {
+        const value = this._wheelAt(ev);
+        this._wheel = null;
+        this._call("turn_on", { hs_color: value }, circuit.entityId);
+      }}
+    >
+      ${hs
+        ? html`<span
+            class="wheel-marker"
+            style=${`left: ${50 + mx}%; top: ${50 + my}%; background: hsl(${hs[0]}, 100%, ${100 - hs[1] / 2}%)`}
+          ></span>`
+        : nothing}
+    </div>`;
+  }
+
+  private _renderWhiteCircle(circuit: LightView) {
+    const { minKelvin, maxKelvin } = circuit.color;
+    const kelvin = this._kelvin ?? (circuit.color.white ? circuit.color.kelvin : null);
+    const y = kelvin !== null ? yFromKelvin(kelvin, minKelvin, maxKelvin) : null;
+    return html`<div
+      class="white-circle"
+      role="slider"
+      aria-label=${this._t("lc_white")}
+      aria-valuemin=${minKelvin}
+      aria-valuemax=${maxKelvin}
+      aria-valuenow=${kelvin ?? nothing}
+      @pointerdown=${(ev: PointerEvent) => {
+        (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
+        this._kelvin = this._whiteAt(ev, minKelvin, maxKelvin);
+      }}
+      @pointermove=${(ev: PointerEvent) => {
+        if (this._kelvin !== null) this._kelvin = this._whiteAt(ev, minKelvin, maxKelvin);
+      }}
+      @pointerup=${(ev: PointerEvent) => {
+        const value = this._whiteAt(ev, minKelvin, maxKelvin);
+        this._kelvin = null;
+        this._call("turn_on", { color_temp_kelvin: value }, circuit.entityId);
+      }}
+    >
+      ${y !== null
+        ? html`<span
+            class="wheel-marker"
+            style=${`left: 50%; top: ${6 + y * 88}%; background: rgb(${kelvinToRgb(kelvin!).join(",")})`}
+          ></span>`
+        : nothing}
+    </div>`;
+  }
+
 
   private _renderMoodPopover(view: LightView) {
     if (!view.moods.length) return nothing;
@@ -1031,38 +1082,42 @@ export class LoxoneLightControllerCard extends LitElement {
       box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
       pointer-events: none;
     }
-    .white {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
+    .picker {
+      position: relative;
     }
-    .white-label {
-      font-size: 0.85em;
-      color: var(--secondary-text-color);
-    }
-    .kelvin {
-      -webkit-appearance: none;
-      appearance: none;
+    /* White as in the Loxone app: cold blue at the top, warm yellow at the bottom. */
+    .white-circle {
+      position: relative;
       width: 100%;
-      height: 28px;
-      margin: 0;
-      border-radius: var(--feature-border-radius, 12px);
-      background: linear-gradient(to right, var(--warm), #fff, var(--cool));
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: linear-gradient(to bottom, #4aa8f2 0%, #bfe0fb 25%, #fff 42%, #fff 62%, #fbe7a4 80%, #f6d24a 100%);
+      cursor: crosshair;
+      touch-action: none;
+    }
+    /* The corner button shows the other mode: a rainbow to go to colour, the
+       white gradient to go to white. */
+    .mode-switch {
+      all: unset;
+      position: absolute;
+      right: -4px;
+      bottom: -4px;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      box-shadow:
+        inset 0 0 0 3px var(--card-background-color, #1c1c1c),
+        0 0 0 1px color-mix(in srgb, var(--primary-text-color) 25%, transparent);
       cursor: pointer;
     }
-    .kelvin::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      width: 4px;
-      height: 18px;
-      border-radius: 2px;
-      background: #555;
+    .mode-switch.to-color {
+      background: conic-gradient(from 90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
     }
-    .kelvin::-moz-range-thumb {
-      width: 4px;
-      height: 18px;
-      border: none;
-      border-radius: 2px;
-      background: #555;
+    .mode-switch.to-white {
+      background: linear-gradient(to bottom, #4aa8f2, #fff 45%, #fff 55%, #f6d24a);
+    }
+    .mode-switch:focus-visible {
+      outline: 2px solid var(--primary-color);
     }
     .circuit-row .text {
       min-width: 0;

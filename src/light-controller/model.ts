@@ -42,6 +42,8 @@ export interface LightColor {
   kelvin: number | null;
   minKelvin: number;
   maxKelvin: number;
+  /** The light is showing white (colour temperature) rather than a colour. */
+  white: boolean;
 }
 
 const DIMMABLE_MODES = ["brightness", "color_temp", "hs", "xy", "rgb", "rgbw", "rgbww", "white"];
@@ -84,6 +86,7 @@ export function buildLightView(hass: HomeAssistant, entityId: string): LightView
       kelvin: typeof a.color_temp_kelvin === "number" ? a.color_temp_kelvin : null,
       minKelvin: typeof a.min_color_temp_kelvin === "number" ? a.min_color_temp_kelvin : 2000,
       maxKelvin: typeof a.max_color_temp_kelvin === "number" ? a.max_color_temp_kelvin : 6500,
+      white: a.color_mode === "color_temp" || (!modes.some((mode) => COLOR_MODES.includes(mode)) && modes.includes("color_temp")),
     },
     stateObj: state,
   };
@@ -153,4 +156,19 @@ export function circuitNames(hass: HomeAssistant, ids: string[]): string[] {
     (id) => hass.entities[id]?.name || String(hass.states[id]?.attributes.friendly_name ?? id),
   );
   return stripCommonPrefix(names);
+}
+
+/**
+ * The white circle runs from cold at the top to warm at the bottom, as in the
+ * Loxone app: a height `y` (0 at the top) in a circle of `height` to kelvin.
+ */
+export function kelvinFromY(y: number, height: number, minKelvin: number, maxKelvin: number): number {
+  const t = Math.min(1, Math.max(0, y / height));
+  return Math.round((maxKelvin - t * (maxKelvin - minKelvin)) / 50) * 50;
+}
+
+/** Where a white temperature sits in the white circle, 0 (top) .. 1 (bottom). */
+export function yFromKelvin(kelvin: number, minKelvin: number, maxKelvin: number): number {
+  if (maxKelvin <= minKelvin) return 0.5;
+  return Math.min(1, Math.max(0, (maxKelvin - kelvin) / (maxKelvin - minKelvin)));
 }

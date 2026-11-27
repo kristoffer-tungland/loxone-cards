@@ -6,8 +6,10 @@ import {
   circuitNames,
   findCircuits,
   hsFromPoint,
+  kelvinFromY,
   kelvinToRgb,
   pointFromHs,
+  yFromKelvin,
 } from "../src/light-controller/model";
 import type { HassEntityState, HomeAssistant } from "../src/types";
 
@@ -152,7 +154,27 @@ describe("colour", () => {
       kelvin: null,
       minKelvin: 2700,
       maxKelvin: 6500,
+      white: false,
     });
+  });
+
+  it("knows when the light shows white", () => {
+    const h = hass(
+      st("light.led", "on", { supported_color_modes: ["color_temp", "hs"], color_mode: "color_temp", color_temp_kelvin: 3000 }),
+      st("light.cct", "on", { supported_color_modes: ["color_temp"] }),
+    );
+    expect(buildLightView(h, "light.led")!.color.white).toBe(true);
+    expect(buildLightView(h, "light.cct")!.color.white).toBe(true);
+  });
+
+  it("maps the white circle from cold (top) to warm (bottom)", () => {
+    expect(kelvinFromY(0, 200, 2700, 6500)).toBe(6500);
+    expect(kelvinFromY(200, 200, 2700, 6500)).toBe(2700);
+    expect(kelvinFromY(100, 200, 2700, 6500)).toBe(4600);
+    expect(kelvinFromY(-20, 200, 2700, 6500)).toBe(6500); // clamped
+    expect(yFromKelvin(6500, 2700, 6500)).toBe(0);
+    expect(yFromKelvin(2700, 2700, 6500)).toBe(1);
+    expect(yFromKelvin(4600, 2700, 6500)).toBeCloseTo(0.5);
   });
 
   it("has no colour for a plain dimmer", () => {
