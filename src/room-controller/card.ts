@@ -4,7 +4,9 @@ import {
   formatKw,
   formatMinutes,
   formatNumber,
+  formatDate,
   formatTime,
+  formatTimeSeconds,
   formatWeekdayTime,
   language,
   localize,
@@ -14,6 +16,7 @@ import type { HomeAssistant, LovelaceCardConfig } from "../types";
 import {
   OVERRIDE_REASON,
   ROOM_CONTROLLER_MODEL,
+  activityLog,
   buildRoomView,
   heatingShare,
   humidityLevel,
@@ -100,6 +103,7 @@ export class LoxoneRoomControllerCard extends LitElement {
     _energyToday: { state: true },
     _menuOpen: { state: true },
     _graphOpen: { state: true },
+    _logOpen: { state: true },
   };
 
   hass?: HomeAssistant;
@@ -109,6 +113,7 @@ export class LoxoneRoomControllerCard extends LitElement {
   private _energyToday: number | null = null;
   private _menuOpen: "hvac" | "preset" | null = null;
   private _graphOpen = true;
+  private _logOpen = false;
   private _sendTimer?: number;
   private _refreshTimer?: number;
   private _loadedFor?: string;
@@ -231,6 +236,7 @@ export class LoxoneRoomControllerCard extends LitElement {
       target: view.target,
       heating: view.activity === "heating",
       mode: view.hvacMode === "off" ? "off" : view.presetMode,
+      hvac: view.hvacMode,
     };
     return [...this._samples.filter((s) => s.t < now), live];
   }
@@ -633,9 +639,64 @@ export class LoxoneRoomControllerCard extends LitElement {
           <ha-icon icon=${this._graphOpen ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
         </button>
         ${this._graphOpen ? this._renderGraph(view) : nothing}
-        <button class="row" @click=${() => this._moreInfo(view.entityId, "logbook")}>
+        <button class="row" aria-expanded=${this._logOpen ? "true" : "false"} @click=${() => (this._logOpen = !this._logOpen)}>
           <span>${this._t("lx_activity_log")}</span>
-          <ha-icon icon="mdi:chevron-right"></ha-icon>
+          <ha-icon icon=${this._logOpen ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
+        </button>
+        ${this._logOpen ? this._renderLog(view) : nothing}
+      </div>
+    `;
+  }
+
+  /** The room's changes, laid out like the Loxone activity log. */
+  private _renderLog(view: RoomView) {
+    const now = Date.now();
+    const hours = this._config!.hours ?? 24;
+    const windowStart = now - hours * 3_600_000;
+    const samples = this._liveSamples(view).filter((s) => s.t >= windowStart);
+    const entries = activityLog(samples);
+    const span = formatMinutes(this.hass, hours * 60);
+    let lastDate = "";
+    const items = entries.map((entry) => {
+      const date = formatDate(this.hass, new Date(entry.t));
+      const heading = date !== lastDate ? html`<div class="log-date">${date}</div>` : nothing;
+      lastDate = date;
+      const changedMode = entry.hvac !== undefined || entry.mode !== undefined;
+      const title = changedMode
+        ? this._t("lx_log_mode_changed")
+        : entry.target !== undefined
+          ? this._t("lx_log_setpoint_changed")
+          : entry.heating
+            ? this._t("lx_log_heating_on")
+            : this._t("lx_log_heating_off");
+      const details: string[] = [];
+      if (entry.hvac !== undefined && entry.hvac !== null) {
+        details.push(this._t("lx_log_hvac", { mode: this._hvacLabel(entry.hvac) }));
+      }
+      if (entry.mode !== undefined) details.push(this._t("lx_log_new_mode", { mode: this._modeLabel(entry.mode) }));
+      if (entry.target !== undefined && entry.target !== null) {
+        details.push(this._t("lx_log_new_setpoint", { temp: this._temp(entry.target) }));
+      }
+      if (entry.heating !== undefined && (changedMode || entry.target !== undefined)) {
+        details.push(this._t(entry.heating ? "lx_log_heating_on" : "lx_log_heating_off"));
+      }
+      return html`${heading}
+        <div class="log-entry">
+          <span class="log-time">${formatTimeSeconds(this.hass, new Date(entry.t))}</span>
+          <span class="log-text">
+            <span class="log-title">${title}</span>
+            ${details.map((d) => html`<span class="log-detail">${d}</span>`)}
+          </span>
+        </div>`;
+    });
+    return html`
+      <div class="log">
+        ${items.length ? items : html`<div class="log-note">${this._t("lx_log_empty", { span })}</div>`}
+        ${items.length
+          ? html`<div class="log-note">${this._t("lx_log_footer", { count: items.length, span })}</div>`
+          : nothing}
+        <button class="log-link" @click=${() => this._moreInfo(view.entityId, "logbook")}>
+          ${this._t("lx_log_open_ha")}
         </button>
       </div>
     `;
@@ -1084,6 +1145,53 @@ export class LoxoneRoomControllerCard extends LitElement {
       border-radius: 10px;
       background: var(--lx-surface-2);
       color: var(--primary-text-color);
+      cursor: pointer;
+    }
+    .log {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 0 2px;
+    }
+    .log-date {
+      font-size: 0.9em;
+      color: var(--primary-text-color);
+      margin-top: 4px;
+    }
+    .log-entry {
+      display: grid;
+      grid-template-columns: 72px minmax(0, 1fr);
+      gap: 10px;
+      padding: 12px;
+      border-radius: 12px;
+      background: var(--lx-surface-2);
+    }
+    .log-time {
+      font-size: 0.85em;
+      color: var(--secondary-text-color);
+      font-variant-numeric: tabular-nums;
+    }
+    .log-text {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .log-title {
+      color: var(--primary-text-color);
+      font-weight: 500;
+    }
+    .log-detail {
+      font-size: 0.9em;
+      color: var(--secondary-text-color);
+    }
+    .log-note {
+      font-size: 0.8em;
+      color: var(--secondary-text-color);
+    }
+    .log-link {
+      all: unset;
+      font-size: 0.85em;
+      color: var(--primary-color);
       cursor: pointer;
     }
     .graph {

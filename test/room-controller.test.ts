@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { formatMinutes } from "../src/localize";
 import {
   activity,
+  activityLog,
   buildRoomView,
   findSiblings,
   heatingShare,
@@ -101,6 +102,9 @@ describe("room view", () => {
     expect(activity("auto", { ...base, current_temperature: 25 })).toBe("idle");
     expect(activity("off", { ...base, current_temperature: 20 })).toBe("off");
     expect(activity("auto", { ...base, hvac_action: "heating", current_temperature: 26 })).toBe("heating");
+    // history rows have no hvac_modes: auto still heats
+    expect(activity("auto", { temperature: 25, current_temperature: 24.9 })).toBe("heating");
+    expect(activity("auto", { temperature: 25, current_temperature: 27 })).toBe("idle");
     // no cooling without a cooling mode
     expect(activity("auto", { ...base, current_temperature: 27 })).toBe("idle");
     expect(
@@ -124,7 +128,7 @@ const H = 3_600_000;
 const NOW = 100 * H;
 
 function sample(hoursAgo: number, current: number | null, heating = false, target = 22, mode: string | null = null): Sample {
-  return { t: NOW - hoursAgo * H, current, target, heating, mode };
+  return { t: NOW - hoursAgo * H, current, target, heating, mode, hvac: mode === "off" ? "off" : "auto" };
 }
 
 describe("history analysis", () => {
@@ -135,10 +139,21 @@ describe("history analysis", () => {
       { s: "auto", a: { current_temperature: 21, temperature: 22, hvac_action: "idle", preset_mode: "Eco" }, lu: 30 },
     ]);
     expect(samples).toEqual([
-      { t: 10_000, current: 20, target: 22, heating: true, mode: "Comfort" },
-      { t: 20_000, current: 20, target: 22, heating: false, mode: "off" },
-      { t: 30_000, current: 21, target: 22, heating: false, mode: "Eco" },
+      { t: 10_000, current: 20, target: 22, heating: true, mode: "Comfort", hvac: "auto" },
+      { t: 20_000, current: 20, target: 22, heating: false, mode: "off", hvac: "off" },
+      { t: 30_000, current: 21, target: 22, heating: true, mode: "Eco", hvac: "auto" }, // below target in auto
     ]);
+  });
+
+  it("skips unavailable rows, so a restart is not logged as a change", () => {
+    const samples = samplesFromHistory([
+      { s: "auto", a: { current_temperature: 20, temperature: 22, preset_mode: "Comfort" }, lu: 10 },
+      { s: "unavailable", a: {}, lu: 20 },
+      { s: "off", a: { current_temperature: null, hvac_action: "idle" }, lu: 25 }, // integration starting
+      { s: "auto", a: { current_temperature: 20, temperature: 22, preset_mode: "Comfort" }, lu: 30 },
+    ]);
+    expect(samples).toHaveLength(2);
+    expect(activityLog(samples)).toEqual([]);
   });
 
   it("computes the heating share of the window", () => {
@@ -186,6 +201,33 @@ describe("history analysis", () => {
     expect(splitTemperature(21.96)).toEqual({ whole: "22", decimal: "0" });
     expect(splitTemperature(-0.4)).toEqual({ whole: "-0", decimal: "4" });
     expect(splitTemperature(-3.5)).toEqual({ whole: "-3", decimal: "5" });
+  });
+
+  it("builds an activity log like Loxone, newest first", () => {
+    const M = 60_000;
+    const at = (minutesAgo: number, over: Partial<Sample>): Sample => ({
+      t: NOW - minutesAgo * M, current: 24, target: 25, heating: false, mode: "Comfort", hvac: "auto", ...over,
+    });
+    const samples = [
+      at(60, {}),
+      at(50, { hvac: "off", mode: "off" }), // switched off
+      at(49.98, { hvac: "auto", mode: "Comfort", heating: true }), // back on 1 s later: one entry
+      at(40, { target: 26, heating: true }), // new setpoint
+      at(30, { target: 26, heating: false }),
+      at(29, { target: 26, heating: true }), // flicker, dropped together with the one before
+      at(10, { mode: null, target: 25, heating: true }), // fixed setpoint
+    ];
+    const log = activityLog(samples);
+    expect(log.map((e) => ({ ...e, t: (NOW - e.t) / M }))).toEqual([
+      { t: 10, mode: null, target: 25 },
+      { t: 40, target: 26 },
+      { t: 50, hvac: "auto", mode: "Comfort", heating: true },
+    ]);
+  });
+
+  it("limits the activity log", () => {
+    const samples = Array.from({ length: 30 }, (_, i) => sample(30 - i, 20, false, 20 + i));
+    expect(activityLog(samples, 5)).toHaveLength(5);
   });
 
   it("classifies the humidity", () => {

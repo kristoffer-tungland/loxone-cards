@@ -157,12 +157,14 @@ export function activity(
   if (a.hvac_action === "cooling") return "cooling";
   const current = num(a.current_temperature);
   const target = num(a.temperature);
-  const modes = Array.isArray(a.hvac_modes) ? (a.hvac_modes as string[]) : [];
+  // Home Assistant does not record `hvac_modes` in the history; without the
+  // list, "auto" is taken to heat (the Loxone room controllers heat by default).
+  const modes = Array.isArray(a.hvac_modes) ? (a.hvac_modes as string[]) : null;
   if (current === null || target === null) return "idle";
-  if (current < target - 0.05 && (hvacMode === "heat" || (hvacMode === "auto" && modes.includes("heat")))) {
+  if (current < target - 0.05 && (hvacMode === "heat" || (hvacMode === "auto" && (modes === null || modes.includes("heat"))))) {
     return "heating";
   }
-  if (current > target + 0.05 && (hvacMode === "cool" || (hvacMode === "auto" && modes.includes("cool")))) {
+  if (current > target + 0.05 && (hvacMode === "cool" || (hvacMode === "auto" && modes !== null && modes.includes("cool")))) {
     return "cooling";
   }
   return "idle";
@@ -185,6 +187,8 @@ export interface Sample {
   heating: boolean;
   /** Active timer mode (preset) or "off". */
   mode: string | null;
+  /** HVAC mode of the climate entity (auto, heat, off, ...). */
+  hvac: string | null;
 }
 
 /** Turn a `history/history_during_period` row list into samples. */
@@ -193,16 +197,24 @@ export function samplesFromHistory(
 ): Sample[] {
   const samples: Sample[] = [];
   let attributes: Record<string, unknown> = {};
+  let hvac: string | null = null;
   for (const row of rows) {
+    // A restart or lost connection is not a change of the room.
+    if (row.s === "unavailable" || row.s === "unknown") continue;
+    // While the integration starts, the entity is briefly "off" without any
+    // values; a real change always carries the room temperature.
+    if (row.a && num(row.a.current_temperature) === null) continue;
     if (row.a) attributes = row.a;
+    if (row.s !== undefined) hvac = row.s;
     const seconds = row.lu ?? row.lc;
     if (seconds === undefined) continue;
     samples.push({
       t: seconds * 1000,
       current: num(attributes.current_temperature),
       target: num(attributes.temperature),
-      heating: activity(row.s ?? "auto", attributes) === "heating",
-      mode: row.s === "off" ? "off" : typeof attributes.preset_mode === "string" ? attributes.preset_mode : null,
+      heating: activity(hvac ?? "auto", attributes) === "heating",
+      mode: hvac === "off" ? "off" : typeof attributes.preset_mode === "string" ? attributes.preset_mode : null,
+      hvac,
     });
   }
   return samples;
@@ -296,4 +308,58 @@ export function splitTemperature(value: number): { whole: string; decimal: strin
   const decimal = Math.round(Math.abs(rounded - whole) * 10);
   const sign = rounded < 0 && whole === 0 ? "-" : "";
   return { whole: `${sign}${whole}`, decimal: String(decimal) };
+}
+
+/** One entry of the activity log: what changed at a moment. */
+export interface ActivityEntry {
+  t: number;
+  hvac?: string | null;
+  mode?: string | null;
+  target?: number | null;
+  heating?: boolean;
+}
+
+/**
+ * Changes of operating mode, timer mode, setpoint and heating, newest first,
+ * like the Loxone activity log. Changes within `mergeMs` form one entry, and
+ * heating that switches back within `flickerMs` is left out.
+ */
+export function activityLog(
+  samples: Sample[],
+  limit = 20,
+  mergeMs = 2_000,
+  flickerMs = 3 * 60_000,
+): ActivityEntry[] {
+  // Heating changes that last, so a value hovering at the target does not flood the log.
+  const heatingChanges = new Map<number, boolean>();
+  let lastHeating: { t: number; value: boolean } | null = null;
+  for (let i = 1; i < samples.length; i += 1) {
+    if (samples[i].heating === samples[i - 1].heating) continue;
+    const change = { t: samples[i].t, value: samples[i].heating };
+    if (lastHeating && change.t - lastHeating.t < flickerMs && change.value !== lastHeating.value) {
+      heatingChanges.delete(lastHeating.t);
+      lastHeating = null;
+      continue;
+    }
+    heatingChanges.set(change.t, change.value);
+    lastHeating = change;
+  }
+
+  const entries: ActivityEntry[] = [];
+  for (let i = 1; i < samples.length; i += 1) {
+    const prev = samples[i - 1];
+    const cur = samples[i];
+    const entry: ActivityEntry = { t: cur.t };
+    if (cur.hvac !== prev.hvac && cur.hvac !== null) entry.hvac = cur.hvac;
+    if (cur.mode !== prev.mode && cur.hvac !== "off" && cur.mode !== "off") entry.mode = cur.mode;
+    if (cur.target !== prev.target && cur.target !== null && cur.hvac !== "off") entry.target = cur.target;
+    if (heatingChanges.has(cur.t)) entry.heating = heatingChanges.get(cur.t);
+    // Like Loxone: switching the controller on says whether it starts heating.
+    if (entry.hvac !== undefined && cur.hvac !== "off" && cur.heating) entry.heating = true;
+    if (Object.keys(entry).length === 1) continue;
+    const last = entries[entries.length - 1];
+    if (last && cur.t - last.t <= mergeMs) Object.assign(last, { ...entry, t: last.t });
+    else entries.push(entry);
+  }
+  return entries.reverse().slice(0, limit);
 }
