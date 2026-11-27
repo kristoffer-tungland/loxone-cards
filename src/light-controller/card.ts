@@ -21,11 +21,14 @@ export interface LightControllerCardConfig extends LovelaceCardConfig {
   show_moods?: boolean;
 }
 
-/** Three overlapping circles, the Loxone symbol for the mood list. */
+/**
+ * Three overlapping circles, the Loxone symbol for the mood list: one on top
+ * at full strength, the two below fading out (left faintest), as in the app.
+ */
 const MOODS_ICON = svg`<svg viewBox="0 0 24 24" aria-hidden="true">
-  <circle cx="9" cy="9.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle>
-  <circle cx="15" cy="9.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle>
-  <circle cx="12" cy="14.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle>
+  <circle cx="7.5" cy="15" r="6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-opacity="0.25"></circle>
+  <circle cx="16.5" cy="15" r="6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-opacity="0.55"></circle>
+  <circle cx="12" cy="8.5" r="6" fill="none" stroke="currentColor" stroke-width="1.6"></circle>
 </svg>`;
 
 export class LoxoneLightControllerCard extends LitElement {
