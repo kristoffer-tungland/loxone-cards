@@ -138,13 +138,13 @@ export class LoxoneRoomControllerCard extends LitElement {
   }
 
   getCardSize(): number {
-    if (this._config?.compact) return 2;
+    if (this._config?.compact) return 3;
     return 7 + (this._config?.show_insights ? 3 : 0);
   }
 
   getGridOptions() {
     return this._config?.compact
-      ? { columns: 6, rows: 2, min_columns: 3 }
+      ? { columns: 6, rows: "auto", min_columns: 3 }
       : { columns: 12, min_columns: 6 };
   }
 
@@ -329,30 +329,71 @@ export class LoxoneRoomControllerCard extends LitElement {
   // --- Compact tile -------------------------------------------------------------
 
   private _renderCompact(view: RoomView, name: string) {
-    const heating = view.activity === "heating";
+    const off = view.hvacMode === "off";
+    const mode = off ? "off" : view.presetMode;
+    const target = this._pending ?? view.target;
+    const status = view.loadShedding
+      ? { icon: "mdi:power-plug-off", tone: "critical", text: this._t("rc_load_shedding") }
+      : view.windowOpen
+        ? { icon: "mdi:window-open-variant", tone: "warning", text: this._t("rc_window") }
+        : this._pending !== undefined
+          ? { icon: "mdi:target", tone: "", text: `→ ${this._temp(target)}` }
+          : { icon: this._modeIcon(view, mode), tone: this._modeTone(view, mode), text: this._shortMode(mode) };
+    const stop = (fn: () => void) => (ev: Event) => {
+      ev.stopPropagation();
+      fn();
+    };
     return html`
-      <ha-card class="compact ${view.activity}" @click=${() => this._moreInfo(view.entityId)}>
+      <ha-card class="compact" @click=${() => this._moreInfo(view.entityId)}>
         <div class="compact-head">
-          <span class="compact-name">${name}</span>
-          ${heating ? html`<ha-icon class="flame" icon="mdi:fire"></ha-icon>` : nothing}
-        </div>
-        <div class="compact-body">
           ${this._bigTemp(view.current, "temp-medium")}
-          <span class="compact-sub">
-            ${view.loadShedding
-              ? html`<span class="critical-text">${this._t("rc_load_shedding")}</span>`
-              : view.windowOpen
-                ? this._t("rc_window")
-                : html`<span
-                      class="dot small"
-                      style=${`background: ${this._modeColor(view, view.hvacMode === "off" ? "off" : view.presetMode)}`}
-                      title=${this._modeLabel(view.hvacMode === "off" ? "off" : view.presetMode)}
-                    ></span
-                    >${view.hvacMode === "off" ? this._t("rc_off") : this._temp(view.target)}`}
-          </span>
+          <span class="compact-name">${name}</span>
+        </div>
+        <div class="compact-status ${status.tone}">
+          <ha-icon icon=${status.icon}></ha-icon>
+          <span>${status.text}</span>
+        </div>
+        <div class="compact-steps">
+          <button
+            class="step small"
+            ?disabled=${off || target === null}
+            @click=${stop(() => this._nudge(view, -1))}
+            aria-label="−"
+          >
+            <ha-icon icon="mdi:minus"></ha-icon>
+          </button>
+          <button
+            class="step small"
+            ?disabled=${off || target === null}
+            @click=${stop(() => this._nudge(view, 1))}
+            aria-label="+"
+          >
+            <ha-icon icon="mdi:plus"></ha-icon>
+          </button>
         </div>
       </ha-card>
     `;
+  }
+
+  /** "Komforttemperatur" → "Komfort", "Eco-temperatur" → "Eco", as the Loxone tiles name them. */
+  private _shortMode(mode: string | null): string {
+    const label = this._modeLabel(mode);
+    const short = label.replace(/[-\s]?temperat(ur|ure)$/i, "");
+    return short || label;
+  }
+
+  private _modeIcon(view: RoomView, mode: string | null): string {
+    if (mode === "off") return "mdi:power";
+    const index = mode === null ? 0 : view.presetModes.indexOf(mode);
+    if (index === 1) return "mdi:fire"; // eco
+    if (index === 2) return "mdi:shield-home"; // building protection
+    return "mdi:check-circle"; // comfort or a fixed setpoint
+  }
+
+  private _modeTone(view: RoomView, mode: string | null): string {
+    if (mode === "off") return "";
+    const index = mode === null ? 0 : view.presetModes.indexOf(mode);
+    return index === 1 ? "" : index === 2 ? "protect" : "ok";
   }
 
   // --- Full card ----------------------------------------------------------------
@@ -742,18 +783,14 @@ export class LoxoneRoomControllerCard extends LitElement {
     .pill.cool .chevron {
       color: inherit;
     }
-    .hero.heating .temp-hero,
-    .compact.heating .temp-medium {
+    .hero.heating .temp-hero {
       color: var(--lx-heat);
     }
-    .hero.cooling .temp-hero,
-    .compact.cooling .temp-medium {
+    .hero.cooling .temp-hero {
       color: var(--lx-cool);
     }
     .hero.heating .decimal,
-    .hero.cooling .decimal,
-    .compact.heating .decimal,
-    .compact.cooling .decimal {
+    .hero.cooling .decimal {
       color: inherit;
       opacity: 0.6;
     }
@@ -1022,18 +1059,18 @@ export class LoxoneRoomControllerCard extends LitElement {
       color: var(--lx-warning);
     }
     .compact {
-      padding: 10px 14px;
+      padding: 12px;
       cursor: pointer;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
+      gap: 10px;
+      border-radius: 14px;
     }
     .compact-head {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       justify-content: space-between;
       gap: 8px;
-      --mdc-icon-size: 18px;
     }
     .compact-name {
       font-size: 0.9em;
@@ -1041,24 +1078,49 @@ export class LoxoneRoomControllerCard extends LitElement {
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      min-width: 0;
+      padding-top: 2px;
     }
-    .compact-body {
+    .compact-status {
       display: flex;
-      align-items: flex-end;
-      justify-content: space-between;
-      gap: 8px;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+      color: var(--primary-text-color);
+      min-width: 0;
+      --mdc-icon-size: 18px;
     }
-    .compact-sub {
-      font-size: 0.8em;
-      color: var(--secondary-text-color);
+    .compact-status span {
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      min-width: 0;
-      padding-bottom: 4px;
     }
-    .flame {
-      color: var(--lx-heat);
+    .compact-status ha-icon {
+      flex: none;
+      color: var(--secondary-text-color);
+    }
+    .compact-status.ok ha-icon {
+      color: var(--lx-green);
+    }
+    .compact-status.protect ha-icon {
+      color: var(--lx-protect);
+    }
+    .compact-status.critical,
+    .compact-status.critical ha-icon {
+      color: var(--lx-critical);
+    }
+    .compact-status.warning ha-icon {
+      color: var(--lx-warning);
+    }
+    .compact-steps {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: auto;
+    }
+    .step.small {
+      height: 40px;
+      --mdc-icon-size: 22px;
     }
     .critical-text {
       color: var(--lx-critical);

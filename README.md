@@ -41,7 +41,7 @@ Things neither the Loxone app nor Home Assistant's thermostat card shows:
 - **Heating share**: how much of the last 24 h the room was heating.
 - **Heating power now and energy today**, from a power and an energy sensor you link to the room (for example the meter of the floor heating).
 - **Deviation from the comfort temperature** and a hint for dry or humid air.
-- A **compact** tile for an overview of all rooms.
+- A **compact** tile like the Loxone favourites: temperature, room, the mode with its icon ("Komfort", "Eco", "Fixed setpoint") and − / + buttons.
 
 ```yaml
 type: custom:loxone-room-controller-card
