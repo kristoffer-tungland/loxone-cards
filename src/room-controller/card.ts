@@ -418,14 +418,14 @@ export class LoxoneRoomControllerCard extends LitElement {
     return html`
       <div class="control">
         <div class="setpoint">
-          <button class="step" ?disabled=${off || target === null} @click=${() => this._nudge(view, -1)} aria-label="−">
+          <button class="step minus" ?disabled=${off || target === null} @click=${() => this._nudge(view, -1)} aria-label="−">
             <ha-icon icon="mdi:minus"></ha-icon>
           </button>
           <div class="target ${this._pending !== undefined ? "pending" : ""}">
             ${this._bigTemp(off ? null : target, "temp-target")}
             <span class="target-label">${this._t(label)}</span>
           </div>
-          <button class="step" ?disabled=${off || target === null} @click=${() => this._nudge(view, 1)} aria-label="+">
+          <button class="step plus" ?disabled=${off || target === null} @click=${() => this._nudge(view, 1)} aria-label="+">
             <ha-icon icon="mdi:plus"></ha-icon>
           </button>
         </div>
@@ -819,11 +819,32 @@ export class LoxoneRoomControllerCard extends LitElement {
       display: flex;
       align-items: center;
       justify-content: center;
-      background: var(--lx-surface);
-      color: var(--primary-text-color);
+      --step-color: var(--primary-text-color);
+      background: color-mix(in srgb, var(--step-color) 20%, transparent);
+      border: 1px solid color-mix(in srgb, var(--step-color) 45%, transparent);
+      color: var(--step-color);
       cursor: pointer;
+      --mdc-icon-size: 30px;
+      transition:
+        background 0.15s ease,
+        transform 0.1s ease;
+    }
+    /* Colder and warmer, so the direction reads at a glance. */
+    .step.minus {
+      --step-color: var(--lx-cool);
+    }
+    .step.plus {
+      --step-color: var(--lx-heat);
+    }
+    .step:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--step-color) 32%, transparent);
+    }
+    .step:active:not(:disabled) {
+      background: color-mix(in srgb, var(--step-color) 45%, transparent);
+      transform: scale(0.96);
     }
     .step:disabled {
+      --step-color: var(--secondary-text-color);
       opacity: 0.4;
       cursor: default;
     }
