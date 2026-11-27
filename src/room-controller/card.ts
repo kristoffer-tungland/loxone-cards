@@ -326,6 +326,69 @@ export class LoxoneRoomControllerCard extends LitElement {
     this._call("set_hvac_mode", { hvac_mode: mode });
   }
 
+  /** Timer modes, then off: the choices of the small layouts' mode menu. */
+  private _modeChoices(view: RoomView): string[] {
+    const modes = view.presetModes.filter((m) => m !== "paused_door_window");
+    if (view.hvacModes.includes("off")) modes.push("off");
+    return modes;
+  }
+
+  /** The mode line of the tile and row; it opens the mode menu. */
+  private _modeButton(view: RoomView, status: { icon: string; tone: string; text: string }) {
+    const choices = this._modeChoices(view);
+    return html`<button
+      class="compact-status mode-button ${status.tone}"
+      aria-haspopup="listbox"
+      ?disabled=${!choices.length}
+      @click=${(ev: Event) => this._openModePopover(ev)}
+    >
+      <ha-icon icon=${status.icon}></ha-icon>
+      <span>${status.text}</span>
+      ${choices.length ? html`<ha-icon class="mode-chevron" icon="mdi:chevron-down"></ha-icon>` : nothing}
+    </button>`;
+  }
+
+  /**
+   * The mode menu of the small layouts. It is a popover in the browser's top
+   * layer, so the card's clipping and the grid around it cannot cut it off.
+   */
+  private _modePopover(view: RoomView) {
+    const current = view.hvacMode === "off" ? "off" : view.presetMode;
+    return html`<div class="mode-popover menu" popover="auto" role="listbox" aria-label=${this._t("lx_modes")}>
+      ${this._modeChoices(view).map(
+        (m) => html`<button
+          class="menu-item ${m === current ? "selected" : ""}"
+          role="option"
+          aria-selected=${m === current ? "true" : "false"}
+          @click=${(ev: Event) => {
+            ev.stopPropagation();
+            this.shadowRoot?.querySelector<HTMLElement>(".mode-popover")?.hidePopover?.();
+            this._selectMode(view, m);
+          }}
+        >
+          <ha-icon icon=${this._modeIcon(view, m)} class=${`menu-mode ${this._modeTone(view, m)}`}></ha-icon>
+          ${this._shortMode(m)}
+        </button>`,
+      )}
+    </div>`;
+  }
+
+  private _openModePopover(ev: Event): void {
+    ev.stopPropagation();
+    const button = ev.currentTarget as HTMLElement;
+    const popover = this.shadowRoot?.querySelector<HTMLElement>(".mode-popover");
+    if (!popover?.showPopover) return;
+    const rect = button.getBoundingClientRect();
+    popover.style.left = `${Math.round(rect.left)}px`;
+    popover.style.top = `${Math.round(rect.bottom + 4)}px`;
+    popover.showPopover();
+    // Open upwards when there is no room below.
+    const menu = popover.getBoundingClientRect();
+    if (menu.bottom > window.innerHeight - 8) {
+      popover.style.top = `${Math.max(8, Math.round(rect.top - menu.height - 4))}px`;
+    }
+  }
+
   private _selectMode(view: RoomView, mode: string): void {
     this._menuOpen = null;
     const auto = view.hvacModes.includes("auto") ? "auto" : view.hvacModes.find((m) => m !== "off");
@@ -396,12 +459,10 @@ export class LoxoneRoomControllerCard extends LitElement {
         ${this._bigTemp(view.current, "temp-row")}
         <div class="row-text">
           <span class="row-name">${name}</span>
-          <span class="compact-status ${status.tone}">
-            <ha-icon icon=${status.icon}></ha-icon>
-            <span>${status.text}</span>
-          </span>
+          ${this._modeButton(view, status)}
         </div>
         <div class="row-steps">${this._steps(view, "square")}</div>
+        ${this._modePopover(view)}
       </ha-card>
     `;
   }
@@ -414,11 +475,9 @@ export class LoxoneRoomControllerCard extends LitElement {
           ${this._bigTemp(view.current, "temp-medium")}
           <span class="compact-name">${name}</span>
         </div>
-        <div class="compact-status ${status.tone}">
-          <ha-icon icon=${status.icon}></ha-icon>
-          <span>${status.text}</span>
-        </div>
+        ${this._modeButton(view, status)}
         <div class="compact-steps">${this._steps(view, "small")}</div>
+        ${this._modePopover(view)}
       </ha-card>
     `;
   }
@@ -1130,6 +1189,39 @@ export class LoxoneRoomControllerCard extends LitElement {
       text-overflow: ellipsis;
       min-width: 0;
       padding-top: 2px;
+    }
+    .mode-button {
+      all: unset;
+      box-sizing: border-box;
+      cursor: pointer;
+      max-width: 100%;
+      border-radius: 6px;
+    }
+    .mode-button:focus-visible {
+      outline: 2px solid var(--primary-color);
+    }
+    .mode-button:disabled {
+      cursor: default;
+    }
+    .compact-status .mode-chevron {
+      --mdc-icon-size: 16px;
+      color: var(--secondary-text-color);
+    }
+    .mode-popover {
+      position: fixed;
+      inset: auto;
+      margin: 0;
+      min-width: 180px;
+      color: var(--primary-text-color);
+    }
+    .mode-popover:not(:popover-open) {
+      display: none;
+    }
+    .menu-item .menu-mode.ok {
+      color: var(--lx-green);
+    }
+    .menu-item .menu-mode.protect {
+      color: var(--lx-protect);
     }
     .compact-status {
       display: flex;
