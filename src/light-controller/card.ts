@@ -420,15 +420,17 @@ export class LoxoneLightControllerCard extends LitElement {
     const value = this._drag[entityId] ?? circuit.brightness;
     const status = !circuit.on ? this._t("lc_off") : value !== null ? `${value} %` : this._t("lc_on");
     const colour = circuit.color.hs || circuit.color.temp;
-    return html`<div class="circuit-row ${colour ? "has-color" : ""}" @click=${() => this._moreInfo(entityId)}>
-      <ha-state-icon class="icon ${circuit.on ? "on" : ""}" .hass=${this.hass} .stateObj=${circuit.stateObj}></ha-state-icon>
+    // A colour light shows its colour button where other circuits show their icon.
+    return html`<div class="circuit-row" @click=${() => this._moreInfo(entityId)}>
+      ${colour
+        ? this._renderSwatch(circuit, name)
+        : html`<ha-state-icon class="icon ${circuit.on ? "on" : ""}" .hass=${this.hass} .stateObj=${circuit.stateObj}></ha-state-icon>`}
       <div class="text">
         <span class="name">${name}</span>
         <span class="status">${status}</span>
       </div>
       <div class="controls">
         ${circuit.dimmable ? this._sliderFor(entityId, circuit.brightness, circuit.on, circuit.available) : nothing}
-        ${colour ? this._renderSwatch(circuit, name) : nothing}
         ${this._switchFor(
           circuit.on,
           circuit.available,
@@ -470,12 +472,14 @@ export class LoxoneLightControllerCard extends LitElement {
     const popover = this.shadowRoot?.querySelector<HTMLElement>(".color-popover");
     if (!popover?.showPopover) return;
     const rect = button.getBoundingClientRect();
-    popover.style.left = `${Math.round(rect.right)}px`;
+    popover.style.left = `${Math.round(rect.left)}px`;
     popover.style.top = `${Math.round(rect.bottom + 4)}px`;
     popover.showPopover();
-    // Right-align to the button and keep it on screen.
+    // Open from the button's left edge, kept on screen.
     const menu = popover.getBoundingClientRect();
-    popover.style.left = `${Math.max(8, Math.round(rect.right - menu.width))}px`;
+    if (menu.right > window.innerWidth - 8) {
+      popover.style.left = `${Math.max(8, Math.round(window.innerWidth - menu.width - 8))}px`;
+    }
     if (menu.bottom > window.innerHeight - 8) {
       popover.style.top = `${Math.max(8, Math.round(rect.top - menu.height - 4))}px`;
     }
@@ -940,7 +944,7 @@ export class LoxoneLightControllerCard extends LitElement {
        icon, name (up to 120 px), slider (at least 64 px), switch. */
     .circuits {
       display: grid;
-      grid-template-columns: auto fit-content(120px) minmax(64px, 1fr) auto auto;
+      grid-template-columns: auto fit-content(120px) minmax(64px, 1fr) auto;
       row-gap: 6px;
     }
     .circuit-row {
@@ -959,22 +963,16 @@ export class LoxoneLightControllerCard extends LitElement {
     .circuit-row .slider {
       grid-column: 3;
     }
-    /* Without a colour button the slider also takes its column. */
-    .circuit-row:not(.has-color) .slider {
-      grid-column: 3 / span 2;
-    }
-    .circuit-row .swatch {
+    .circuit-row .switch {
       grid-column: 4;
     }
-    .circuit-row .switch {
-      grid-column: 5;
-    }
     /* Colour button: the light's colour in a ring, a hollow ring when off. */
+    /* In the icon's place, the same size as the icon. */
     .swatch {
       all: unset;
       box-sizing: border-box;
-      width: 30px;
-      height: 30px;
+      width: 26px;
+      height: 26px;
       border-radius: 50%;
       background: var(--swatch);
       box-shadow:
