@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { formatMinutes } from "../src/localize";
 import {
   activity,
-  activityLog,
   buildRoomView,
   findSiblings,
   heatingShare,
@@ -153,7 +152,6 @@ describe("history analysis", () => {
       { s: "auto", a: { current_temperature: 20, temperature: 22, preset_mode: "Comfort" }, lu: 30 },
     ]);
     expect(samples).toHaveLength(2);
-    expect(activityLog(samples)).toEqual([]);
   });
 
   it("computes the heating share of the window", () => {
@@ -201,33 +199,6 @@ describe("history analysis", () => {
     expect(splitTemperature(21.96)).toEqual({ whole: "22", decimal: "0" });
     expect(splitTemperature(-0.4)).toEqual({ whole: "-0", decimal: "4" });
     expect(splitTemperature(-3.5)).toEqual({ whole: "-3", decimal: "5" });
-  });
-
-  it("builds an activity log like Loxone, newest first", () => {
-    const M = 60_000;
-    const at = (minutesAgo: number, over: Partial<Sample>): Sample => ({
-      t: NOW - minutesAgo * M, current: 24, target: 25, heating: false, mode: "Comfort", hvac: "auto", ...over,
-    });
-    const samples = [
-      at(60, {}),
-      at(50, { hvac: "off", mode: "off" }), // switched off
-      at(49.98, { hvac: "auto", mode: "Comfort", heating: true }), // back on 1 s later: one entry
-      at(40, { target: 26, heating: true }), // new setpoint
-      at(30, { target: 26, heating: false }),
-      at(29, { target: 26, heating: true }), // flicker, dropped together with the one before
-      at(10, { mode: null, target: 25, heating: true }), // fixed setpoint
-    ];
-    const log = activityLog(samples);
-    expect(log.map((e) => ({ ...e, t: (NOW - e.t) / M }))).toEqual([
-      { t: 10, mode: null, target: 25 },
-      { t: 40, target: 26 },
-      { t: 50, hvac: "auto", mode: "Comfort", heating: true },
-    ]);
-  });
-
-  it("limits the activity log", () => {
-    const samples = Array.from({ length: 30 }, (_, i) => sample(30 - i, 20, false, 20 + i));
-    expect(activityLog(samples, 5)).toHaveLength(5);
   });
 
   it("classifies the humidity", () => {

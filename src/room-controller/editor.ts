@@ -22,7 +22,6 @@ const SCHEMA = [
     name: "",
     schema: [
       { name: "show_insights", selector: { boolean: {} } },
-      { name: "show_graph", selector: { boolean: {} } },
       { name: "compact", selector: { boolean: {} } },
       { name: "hours", selector: { number: { min: 1, max: 168, mode: "box" } } },
     ],
@@ -35,7 +34,6 @@ const LABELS: Record<string, StringKey> = {
   heating_power: "editor_heating_power",
   heating_energy: "editor_heating_energy",
   show_insights: "editor_show_insights",
-  show_graph: "editor_show_graph",
   compact: "editor_compact",
   hours: "editor_hours",
 };
@@ -56,7 +54,7 @@ export class LoxoneRoomControllerCardEditor extends LitElement {
 
   protected render() {
     if (!this.hass || !this._config) return nothing;
-    const data = { show_graph: true, show_insights: true, compact: false, hours: 24, ...this._config };
+    const data = { show_insights: true, compact: false, hours: 24, ...this._config };
     return html`
       <ha-form
         .hass=${this.hass}

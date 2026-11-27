@@ -1,12 +1,10 @@
-import { LitElement, css, html, nothing, svg, type PropertyValues } from "lit";
+import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import {
   formatKw,
   formatMinutes,
   formatNumber,
-  formatDate,
   formatTime,
-  formatTimeSeconds,
   formatWeekdayTime,
   language,
   localize,
@@ -16,7 +14,6 @@ import type { HomeAssistant, LovelaceCardConfig } from "../types";
 import {
   OVERRIDE_REASON,
   ROOM_CONTROLLER_MODEL,
-  activityLog,
   buildRoomView,
   heatingShare,
   humidityLevel,
@@ -38,7 +35,6 @@ export interface RoomControllerCardConfig extends LovelaceCardConfig {
   name?: string;
   heating_power?: string;
   heating_energy?: string;
-  show_graph?: boolean;
   show_insights?: boolean;
   compact?: boolean;
   hours?: number;
@@ -102,8 +98,6 @@ export class LoxoneRoomControllerCard extends LitElement {
     _samples: { state: true },
     _energyToday: { state: true },
     _menuOpen: { state: true },
-    _graphOpen: { state: true },
-    _logOpen: { state: true },
   };
 
   hass?: HomeAssistant;
@@ -112,8 +106,6 @@ export class LoxoneRoomControllerCard extends LitElement {
   private _samples: Sample[] = [];
   private _energyToday: number | null = null;
   private _menuOpen: "hvac" | "preset" | null = null;
-  private _graphOpen = true;
-  private _logOpen = false;
   private _sendTimer?: number;
   private _refreshTimer?: number;
   private _loadedFor?: string;
@@ -138,8 +130,7 @@ export class LoxoneRoomControllerCard extends LitElement {
       throw new Error("'entity' must be a climate entity");
     }
     const changed = config.entity !== this._config?.entity || config.hours !== this._config?.hours;
-    this._config = { show_graph: true, show_insights: true, compact: false, hours: 24, ...config };
-    this._graphOpen = this._config.show_graph !== false;
+    this._config = { show_insights: true, compact: false, hours: 24, ...config };
     if (changed) {
       this._loadedFor = undefined;
       this._samples = [];
@@ -148,7 +139,7 @@ export class LoxoneRoomControllerCard extends LitElement {
 
   getCardSize(): number {
     if (this._config?.compact) return 2;
-    return 9 + (this._config?.show_insights ? 2 : 0) + (this._config?.show_graph ? 2 : 0);
+    return 7 + (this._config?.show_insights ? 3 : 0);
   }
 
   getGridOptions() {
@@ -374,40 +365,23 @@ export class LoxoneRoomControllerCard extends LitElement {
         ${this._renderPills(view)}
         ${this._renderControl(view)}
         ${this._config!.show_insights ? this._renderConditions(view) : nothing}
-        ${this._renderHistory(view)}
       </ha-card>
     `;
   }
 
   private _renderPills(view: RoomView) {
     const off = view.hvacMode === "off";
-    // Loxone shows the heating state as either "Heating" or "Off".
-    let icon = "mdi:fire-off";
-    let key: StringKey = "lx_status_off";
-    let tone = "";
-    if (off) {
-      icon = "mdi:power";
-      key = "lx_status_off";
-    } else if (view.loadShedding) {
-      icon = "mdi:power-plug-off";
-      key = "rc_load_shedding";
-      tone = "critical";
-    } else if (view.windowOpen) {
-      icon = "mdi:window-open-variant";
-      key = "rc_window";
-      tone = "warning";
-    } else if (view.activity === "heating") {
-      icon = "mdi:fire";
-      key = "lx_status_heating";
-      tone = "heat";
-    } else if (view.activity === "cooling") {
-      icon = "mdi:snowflake";
-      key = "lx_status_cooling";
-      tone = "cool";
-    }
+    const hvac = view.hvacMode ?? "off";
+    // The pill names the selected operating mode; flame and colour show heating.
+    const icon =
+      view.activity === "heating"
+        ? "mdi:fire"
+        : view.activity === "cooling"
+          ? "mdi:snowflake"
+          : (HVAC_ICONS[hvac] ?? "mdi:thermostat");
+    const tone = view.activity === "heating" ? "heat" : view.activity === "cooling" ? "cool" : "";
     const mode = off ? "off" : view.presetMode;
     const presets = view.presetModes.filter((m) => m !== "paused_door_window");
-    const hvac = view.hvacMode ?? "off";
 
     return html`
       <div class="pills">
@@ -419,7 +393,7 @@ export class LoxoneRoomControllerCard extends LitElement {
             @click=${() => this._toggleMenu("hvac")}
           >
             <ha-icon icon=${icon}></ha-icon>
-            <span>${this._t(key)}</span>
+            <span>${this._hvacLabel(hvac)}</span>
             <ha-icon class="chevron" icon=${this._menuOpen === "hvac" ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
           </button>
           ${this._menuOpen === "hvac"
@@ -468,11 +442,19 @@ export class LoxoneRoomControllerCard extends LitElement {
             </div>`
           : nothing}
       </div>
-      ${view.overrideReason && !view.loadShedding && !view.windowOpen
-        ? html`<div class="reason" @click=${() => this._moreInfo(view.siblings.overrideReason)}>
-            ${REASON_KEYS[view.overrideReason] ? this._t(REASON_KEYS[view.overrideReason]) : view.overrideReason}
+      ${view.loadShedding
+        ? html`<div class="alert critical" @click=${() => this._moreInfo(view.siblings.overrideReason)}>
+            <ha-icon icon="mdi:power-plug-off"></ha-icon>${this._t("rc_load_shedding")}
           </div>`
-        : nothing}
+        : view.windowOpen
+          ? html`<div class="alert warning" @click=${() => this._moreInfo(view.siblings.overrideReason)}>
+              <ha-icon icon="mdi:window-open-variant"></ha-icon>${this._t("rc_window")}
+            </div>`
+          : view.overrideReason
+            ? html`<div class="reason" @click=${() => this._moreInfo(view.siblings.overrideReason)}>
+                ${REASON_KEYS[view.overrideReason] ? this._t(REASON_KEYS[view.overrideReason]) : view.overrideReason}
+              </div>`
+            : nothing}
     `;
   }
 
@@ -579,7 +561,7 @@ export class LoxoneRoomControllerCard extends LitElement {
         }),
       );
     }
-    if (view.co2 !== null) tiles.push(tile(this._t("lx_co2"), `${Math.round(view.co2)} ppm`));
+    if (view.co2 !== null) tiles.push(tile(this._t("lx_co2"), `${Math.round(view.co2)} ppm`, { entity: view.entityId }));
     if (view.comfortTemperature !== null) {
       const delta = target !== null ? target - view.comfortTemperature : 0;
       tiles.push(
@@ -595,12 +577,14 @@ export class LoxoneRoomControllerCard extends LitElement {
       );
     }
     if (eta !== null) {
-      tiles.push(tile(this._t("lx_time_to_target"), formatMinutes(this.hass, eta), { hint: this._temp(target) }));
+      tiles.push(tile(this._t("lx_time_to_target"), formatMinutes(this.hass, eta), { hint: this._temp(target), entity: view.entityId }));
     }
     if (trend !== null && Math.abs(trend) >= 0.05) {
       const unit = language(this.hass) === "nb" ? "t" : "h";
       tiles.push(
-        tile(this._t("lx_trend"), `${trend > 0 ? "+" : "−"}${formatNumber(this.hass, Math.abs(trend), 1)} °C/${unit}`),
+        tile(this._t("lx_trend"), `${trend > 0 ? "+" : "−"}${formatNumber(this.hass, Math.abs(trend), 1)} °C/${unit}`, {
+          entity: view.entityId,
+        }),
       );
     }
     if (share !== null && covered >= 10) {
@@ -610,6 +594,7 @@ export class LoxoneRoomControllerCard extends LitElement {
             span: formatMinutes(this.hass, covered >= 120 ? Math.round(covered / 60) * 60 : covered),
           }),
           `${Math.round(share * 100)} %`,
+          { entity: view.entityId },
         ),
       );
     }
@@ -627,128 +612,6 @@ export class LoxoneRoomControllerCard extends LitElement {
     return html`
       <div class="section-title">${this._t("lx_room_conditions")}</div>
       <div class="tiles">${tiles}</div>
-    `;
-  }
-
-  private _renderHistory(view: RoomView) {
-    return html`
-      <div class="section-title">${this._t("lx_room_history")}</div>
-      <div class="rows">
-        <button class="row" aria-expanded=${this._graphOpen ? "true" : "false"} @click=${() => (this._graphOpen = !this._graphOpen)}>
-          <span>${this._t("lx_temperature_statistics")}</span>
-          <ha-icon icon=${this._graphOpen ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
-        </button>
-        ${this._graphOpen ? this._renderGraph(view) : nothing}
-        <button class="row" aria-expanded=${this._logOpen ? "true" : "false"} @click=${() => (this._logOpen = !this._logOpen)}>
-          <span>${this._t("lx_activity_log")}</span>
-          <ha-icon icon=${this._logOpen ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
-        </button>
-        ${this._logOpen ? this._renderLog(view) : nothing}
-      </div>
-    `;
-  }
-
-  /** The room's changes, laid out like the Loxone activity log. */
-  private _renderLog(view: RoomView) {
-    const now = Date.now();
-    const hours = this._config!.hours ?? 24;
-    const windowStart = now - hours * 3_600_000;
-    const samples = this._liveSamples(view).filter((s) => s.t >= windowStart);
-    const entries = activityLog(samples);
-    const span = formatMinutes(this.hass, hours * 60);
-    let lastDate = "";
-    const items = entries.map((entry) => {
-      const date = formatDate(this.hass, new Date(entry.t));
-      const heading = date !== lastDate ? html`<div class="log-date">${date}</div>` : nothing;
-      lastDate = date;
-      const changedMode = entry.hvac !== undefined || entry.mode !== undefined;
-      const title = changedMode
-        ? this._t("lx_log_mode_changed")
-        : entry.target !== undefined
-          ? this._t("lx_log_setpoint_changed")
-          : entry.heating
-            ? this._t("lx_log_heating_on")
-            : this._t("lx_log_heating_off");
-      const details: string[] = [];
-      if (entry.hvac !== undefined && entry.hvac !== null) {
-        details.push(this._t("lx_log_hvac", { mode: this._hvacLabel(entry.hvac) }));
-      }
-      if (entry.mode !== undefined) details.push(this._t("lx_log_new_mode", { mode: this._modeLabel(entry.mode) }));
-      if (entry.target !== undefined && entry.target !== null) {
-        details.push(this._t("lx_log_new_setpoint", { temp: this._temp(entry.target) }));
-      }
-      if (entry.heating !== undefined && (changedMode || entry.target !== undefined)) {
-        details.push(this._t(entry.heating ? "lx_log_heating_on" : "lx_log_heating_off"));
-      }
-      return html`${heading}
-        <div class="log-entry">
-          <span class="log-time">${formatTimeSeconds(this.hass, new Date(entry.t))}</span>
-          <span class="log-text">
-            <span class="log-title">${title}</span>
-            ${details.map((d) => html`<span class="log-detail">${d}</span>`)}
-          </span>
-        </div>`;
-    });
-    return html`
-      <div class="log">
-        ${items.length ? items : html`<div class="log-note">${this._t("lx_log_empty", { span })}</div>`}
-        ${items.length
-          ? html`<div class="log-note">${this._t("lx_log_footer", { count: items.length, span })}</div>`
-          : nothing}
-        <button class="log-link" @click=${() => this._moreInfo(view.entityId, "logbook")}>
-          ${this._t("lx_log_open_ha")}
-        </button>
-      </div>
-    `;
-  }
-
-  private _renderGraph(view: RoomView) {
-    const now = Date.now();
-    const hours = this._config!.hours ?? 24;
-    const windowStart = now - hours * 3_600_000;
-    const samples = this._liveSamples(view).filter((s) => s.t >= windowStart - 3_600_000);
-    // Draw the span there is data for, so a young recorder still gives a graph.
-    const start = Math.max(windowStart, samples[0]?.t ?? windowStart);
-    const spanMinutes = Math.round((now - start) / 60_000);
-    const temps = samples.flatMap((s) => [s.current, s.target]).filter((v): v is number => v !== null);
-    if (samples.length < 2 || !temps.length || spanMinutes < 10) {
-      return html`<div class="graph empty">–</div>`;
-    }
-    const W = 300;
-    const H = 80;
-    const lo = Math.floor(Math.min(...temps) - 0.5);
-    const hi = Math.ceil(Math.max(...temps) + 0.5);
-    const x = (t: number) => ((Math.max(t, start) - start) / (now - start)) * W;
-    const y = (v: number) => H - ((v - lo) / (hi - lo || 1)) * (H - 8) - 4;
-    const line = (key: "current" | "target", step: boolean) => {
-      let d = "";
-      let prev: number | null = null;
-      for (const s of samples) {
-        const v = s[key];
-        if (v === null) continue;
-        if (!d) d = `M ${x(s.t).toFixed(1)} ${y(v).toFixed(1)}`;
-        else if (step && prev !== null) d += ` L ${x(s.t).toFixed(1)} ${y(prev).toFixed(1)} L ${x(s.t).toFixed(1)} ${y(v).toFixed(1)}`;
-        else d += ` L ${x(s.t).toFixed(1)} ${y(v).toFixed(1)}`;
-        prev = v;
-      }
-      return d;
-    };
-    const bands = samples
-      .map((s, i) => ({ s, next: samples[i + 1]?.t ?? now }))
-      .filter(({ s }) => s.heating)
-      .map(({ s, next }) => svg`<rect class="heat-band" x=${x(s.t)} y="0" width=${Math.max(x(next) - x(s.t), 0.5)} height=${H}></rect>`);
-    return html`
-      <div class="graph" @click=${() => this._moreInfo(view.entityId, "history")}>
-        <svg viewBox=${`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img">
-          ${bands}
-          <path class="target-line" d=${line("target", true)}></path>
-          <path class="temp-line" d=${line("current", false)}></path>
-        </svg>
-        <div class="graph-axis">
-          <span>−${formatMinutes(this.hass, spanMinutes >= 120 ? Math.round(spanMinutes / 60) * 60 : spanMinutes)}</span>
-          <span>${formatNumber(this.hass, lo, 0)}–${formatNumber(this.hass, hi, 0)}°</span>
-        </div>
-      </div>
     `;
   }
 
@@ -858,7 +721,7 @@ export class LoxoneRoomControllerCard extends LitElement {
       --mdc-icon-size: 18px;
     }
     .pill.status span {
-      text-transform: uppercase;
+      text-transform: none;
       font-weight: 700;
       letter-spacing: 0.02em;
       font-size: 0.85em;
@@ -907,6 +770,26 @@ export class LoxoneRoomControllerCard extends LitElement {
     }
     .pill.cool ha-icon:first-child {
       color: var(--lx-cool);
+    }
+    .alert {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 8px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.85em;
+      font-weight: 600;
+      cursor: pointer;
+      --mdc-icon-size: 18px;
+    }
+    .alert.critical {
+      background: var(--lx-critical);
+      color: #fff;
+    }
+    .alert.warning {
+      background: var(--lx-warning);
+      color: #000;
     }
     .pill.critical {
       background: var(--lx-critical);
@@ -1129,106 +1012,6 @@ export class LoxoneRoomControllerCard extends LitElement {
     }
     .tile-hint.warning {
       color: var(--lx-warning);
-    }
-    .rows {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .row {
-      all: unset;
-      box-sizing: border-box;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 12px 14px;
-      border-radius: 10px;
-      background: var(--lx-surface-2);
-      color: var(--primary-text-color);
-      cursor: pointer;
-    }
-    .log {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      padding: 0 2px;
-    }
-    .log-date {
-      font-size: 0.9em;
-      color: var(--primary-text-color);
-      margin-top: 4px;
-    }
-    .log-entry {
-      display: grid;
-      grid-template-columns: 72px minmax(0, 1fr);
-      gap: 10px;
-      padding: 12px;
-      border-radius: 12px;
-      background: var(--lx-surface-2);
-    }
-    .log-time {
-      font-size: 0.85em;
-      color: var(--secondary-text-color);
-      font-variant-numeric: tabular-nums;
-    }
-    .log-text {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-    .log-title {
-      color: var(--primary-text-color);
-      font-weight: 500;
-    }
-    .log-detail {
-      font-size: 0.9em;
-      color: var(--secondary-text-color);
-    }
-    .log-note {
-      font-size: 0.8em;
-      color: var(--secondary-text-color);
-    }
-    .log-link {
-      all: unset;
-      font-size: 0.85em;
-      color: var(--primary-color);
-      cursor: pointer;
-    }
-    .graph {
-      padding: 0 4px;
-      cursor: pointer;
-    }
-    .graph.empty {
-      text-align: center;
-      color: var(--secondary-text-color);
-    }
-    .graph svg {
-      width: 100%;
-      height: 80px;
-      display: block;
-    }
-    .heat-band {
-      fill: var(--lx-heat);
-      opacity: 0.15;
-    }
-    .temp-line {
-      fill: none;
-      stroke: var(--primary-text-color);
-      stroke-width: 1.5;
-      vector-effect: non-scaling-stroke;
-    }
-    .target-line {
-      fill: none;
-      stroke: var(--lx-green);
-      stroke-width: 1.5;
-      stroke-dasharray: 4 3;
-      vector-effect: non-scaling-stroke;
-    }
-    .graph-axis {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.75em;
-      color: var(--secondary-text-color);
     }
     .compact {
       padding: 10px 14px;

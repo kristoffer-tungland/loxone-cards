@@ -29,9 +29,10 @@ Requires the PyLoxone `LoadManager` entities ([JoDehli/PyLoxone#580](https://git
 
 For the Intelligent Room Controller (`IRoomControllerV2`), laid out like the Loxone app:
 
-- The room temperature in large type (26°,7), orange with a warm glow while heating, a status pill (heating or off, as in Loxone: heating while the room is below its target in a heating mode; also window open and **locked by load management**) and a mode pill that opens the controller's timer modes (comfort, eco, building protection, …) and off.
+- The room temperature in large type (26°,7), orange with a warm glow while heating (as in Loxone: heating while the room is below its target in a heating mode).
+- An operating mode pill (Auto / Heat / Off, with a flame while heating) and a timer mode pill (comfort, eco, building protection, …), each opening a menu. **Locked by load management** and window open show as a banner below.
 - The target with − / + (changes are sent after a short pause, so several taps make one change) and a 00–24 bar with today's modes in the Loxone colours (comfort green, fixed setpoint yellow) and the time now. PyLoxone does not expose the Loxone schedule, so the bar shows today's modes so far ("Comfort since 06:00").
-- "Room conditions" tiles and "Room history" with temperature statistics and an **activity log** like the Loxone one (mode, operating mode, setpoint, heating on/off), built from the Home Assistant history; restarts and brief flickers are left out. Who made a change is not in that history, so the log does not show it.
+- "Room conditions" tiles; tap one for Home Assistant's own graph and logbook of that value.
 
 Things neither the Loxone app nor Home Assistant's thermostat card shows:
 
@@ -40,7 +41,6 @@ Things neither the Loxone app nor Home Assistant's thermostat card shows:
 - **Heating share**: how much of the last 24 h the room was heating.
 - **Heating power now and energy today**, from a power and an energy sensor you link to the room (for example the meter of the floor heating).
 - **Deviation from the comfort temperature** and a hint for dry or humid air.
-- **Temperature statistics** inline: the room temperature with the target as a step line and the heating periods shaded.
 - A **compact** tile for an overview of all rooms.
 
 ```yaml
@@ -50,7 +50,6 @@ heating_power: sensor.floor_heating_bathroom_power    # optional, kW or W
 heating_energy: sensor.floor_heating_bathroom_energy  # optional, kWh (long-term statistics)
 name: Bathroom        # optional, default: the area name
 show_insights: true   # optional
-show_graph: true      # optional
 hours: 24             # optional, history window
 compact: false        # optional, small tile
 ```

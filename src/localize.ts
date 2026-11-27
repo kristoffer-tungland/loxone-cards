@@ -53,9 +53,6 @@ const STRINGS = {
     lx_label_target: "Target",
     lx_since: "{mode} since {time}",
     lx_room_conditions: "Room conditions",
-    lx_room_history: "Room history",
-    lx_temperature_statistics: "Temperature statistics",
-    lx_activity_log: "Activity log",
     lx_humidity: "Humidity",
     lx_co2: "CO₂",
     lx_comfort: "Comfort temperature",
@@ -71,16 +68,6 @@ const STRINGS = {
     lx_hvac_heat: "Heat",
     lx_hvac_cool: "Cool",
     lx_hvac_heat_cool: "Heat/cool",
-    lx_log_mode_changed: "Mode changed",
-    lx_log_setpoint_changed: "Setpoint changed",
-    lx_log_heating_on: "Heating activated",
-    lx_log_heating_off: "Heating deactivated",
-    lx_log_hvac: "Operating mode: {mode}",
-    lx_log_new_mode: "New mode: {mode}",
-    lx_log_new_setpoint: "New setpoint: {temp}",
-    lx_log_footer: "The last {count} activities in the last {span}, from the Home Assistant history.",
-    lx_log_empty: "No activity in the last {span}.",
-    lx_log_open_ha: "Open the logbook in Home Assistant",
     rc_comfort_delta: "{delta} from comfort",
     rc_missing: "Select a Loxone room controller (climate entity).",
     reason_presence: "Presence",
@@ -96,7 +83,6 @@ const STRINGS = {
     editor_name: "Name (optional)",
     editor_heating_power: "Heating power sensor (optional)",
     editor_heating_energy: "Heating energy sensor (optional)",
-    editor_show_graph: "Show history graph",
     editor_show_insights: "Show insights",
     editor_compact: "Compact",
     editor_hours: "Hours of history",
@@ -153,9 +139,6 @@ const STRINGS = {
     lx_label_target: "Mål",
     lx_since: "{mode} siden {time}",
     lx_room_conditions: "Romforhold",
-    lx_room_history: "Romhistorikk",
-    lx_temperature_statistics: "Temperaturstatistikk",
-    lx_activity_log: "Aktivitetslogg",
     lx_humidity: "Fuktighet",
     lx_co2: "CO₂",
     lx_comfort: "Komforttemperatur",
@@ -171,16 +154,6 @@ const STRINGS = {
     lx_hvac_heat: "Varme",
     lx_hvac_cool: "Kjøling",
     lx_hvac_heat_cool: "Varme/kjøling",
-    lx_log_mode_changed: "Modus endret",
-    lx_log_setpoint_changed: "Settpunkt endret",
-    lx_log_heating_on: "Oppvarming aktivert",
-    lx_log_heating_off: "Oppvarming deaktivert",
-    lx_log_hvac: "Driftsmodus: {mode}",
-    lx_log_new_mode: "Ny modus: {mode}",
-    lx_log_new_setpoint: "Nytt settpunkt: {temp}",
-    lx_log_footer: "De siste {count} aktivitetene siste {span}, fra historikken i Home Assistant.",
-    lx_log_empty: "Ingen aktivitet siste {span}.",
-    lx_log_open_ha: "Åpne loggboken i Home Assistant",
     rc_comfort_delta: "{delta} fra komfort",
     rc_missing: "Velg en Loxone-romkontroller (climate-entitet).",
     reason_presence: "Tilstedeværelse",
@@ -196,7 +169,6 @@ const STRINGS = {
     editor_name: "Navn (valgfritt)",
     editor_heating_power: "Sensor for varmeeffekt (valgfri)",
     editor_heating_energy: "Sensor for varmeenergi (valgfri)",
-    editor_show_graph: "Vis historikkgraf",
     editor_show_insights: "Vis innsikt",
     editor_compact: "Kompakt",
     editor_hours: "Timer historikk",
@@ -267,15 +239,4 @@ export function formatWeekdayTime(
 export function formatTime(hass: Pick<HomeAssistant, "locale" | "language"> | undefined, date: Date): string {
   const lang = language(hass) === "nb" ? "nb-NO" : "en-GB";
   return date.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
-}
-
-/** "27. november 2026" / "27 November 2026". */
-export function formatDate(hass: Pick<HomeAssistant, "locale" | "language"> | undefined, date: Date): string {
-  const lang = language(hass) === "nb" ? "nb-NO" : "en-GB";
-  return date.toLocaleDateString(lang, { day: "numeric", month: "long", year: "numeric" });
-}
-
-export function formatTimeSeconds(hass: Pick<HomeAssistant, "locale" | "language"> | undefined, date: Date): string {
-  const lang = language(hass) === "nb" ? "nb-NO" : "en-GB";
-  return date.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
