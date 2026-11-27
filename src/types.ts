@@ -13,6 +13,7 @@ export interface HassEntityRegistryEntry {
   entity_id: string;
   device_id?: string | null;
   area_id?: string | null;
+  name?: string | null;
   platform?: string;
   hidden?: boolean;
   entity_category?: string | null;
@@ -26,10 +27,17 @@ export interface HassDevice {
   model?: string | null;
   manufacturer?: string | null;
   area_id?: string | null;
+  via_device_id?: string | null;
 }
 
 export interface HassArea {
   area_id: string;
+  name: string;
+  floor_id?: string | null;
+}
+
+export interface HassFloor {
+  floor_id: string;
   name: string;
 }
 
@@ -38,6 +46,7 @@ export interface HomeAssistant {
   entities: Record<string, HassEntityRegistryEntry>;
   devices: Record<string, HassDevice>;
   areas?: Record<string, HassArea>;
+  floors?: Record<string, HassFloor>;
   locale?: { language?: string };
   language?: string;
   config?: { unit_system?: { temperature?: string } };

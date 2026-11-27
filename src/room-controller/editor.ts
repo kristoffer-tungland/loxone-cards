@@ -14,7 +14,8 @@ const SCHEMA = [
       },
     },
   },
-  { name: "name", selector: { text: {} } },
+  // The built-in name picker: entity, device, area, floor or own text.
+  { name: "name", selector: { entity_name: {} }, context: { entity: "entity" } },
   {
     name: "layout",
     selector: {

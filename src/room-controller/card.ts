@@ -11,6 +11,7 @@ import {
   type StringKey,
 } from "../localize";
 import { GridSnapper } from "../grid";
+import { composeName, type NameConfig } from "../name";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 import {
   OVERRIDE_REASON,
@@ -33,7 +34,8 @@ export const RC_EDITOR_TAG = "loxone-room-controller-card-editor";
 
 export interface RoomControllerCardConfig extends LovelaceCardConfig {
   entity?: string;
-  name?: string;
+  /** A string or composed parts, like the built-in cards (default: the area). */
+  name?: NameConfig;
   heating_power?: string;
   heating_energy?: string;
   show_insights?: boolean;
@@ -341,7 +343,7 @@ export class LoxoneRoomControllerCard extends LitElement {
     if (!view) {
       return html`<ha-card><div class="missing">${this._t("rc_missing")}</div></ha-card>`;
     }
-    const name = this._config.name ?? view.name;
+    const name = composeName(this.hass, view.entityId, this._config.name, () => view.name);
     const layout = this._layout();
     if (layout === "tile") return this._renderCompact(view, name);
     if (layout === "row") return this._renderRow(view, name);

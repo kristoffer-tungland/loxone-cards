@@ -48,13 +48,22 @@ type: custom:loxone-room-controller-card
 entity: climate.bathroom_room_controller
 heating_power: sensor.floor_heating_bathroom_power    # optional, kW or W
 heating_energy: sensor.floor_heating_bathroom_energy  # optional, kWh (long-term statistics)
-name: Bathroom        # optional, default: the area name
+name: Bathroom        # optional, default: the area name (see below)
 show_insights: true   # optional
 hours: 24             # optional, history window
 layout: full          # optional: full, tile or row
 ```
 
 The card finds the override reason and comfort temperature sensors on the controller's device by themselves.
+
+`name` works like in the built-in cards ([card naming](https://www.home-assistant.io/dashboards/naming/)): a plain string, or parts composed with spaces, picked in the editor with Home Assistant's own name picker (**Composed** / **Custom**). Parts: `entity`, `device`, `parent_device`, `area`, `floor` and `text`; parts without a value are skipped.
+
+```yaml
+name:
+  - type: area
+  - type: text
+    text: floor heating   # "Bathroom floor heating"
+```
 
 ## Sizes in the sections grid
 
