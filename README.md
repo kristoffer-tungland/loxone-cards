@@ -1,0 +1,75 @@
+# Loxone cards for Home Assistant
+
+Dashboard cards for [Home Assistant](https://www.home-assistant.io/) that show Loxone controls the way the Loxone app does, adapted to Home Assistant: theme colours, the visual card editor, the sections layout and tap-for-history.
+
+The cards read the entities of the [PyLoxone](https://github.com/JoDehli/PyLoxone) integration.
+
+> This is a community project. It is not made, endorsed or supported by Loxone Electronics GmbH. "Loxone" is a trademark of Loxone Electronics GmbH.
+
+## Cards
+
+### Load Manager (`loxone-load-manager-card`)
+
+| Wide card, dark theme | Narrow card, light theme |
+|---|---|
+| ![Load Manager card, wide, dark theme](docs/images/load-manager-card-dark-nb-wide.png) | ![Load Manager card, narrow, light theme](docs/images/load-manager-card-light-en.png) |
+
+- A bar with the power drawn against the maximum power, coloured green to yellow and red as the limit gets close. A tick marks the instant power when the main value is an average ("Peak Overload" mode).
+- The power still available.
+- Every load with its maximum power and state: on, off, reduced or locked. Common prefixes in the load names ("Load lock …") are dropped.
+- Chips for locked loads and "max power exceeded".
+- Tap any value or load for Home Assistant's history dialog.
+- English and Norwegian (bokmål).
+
+Requires the PyLoxone `LoadManager` entities ([JoDehli/PyLoxone#580](https://github.com/JoDehli/PyLoxone/pull/580)).
+
+## Installation
+
+### HACS
+
+1. HACS → ⋮ → **Custom repositories** → add `https://github.com/kristoffer-tungland/loxone-cards` with type **Dashboard**.
+2. Install **Loxone cards** and reload the browser.
+
+### Manual
+
+1. Download `loxone-cards.js` from the [latest release](https://github.com/kristoffer-tungland/loxone-cards/releases/latest) into `config/www/`.
+2. **Settings → Dashboards → ⋮ → Resources → Add resource**: URL `/local/loxone-cards.js`, type **JavaScript module**.
+
+## Configuration
+
+Add the card from the card picker ("Loxone Load Manager") and pick the Load Manager device. In YAML:
+
+```yaml
+type: custom:loxone-load-manager-card
+device: 0123456789abcdef0123456789abcdef   # the Load Manager device
+title: Load management                      # optional, default: device name
+show_loads: true                            # optional
+shorten_names: true                         # optional, drop the common prefix of load names
+```
+
+The card finds the entities of the device by their `state_key` attribute, so it keeps working when the entity names change. Single values can be overridden, or given without a device (for example from MQTT sensors):
+
+```yaml
+type: custom:loxone-load-manager-card
+title: Load management
+entities:
+  currentPower: sensor.house_power          # kW
+  maxPower: sensor.house_power_limit        # kW
+  availablePower: sensor.house_power_free   # kW
+```
+
+Keys: `currentPower`, `peakOverloadPower`, `availablePower`, `maxPower`, `lockedLoads`, `maxPowerExceeded`.
+
+## Development
+
+```bash
+npm install
+npm run check   # typecheck, unit tests and build
+npm run watch   # rebuild dist/loxone-cards.js on change
+```
+
+Copy `dist/loxone-cards.js` to `config/www/` of a test instance and add it as a resource (with `?v=<n>` to bypass the browser cache).
+
+## License
+
+MIT
