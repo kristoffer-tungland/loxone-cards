@@ -19,7 +19,7 @@ jobs:
           node-version: 24
           cache: npm
       - name: Set the version from the tag
-        run: npm version --no-git-tag-version "${GITHUB_REF_NAME#v}"
+        run: npm version --no-git-tag-version --allow-same-version "${GITHUB_REF_NAME#v}"
       - run: npm ci
       - run: npm run check
       - name: Attach the card to the release
