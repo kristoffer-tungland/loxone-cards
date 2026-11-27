@@ -152,7 +152,7 @@ export class LoxoneLightControllerCard extends LitElement {
     const name = composeName(this.hass, view.entityId, this._config.name, () =>
       String(view.stateObj.attributes.friendly_name ?? view.entityId),
     );
-    const controls = this._renderControls(view);
+    const parts = this._parts(view);
     const icon = html`<ha-state-icon
       class="icon ${view.on ? "on" : ""}"
       .hass=${this.hass}
@@ -160,6 +160,7 @@ export class LoxoneLightControllerCard extends LitElement {
     ></ha-state-icon>`;
 
     if (this._config.layout === "row") {
+      // Row: text, then slider, switch to its right, and the mood button last.
       return html`
         <ha-card class="row ${view.on ? "on" : ""}" @click=${this._moreInfo}>
           ${icon}
@@ -167,86 +168,94 @@ export class LoxoneLightControllerCard extends LitElement {
             <span class="name">${name}</span>
             <span class="status">${this._status(view)}</span>
           </div>
-          <div class="controls">${controls}</div>
+          <div class="controls">
+            ${parts.slider ? this._renderSlider(view) : nothing}
+            ${parts.toggle ? this._renderSwitch(view) : nothing}
+            ${parts.moods ? this._renderMoodButton(view) : nothing}
+          </div>
           ${this._renderMoodPopover(view)}
         </ha-card>
       `;
     }
+    // Tile: the mood button next to the mood; at the bottom the slider fills
+    // the space left of a right-aligned switch (or the whole width alone).
     return html`
       <ha-card class="tile ${view.on ? "on" : ""}" @click=${this._moreInfo}>
         <div class="head">${icon}<span class="name">${name}</span></div>
-        <span class="status">${this._status(view)}</span>
-        <div class="controls ${this._crowded(view) ? "crowded" : ""}">${controls}</div>
+        <div class="mood-line">
+          <span class="status">${this._status(view)}</span>
+          ${parts.moods ? this._renderMoodButton(view) : nothing}
+        </div>
+        <div class="bottom">
+          ${parts.slider ? this._renderSlider(view) : nothing}
+          ${parts.toggle ? this._renderSwitch(view) : nothing}
+        </div>
         ${this._renderMoodPopover(view)}
       </ha-card>
     `;
   }
 
-  /** Switch, slider and mood button all at once. */
-  private _crowded(view: LightView): boolean {
-    return (
-      this._config!.controls === "both" && view.dimmable && this._config!.show_moods !== false && view.moods.length > 0
-    );
+  /** Which controls the card shows; a slider needs a dimmable light. */
+  private _parts(view: LightView): { toggle: boolean; slider: boolean; moods: boolean } {
+    const wanted = this._config!.controls ?? "toggle";
+    return {
+      slider: view.dimmable && wanted !== "toggle",
+      toggle: wanted !== "slider" || !view.dimmable,
+      moods: this._config!.show_moods !== false && view.moods.length > 0,
+    };
   }
 
-  private _renderControls(view: LightView) {
-    const stop = (fn: () => void) => (ev: Event) => {
-      ev.stopPropagation();
-      fn();
-    };
-    const wanted = this._config!.controls ?? "toggle";
-    // A slider needs a dimmable light; fall back to the switch otherwise.
-    const slider = view.dimmable && wanted !== "toggle";
-    const toggle = wanted !== "slider" || !view.dimmable;
-    const moods = this._config!.show_moods !== false && view.moods.length > 0;
+  /** A switch whose knob slides right when on and left when off. */
+  private _renderSwitch(view: LightView) {
+    return html`<button
+      class="switch ${view.on ? "on" : ""}"
+      role="switch"
+      aria-checked=${view.on ? "true" : "false"}
+      aria-label=${view.on ? this._t("lc_on") : this._t("lc_off")}
+      ?disabled=${!view.available}
+      @click=${(ev: Event) => {
+        ev.stopPropagation();
+        this._toggle(view);
+      }}
+    >
+      <span class="track"><span class="knob"></span></span>
+    </button>`;
+  }
+
+  private _renderSlider(view: LightView) {
     const value = this._dragging ?? view.brightness ?? 0;
-    return html`
-      ${toggle
-        ? html`<button
-            class="switch ${view.on ? "on" : ""}"
-            role="switch"
-            aria-checked=${view.on ? "true" : "false"}
-            aria-label=${view.on ? this._t("lc_on") : this._t("lc_off")}
-            ?disabled=${!view.available}
-            @click=${stop(() => this._toggle(view))}
-          >
-            <span class="knob"></span>
-          </button>`
-        : nothing}
-      ${slider
-        ? html`<div class="slider ${view.on ? "on" : ""}" @click=${(ev: Event) => ev.stopPropagation()}>
-            <div class="slider-fill" style=${`width: ${value}%`}></div>
-            <input
-              type="range"
-              min="0"
-              max="100"
-              step="1"
-              .value=${String(value)}
-              aria-label=${this._t("lc_brightness")}
-              ?disabled=${!view.available}
-              @input=${(ev: Event) => (this._dragging = Number((ev.target as HTMLInputElement).value))}
-              @change=${(ev: Event) => {
-                const pct = Number((ev.target as HTMLInputElement).value);
-                this._dragging = undefined;
-                if (pct <= 0) this._call("turn_off");
-                else this._call("turn_on", { brightness_pct: brightnessPct(pct) });
-              }}
-            />
-            <span class="slider-label">${value} %</span>
-          </div>`
-        : nothing}
-      ${moods
-        ? html`<button
-            class="moods"
-            aria-haspopup="listbox"
-            aria-label=${this._t("lc_moods")}
-            ?disabled=${!view.available}
-            @click=${(ev: Event) => this._openMoods(ev)}
-          >
-            ${MOODS_ICON}<ha-icon icon="mdi:chevron-down"></ha-icon>
-          </button>`
-        : nothing}
-    `;
+    return html`<div class="slider ${view.on ? "on" : ""}" @click=${(ev: Event) => ev.stopPropagation()}>
+      <div class="slider-fill" style=${`width: ${value}%`}></div>
+      <input
+        type="range"
+        min="0"
+        max="100"
+        step="1"
+        .value=${String(value)}
+        aria-label=${this._t("lc_brightness")}
+        ?disabled=${!view.available}
+        @input=${(ev: Event) => (this._dragging = Number((ev.target as HTMLInputElement).value))}
+        @change=${(ev: Event) => {
+          const pct = Number((ev.target as HTMLInputElement).value);
+          this._dragging = undefined;
+          if (pct <= 0) this._call("turn_off");
+          else this._call("turn_on", { brightness_pct: brightnessPct(pct) });
+        }}
+      />
+      <span class="slider-label">${value} %</span>
+    </div>`;
+  }
+
+  private _renderMoodButton(view: LightView) {
+    return html`<button
+      class="moods"
+      aria-haspopup="listbox"
+      aria-label=${this._t("lc_moods")}
+      ?disabled=${!view.available}
+      @click=${(ev: Event) => this._openMoods(ev)}
+    >
+      ${MOODS_ICON}<ha-icon icon="mdi:chevron-down"></ha-icon>
+    </button>`;
   }
 
   private _renderMoodPopover(view: LightView) {
@@ -319,7 +328,7 @@ export class LoxoneLightControllerCard extends LitElement {
     .tile {
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 2px;
       padding: 10px 12px;
     }
     .tile .head {
@@ -328,8 +337,30 @@ export class LoxoneLightControllerCard extends LitElement {
       justify-content: space-between;
       gap: 8px;
     }
-    .tile .controls {
+    .tile .mood-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 0;
+    }
+    .tile .mood-line .status {
+      flex: 1;
+    }
+    .tile .mood-line .moods {
+      height: 30px;
+    }
+    .tile .slider,
+    .tile .switch {
+      height: 36px;
+    }
+    .tile .bottom {
       margin-top: auto;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      min-width: 0;
     }
 
     /* Row: 12 columns x 1 row. */
@@ -353,34 +384,44 @@ export class LoxoneLightControllerCard extends LitElement {
       min-width: 0;
     }
 
-    /* The Loxone switch: an upright pill, yellow when on. */
+    /* The switch: the knob slides right when on, left when off; yellow when on. */
     .switch {
       all: unset;
       box-sizing: border-box;
       flex: none;
-      width: 36px;
       height: 40px;
-      border-radius: 8px;
-      background: var(--lx-surface);
       display: flex;
       align-items: center;
-      justify-content: center;
       cursor: pointer;
     }
-    .switch .knob {
-      width: 12px;
-      height: 28px;
-      border-radius: 6px;
-      border: 2px solid var(--primary-text-color);
-      box-sizing: border-box;
+    .switch .track {
+      position: relative;
+      width: 52px;
+      height: 30px;
+      border-radius: 15px;
+      background: var(--lx-surface);
+      box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--primary-text-color) 35%, transparent);
       transition:
         background 0.2s ease,
-        border-color 0.2s ease;
+        box-shadow 0.2s ease;
+    }
+    .switch .knob {
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--primary-text-color);
+      transition: transform 0.2s ease;
+    }
+    .switch.on .track {
+      background: var(--lx-light);
+      box-shadow: 0 0 10px color-mix(in srgb, var(--lx-light) 55%, transparent);
     }
     .switch.on .knob {
-      background: var(--lx-light);
-      border-color: var(--lx-light);
-      box-shadow: 0 0 8px color-mix(in srgb, var(--lx-light) 60%, transparent);
+      transform: translateX(22px);
+      background: #fff;
     }
 
     /* The mood list button: three circles and a chevron. */
@@ -448,10 +489,6 @@ export class LoxoneLightControllerCard extends LitElement {
       margin: 0;
       opacity: 0;
       cursor: pointer;
-    }
-    /* A narrow tile with switch, slider and moods has no room for the number. */
-    .tile .controls.crowded .slider-label {
-      display: none;
     }
     .slider-label {
       position: absolute;

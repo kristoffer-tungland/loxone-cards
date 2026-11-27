@@ -73,7 +73,7 @@ For the Loxone Lighting Controller (PyLoxone `LightControllerV2`) and its circui
 
 - Home Assistant's own icon for the light, so an icon you set yourself shows up; it lights up yellow with a glow while the light is on.
 - The active mood in bold (or the brightness / on / off for a single circuit).
-- The Loxone switch, a **dimmer slider**, or both (`controls: toggle | slider | both`; the slider needs a dimmable light).
+- A switch, a **dimmer slider**, or both (`controls: toggle | slider | both`). The slider needs a dimmable light; on a controller it sets the Loxone master brightness. In a tile the slider fills the bottom left of the switch, in a row the switch sits right of the slider.
 - The mood button (three circles) opens the controller's moods.
 - `tile` (6 × 2) or `row` (12 × 1) layout; `name` like the built-in cards (default: the area).
 

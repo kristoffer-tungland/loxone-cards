@@ -22,9 +22,9 @@ How the loxone-cards are built and why. Read this before adding a card: every ne
 | Tiles | Label top, value, reserved hint line so values in a row line up. The whole tile is a button to the more-info dialog. | room controller conditions |
 | Lists | One rounded row per item, name + secondary line, status right. | load manager loads |
 | − / + buttons | Neutral (no colour), subtle border for contrast. | all |
-| Switch | Upright pill with a capsule knob: outlined when off, yellow with glow when on. | light controller |
-| Mood button | Three overlapping circles + chevron; opens the moods. | light controller |
-| Dimmer slider | Rounded bar filled in yellow up to the brightness, % label at the right (hidden when a tile is crowded). | light controller |
+| Switch | Horizontal track; the knob slides left when off (grey track) and right when on (yellow track with glow). Right-aligned in a tile; right of the slider in a row. | light controller |
+| Mood button | Three overlapping circles + chevron; opens the moods. In a tile it sits next to the mood, in a row at the far right. | light controller |
+| Dimmer slider | Rounded bar filled in yellow up to the brightness, % label at the right. Fills the bottom of a tile left of the switch (the whole width without one). On a controller it is the Loxone master brightness. | light controller |
 
 ### Colours
 
