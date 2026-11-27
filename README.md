@@ -108,6 +108,8 @@ Keys: `currentPower`, `peakOverloadPower`, `availablePower`, `maxPower`, `locked
 
 ## Development
 
+See [docs/DESIGN.md](docs/DESIGN.md) for the design rules every card follows (Loxone look, Home Assistant behaviour, grid sizes, data from PyLoxone, testing).
+
 ```bash
 npm install
 npm run check   # typecheck, unit tests and build
