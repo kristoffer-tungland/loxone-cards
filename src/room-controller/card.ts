@@ -10,6 +10,7 @@ import {
   localize,
   type StringKey,
 } from "../localize";
+import { GridSnapper } from "../grid";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 import {
   OVERRIDE_REASON,
@@ -101,7 +102,12 @@ export class LoxoneRoomControllerCard extends LitElement {
     _samples: { state: true },
     _energyToday: { state: true },
     _menuOpen: { state: true },
+    // Set by Home Assistant: "grid" when the card sits in a sections view.
+    layout: { attribute: false },
   };
+
+  layout?: string;
+  private _grid = new GridSnapper(this);
 
   hass?: HomeAssistant;
   private _config?: RoomControllerCardConfig;
@@ -141,17 +147,18 @@ export class LoxoneRoomControllerCard extends LitElement {
   }
 
   getCardSize(): number {
-    if (this._layout() === "tile") return 3;
-    if (this._layout() === "row") return 2;
+    if (this._layout() === "tile") return 2;
+    if (this._layout() === "row") return 1;
     return 7 + (this._config?.show_insights ? 3 : 0);
   }
 
   getGridOptions() {
     const layout = this._layout();
-    if (layout === "row") return { columns: 12, rows: "auto", min_columns: 6 };
-    return layout === "tile"
-      ? { columns: 6, rows: "auto", min_columns: 3 }
-      : { columns: 12, min_columns: 6 };
+    // Same cells as the built-in cards: a tile card is 6 columns and one row
+    // (56 px), two rows (120 px) with a feature; a thermostat card is 12 wide.
+    if (layout === "row") return { columns: 12, rows: 1, min_columns: 6, min_rows: 1 };
+    if (layout === "tile") return { columns: 6, rows: 2, min_columns: 3, min_rows: 2 };
+    return { columns: 12, rows: "auto", min_columns: 6 };
   }
 
   connectedCallback(): void {
@@ -163,6 +170,7 @@ export class LoxoneRoomControllerCard extends LitElement {
     super.disconnectedCallback();
     window.clearInterval(this._refreshTimer);
     window.clearTimeout(this._sendTimer);
+    this._grid.disconnect();
   }
 
   protected shouldUpdate(changed: PropertyValues): boolean {
@@ -179,6 +187,11 @@ export class LoxoneRoomControllerCard extends LitElement {
   }
 
   protected updated(): void {
+    // The full card follows its content; in a sections view it ends on a grid line.
+    this._grid.update(
+      this.shadowRoot?.querySelector<HTMLElement>("ha-card.full"),
+      this.shadowRoot?.querySelector<HTMLElement>(".full-body"),
+    );
     if (this.hass && this._config?.entity && this._loadedFor !== this._config.entity) {
       this._loadedFor = this._config.entity;
       this._loadHistory(false);
@@ -434,11 +447,13 @@ export class LoxoneRoomControllerCard extends LitElement {
   private _renderFull(view: RoomView, name: string) {
     return html`
       <ha-card class="full ${view.activity}">
-        <div class="room" @click=${() => this._moreInfo(view.entityId)}>${name}</div>
-        <div class="hero ${view.activity}" @click=${() => this._moreInfo(view.entityId)}>${this._bigTemp(view.current, "temp-hero")}</div>
-        ${this._renderPills(view)}
-        ${this._renderControl(view)}
-        ${this._config!.show_insights ? this._renderConditions(view) : nothing}
+        <div class="full-body">
+          <div class="room" @click=${() => this._moreInfo(view.entityId)}>${name}</div>
+          <div class="hero ${view.activity}" @click=${() => this._moreInfo(view.entityId)}>${this._bigTemp(view.current, "temp-hero")}</div>
+          ${this._renderPills(view)}
+          ${this._renderControl(view)}
+          ${this._config!.show_insights ? this._renderConditions(view) : nothing}
+        </div>
       </ha-card>
     `;
   }
@@ -764,16 +779,16 @@ export class LoxoneRoomControllerCard extends LitElement {
       margin: 0 0 3px -8px;
     }
     .temp-medium .whole {
-      font-size: 34px;
+      font-size: 28px;
     }
     .temp-medium .deg {
-      font-size: 22px;
+      font-size: 18px;
     }
     .temp-medium .decimal {
-      font-size: 16px;
+      font-size: 14px;
       color: var(--secondary-text-color);
       align-self: flex-end;
-      margin: 0 0 3px -8px;
+      margin: 0 0 2px -7px;
     }
     .pills {
       display: flex;
@@ -1092,12 +1107,12 @@ export class LoxoneRoomControllerCard extends LitElement {
       color: var(--lx-warning);
     }
     .compact {
-      padding: 12px;
+      padding: 10px 12px;
       cursor: pointer;
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      border-radius: 14px;
+      gap: 6px;
+      overflow: hidden;
     }
     .compact-head {
       display: flex;
@@ -1152,17 +1167,17 @@ export class LoxoneRoomControllerCard extends LitElement {
       margin-top: auto;
     }
     .step.small {
-      height: 40px;
-      --mdc-icon-size: 22px;
+      height: 32px;
+      border-radius: 8px;
+      --mdc-icon-size: 20px;
     }
     .row-card {
       display: flex;
       align-items: center;
-      gap: 14px;
-      padding: 12px;
-      min-height: 72px;
+      gap: 12px;
+      padding: 0 8px 0 12px;
       cursor: pointer;
-      border-radius: 14px;
+      overflow: hidden;
     }
     .temp-row {
       display: inline-flex;
@@ -1205,9 +1220,10 @@ export class LoxoneRoomControllerCard extends LitElement {
       flex: none;
     }
     .step.square {
-      width: 44px;
-      height: 44px;
-      --mdc-icon-size: 22px;
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      --mdc-icon-size: 20px;
     }
     .critical-text {
       color: var(--lx-critical);

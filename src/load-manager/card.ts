@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { formatKw, localize } from "../localize";
+import { GridSnapper } from "../grid";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 import {
   barFill,
@@ -36,10 +37,27 @@ export class LoxoneLoadManagerCard extends LitElement {
   static properties = {
     hass: { attribute: false },
     _config: { state: true },
+    // Set by Home Assistant: "grid" when the card sits in a sections view.
+    layout: { attribute: false },
   };
 
   hass?: HomeAssistant;
+  layout?: string;
   private _config?: LoadManagerCardConfig;
+  private _grid = new GridSnapper(this);
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this._grid.disconnect();
+  }
+
+  protected updated(): void {
+    // The height follows the number of loads; in a sections view it ends on a grid line.
+    this._grid.update(
+      this.shadowRoot?.querySelector<HTMLElement>("ha-card.lm"),
+      this.shadowRoot?.querySelector<HTMLElement>(".lm-body"),
+    );
+  }
 
   static getConfigElement(): HTMLElement {
     return document.createElement(EDITOR_TAG);
@@ -64,7 +82,7 @@ export class LoxoneLoadManagerCard extends LitElement {
   }
 
   getGridOptions() {
-    return { columns: 12, min_columns: 6 };
+    return { columns: 12, rows: "auto", min_columns: 6 };
   }
 
   protected shouldUpdate(changed: PropertyValues): boolean {
@@ -122,7 +140,8 @@ export class LoxoneLoadManagerCard extends LitElement {
     const instant = barFill(view.instantPower, view.maxPower);
 
     return html`
-      <ha-card>
+      <ha-card class="lm">
+        <div class="lm-body">
         <div class="header">
           <div class="title">${title}</div>
           ${view.lockedCount
@@ -182,6 +201,7 @@ export class LoxoneLoadManagerCard extends LitElement {
         ${this._config.show_loads && view.loads.length
           ? html`<div class="loads">${this._renderLoads(view.loads)}</div>`
           : nothing}
+        </div>
       </ha-card>
     `;
   }
@@ -212,9 +232,15 @@ export class LoxoneLoadManagerCard extends LitElement {
       --lox-critical: var(--error-color, #db4437);
       --lox-track: var(--secondary-background-color, rgba(127, 127, 127, 0.25));
     }
+    :host {
+      display: block;
+      height: 100%;
+    }
     ha-card {
       padding: 16px;
       overflow: hidden;
+      box-sizing: border-box;
+      height: 100%;
     }
     .header {
       display: flex;

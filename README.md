@@ -56,6 +56,10 @@ layout: full          # optional: full, tile or row
 
 The card finds the override reason and comfort temperature sensors on the controller's device by themselves.
 
+## Sizes in the sections grid
+
+The cards take the same cells as the built-in cards: the room controller **tile** is 6 columns × 2 rows (120 px, like a tile card with a feature), the **row** 12 columns × 1 row (56 px, like a full-width tile card). The full room controller and the Load Manager card are 12 columns wide; their height follows the content and is rounded up to whole grid rows, so they end on a grid line like the built-in cards. All sizes can be changed in the card's layout settings.
+
 ## Installation
 
 ### HACS
