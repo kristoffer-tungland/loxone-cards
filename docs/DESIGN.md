@@ -22,6 +22,9 @@ How the loxone-cards are built and why. Read this before adding a card: every ne
 | Tiles | Label top, value, reserved hint line so values in a row line up. The whole tile is a button to the more-info dialog. | room controller conditions |
 | Lists | One rounded row per item, name + secondary line, status right. | load manager loads |
 | − / + buttons | Neutral (no colour), subtle border for contrast. | all |
+| Switch | Upright pill with a capsule knob: outlined when off, yellow with glow when on. | light controller |
+| Mood button | Three overlapping circles + chevron; opens the moods. | light controller |
+| Dimmer slider | Rounded bar filled in yellow up to the brightness, % label at the right (hidden when a tile is crowded). | light controller |
 
 ### Colours
 
@@ -33,11 +36,14 @@ Defined as CSS variables on `:host`, falling back to HA theme variables:
 | Fixed setpoint (manual temperature) | `--lx-fixed` | `#f2c500` (Loxone yellow) |
 | Eco | `--lx-eco` | `#8fa3b8` (chosen; not verified in Loxone) |
 | Building protection | `--lx-protect` | `#4a90e2` (chosen) |
+| Light on | `--lx-light` | `#f7d21e` (Loxone yellow) — icon, switch knob and slider fill, with a soft glow |
 | Heating | `--lx-heat` | `--state-climate-heat-color` |
 | Cooling | `--lx-cool` | `--state-climate-cool-color` |
 | Error / locked | `--lx-critical` | `--error-color` |
 | Warning (window open, dry air) | `--lx-warning` | `--warning-color` |
 | Surfaces | `--lx-surface`, `--lx-surface-2` | from `--secondary-background-color` / text colour mix |
+
+**Icons come from Home Assistant** (`ha-state-icon` with the state object), so an icon set by the user or the integration is kept; the card only colours it (yellow + glow when a light is on).
 
 **Activity colours the hero, not the controls.** While heating, the large temperature turns orange and the card gets a soft orange glow from the left (`radial-gradient`); the status pill is tinted. Small layouts (tile, row) keep the temperature white, as the Loxone tiles do.
 

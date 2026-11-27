@@ -65,6 +65,26 @@ name:
     text: floor heating   # "Bathroom floor heating"
 ```
 
+### Light Controller (`loxone-light-controller-card`)
+
+![Light Controller tiles and rows next to the built-in tile card, dark theme](docs/images/light-controller-dark.png)
+
+For the Loxone Lighting Controller (PyLoxone `LightControllerV2`) and its circuits, as the Loxone favourites and room lists show them:
+
+- Home Assistant's own icon for the light, so an icon you set yourself shows up; it lights up yellow with a glow while the light is on.
+- The active mood in bold (or the brightness / on / off for a single circuit).
+- The Loxone switch, a **dimmer slider**, or both (`controls: toggle | slider | both`; the slider needs a dimmable light).
+- The mood button (three circles) opens the controller's moods.
+- `tile` (6 × 2) or `row` (12 × 1) layout; `name` like the built-in cards (default: the area).
+
+```yaml
+type: custom:loxone-light-controller-card
+entity: light.living_room_lighting_controller
+layout: tile        # optional: tile or row
+controls: toggle    # optional: toggle, slider or both
+show_moods: true    # optional
+```
+
 ## Sizes in the sections grid
 
 The cards take the same cells as the built-in cards: the room controller **tile** is 6 columns × 2 rows (120 px, like a tile card with a feature), the **row** 12 columns × 1 row (56 px, like a full-width tile card). The full room controller and the Load Manager card are 12 columns wide; their height follows the content and is rounded up to whole grid rows, so they end on a grid line like the built-in cards. All sizes can be changed in the card's layout settings.
