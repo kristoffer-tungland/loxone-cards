@@ -17,7 +17,7 @@ import {
 } from "../src/room-controller/model";
 import type { HassEntityState, HomeAssistant } from "../src/types";
 
-const DEVICE = "dev-bad";
+const DEVICE = "dev-bathroom";
 
 function st(entity_id: string, state: string, attributes: Record<string, unknown> = {}): HassEntityState {
   return { entity_id, state, attributes, last_changed: "", last_updated: "" };
@@ -26,56 +26,56 @@ function st(entity_id: string, state: string, attributes: Record<string, unknown
 /** A room controller as PyLoxone exposes it (entity ids as in a real install). */
 function hass(reason = "None", climate: Record<string, unknown> = {}): HomeAssistant {
   const states = [
-    st("climate.bad_romkontroller", "auto", {
+    st("climate.bathroom_room_controller", "auto", {
       hvac_modes: ["auto", "off", "heat"],
       min_temp: 5,
       max_temp: 40,
       target_temp_step: 0.5,
-      preset_modes: ["Komforttemperatur", "Eco-temperatur", "Bygningsbeskyttelse"],
+      preset_modes: ["Comfort temperature", "Eco temperature", "Building protection"],
       current_temperature: 26.8,
       temperature: 26.5,
       current_humidity: 34.1,
       hvac_action: "idle",
-      preset_mode: "Komforttemperatur",
+      preset_mode: "Comfort temperature",
       is_overridden: false,
       demand: 0,
       ...climate,
     }),
-    st("sensor.bad_romkontroller_override_reason", reason, {
+    st("sensor.bathroom_room_controller_override_reason", reason, {
       device_class: "enum",
       options: ["None", "Presence", "Window Open", "Comfort Override", "Load shedding"],
     }),
-    st("sensor.bad_romkontroller_comfort_temperature", "26.5", { device_class: "temperature" }),
-    st("sensor.bad_romkontroller_comfort_temperature_cool", "29.0", { device_class: "temperature" }),
-    st("switch.bad_romkontroller_comfort_override", "off"),
+    st("sensor.bathroom_room_controller_comfort_temperature", "26.5", { device_class: "temperature" }),
+    st("sensor.bathroom_room_controller_comfort_temperature_cool", "29.0", { device_class: "temperature" }),
+    st("switch.bathroom_room_controller_comfort_override", "off"),
   ];
   return {
     states: Object.fromEntries(states.map((s) => [s.entity_id, s])),
     entities: Object.fromEntries(states.map((s) => [s.entity_id, { entity_id: s.entity_id, device_id: DEVICE }])),
-    devices: { [DEVICE]: { id: DEVICE, name: "Romkontroller", model: "RoomControllerV2", area_id: "bad" } },
-    areas: { bad: { area_id: "bad", name: "Bad" } },
+    devices: { [DEVICE]: { id: DEVICE, name: "Room controller", model: "RoomControllerV2", area_id: "bathroom" } },
+    areas: { bathroom: { area_id: "bathroom", name: "Bathroom" } },
     locale: { language: "nb" },
   };
 }
 
 describe("room view", () => {
   it("finds the siblings by kind", () => {
-    expect(findSiblings(hass(), "climate.bad_romkontroller")).toEqual({
-      overrideReason: "sensor.bad_romkontroller_override_reason",
-      comfortTemperature: "sensor.bad_romkontroller_comfort_temperature",
-      comfortTemperatureCool: "sensor.bad_romkontroller_comfort_temperature_cool",
-      comfortOverride: "switch.bad_romkontroller_comfort_override",
+    expect(findSiblings(hass(), "climate.bathroom_room_controller")).toEqual({
+      overrideReason: "sensor.bathroom_room_controller_override_reason",
+      comfortTemperature: "sensor.bathroom_room_controller_comfort_temperature",
+      comfortTemperatureCool: "sensor.bathroom_room_controller_comfort_temperature_cool",
+      comfortOverride: "switch.bathroom_room_controller_comfort_override",
     });
   });
 
   it("reads the climate state and names the room after its area", () => {
-    const view = buildRoomView(hass(), "climate.bad_romkontroller")!;
+    const view = buildRoomView(hass(), "climate.bathroom_room_controller")!;
     expect(view).toMatchObject({
-      name: "Bad",
+      name: "Bathroom",
       current: 26.8,
       target: 26.5,
       humidity: 34.1,
-      presetMode: "Komforttemperatur",
+      presetMode: "Comfort temperature",
       comfortTemperature: 26.5,
       overridden: false,
       overrideReason: null,
@@ -85,14 +85,14 @@ describe("room view", () => {
   });
 
   it("recognises load shedding and an open window", () => {
-    expect(buildRoomView(hass("Load shedding"), "climate.bad_romkontroller")!.loadShedding).toBe(true);
-    const window = buildRoomView(hass("Window Open"), "climate.bad_romkontroller")!;
+    expect(buildRoomView(hass("Load shedding"), "climate.bathroom_room_controller")!.loadShedding).toBe(true);
+    const window = buildRoomView(hass("Window Open"), "climate.bathroom_room_controller")!;
     expect(window.windowOpen).toBe(true);
     expect(window.overridden).toBe(true);
   });
 
   it("does not count presence as an override", () => {
-    expect(buildRoomView(hass("Presence"), "climate.bad_romkontroller")!.overridden).toBe(false);
+    expect(buildRoomView(hass("Presence"), "climate.bathroom_room_controller")!.overridden).toBe(false);
   });
 
   it("shows heating like the Loxone app: below target in a heating mode", () => {

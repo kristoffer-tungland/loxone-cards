@@ -61,7 +61,7 @@ function hass(overrides: Partial<Record<string, string>> = {}): HomeAssistant {
       ...states.map((s) => [s.entity_id, { entity_id: s.entity_id, device_id: DEVICE }]),
       ["sensor.other", { entity_id: "sensor.other", device_id: "device-2" }],
     ]),
-    devices: { [DEVICE]: { id: DEVICE, name: "Lastfordeling" } },
+    devices: { [DEVICE]: { id: DEVICE, name: "Load management" } },
     locale: { language: "nb" },
   };
 }
@@ -70,7 +70,7 @@ describe("buildLoadManagerView", () => {
   it("reads the power values by state key", () => {
     const view = buildLoadManagerView(hass(), { device: DEVICE });
     expect(view.missing).toBe(false);
-    expect(view.name).toBe("Lastfordeling");
+    expect(view.name).toBe("Load management");
     expect(view.power).toBe(6.03);
     expect(view.powerKind).toBe("average");
     expect(view.instantPower).toBe(5.99);
@@ -155,13 +155,13 @@ describe("helpers", () => {
   });
 
   it("strips the prefix all load names share", () => {
-    expect(stripCommonPrefix(["Lastsperre Elbil", "Lastsperre Varmekabel bad"])).toEqual([
-      "Elbil",
-      "Varmekabel bad",
+    expect(stripCommonPrefix(["Load lock car", "Load lock floor heating bathroom"])).toEqual([
+      "Car",
+      "Floor heating bathroom",
     ]);
     expect(stripCommonPrefix(["Car", "Water heater"])).toEqual(["Car", "Water heater"]);
     // never strips a whole name
-    expect(stripCommonPrefix(["Lastsperre", "Lastsperre bad"])).toEqual(["Lastsperre", "Lastsperre bad"]);
+    expect(stripCommonPrefix(["Heater", "Heater bathroom"])).toEqual(["Heater", "Heater bathroom"]);
     expect(stripCommonPrefix(["Only one"])).toEqual(["Only one"]);
   });
 

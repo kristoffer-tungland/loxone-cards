@@ -482,7 +482,7 @@ export class LoxoneRoomControllerCard extends LitElement {
     `;
   }
 
-  /** "Komforttemperatur" → "Komfort", "Eco-temperatur" → "Eco", as the Loxone tiles name them. */
+  /** "Comfort temperature" → "Comfort", "Eco temperature" → "Eco", as the Loxone tiles name them. */
   private _shortMode(mode: string | null): string {
     const label = this._modeLabel(mode);
     const short = label.replace(/[-\s]?temperat(ur|ure)$/i, "");

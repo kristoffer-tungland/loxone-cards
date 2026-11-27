@@ -13,12 +13,12 @@ How the loxone-cards are built and why. Read this before adding a card: every ne
 
 | Element | Rule | Where it is used |
 |---|---|---|
-| Temperature | Whole degrees large, `°` superscript, decimal small and grey after it: **26°,7** (locale separator). Light weight (300). | `_bigTemp` + `splitTemperature` |
+| Temperature | Whole degrees large, `°` superscript, decimal small and grey after it: **26°.7** (decimal separator of the locale). Light weight (300). | `_bigTemp` + `splitTemperature` |
 | Status pill | Icon + label + chevron, rounded 8 px, surface background. Opens a menu when it is a choice. | room controller (operating mode) |
 | Mode pill | Calendar icon + mode name + chevron, opens the timer modes. | room controller |
-| Control box | Slightly lighter surface, − / value / + with the value's role under it (`MIN`, `MAKS`, `MÅL`). | room controller |
-| Day bar | 00–24 bar, coloured segments per mode, a marker and `fre. 22:16` label for now, legend "● Mode since 21:58". | room controller |
-| Section titles | Small, bold, secondary colour ("Romforhold"). | room controller |
+| Control box | Slightly lighter surface, − / value / + with the value's role under it (`MIN`, `MAX`, `TARGET`). | room controller |
+| Day bar | 00–24 bar, coloured segments per mode, a marker and `Fri 22:16` label for now, legend "● Mode since 21:58". | room controller |
+| Section titles | Small, bold, secondary colour ("Room conditions"). | room controller |
 | Tiles | Label top, value, reserved hint line so values in a row line up. The whole tile is a button to the more-info dialog. | room controller conditions |
 | Lists | One rounded row per item, name + secondary line, status right. | load manager loads |
 | − / + buttons | Neutral (no colour), subtle border for contrast. | all |
@@ -45,7 +45,7 @@ Defined as CSS variables on `:host`, falling back to HA theme variables:
 
 - Loxone shows a heating controller as **Heating** or **Off** — not "idle/holding". The status pill names the selected *operating mode* (Auto / Heat / Off) and shows a flame + orange tint while heating.
 - "Heating" follows Loxone, not the integration: below target in a heating mode counts as heating even when PyLoxone reports `idle` (`activity()` in the model).
-- Short mode names on small layouts: drop the `temperatur(e)` suffix ("Komforttemperatur" → "Komfort", "Eco-temperatur" → "Eco").
+- Short mode names on small layouts: drop the `temperature` suffix ("Comfort temperature" → "Comfort", "Eco temperature" → "Eco"; also works for the Norwegian `temperatur`).
 - Alerts that matter (locked by load management, window open) get their own red/yellow banner or replace the mode line — they never hide the mode pill.
 
 ## 3. Layouts and the sections grid
@@ -68,7 +68,7 @@ HA's sections grid: 12 columns per section, rows of `--row-height` (56 px) with 
 
 - **Tap anything informative → HA more-info** (`hass-more-info` event) of the entity behind it. We do not rebuild graphs or logbooks inside the card; HA's dialog is better ("Room history" was removed for this reason).
 - **Menus** for choices (operating mode, timer mode). Inside a full card an absolutely positioned `.menu` is fine; in small layouts use a **popover** (`popover="auto"`, positioned from the button's rect, opens upwards near the bottom) so card clipping and the grid cannot cut it off. Buttons inside a clickable card call `stopPropagation()`.
-- **− / + are debounced**: each tap moves a pending value (shown with "…"/"→ 25,5°"), one service call after 1.2 s.
+- **− / + are debounced**: each tap moves a pending value (shown with "…"/"→ 25.5°"), one service call after 1.2 s.
 - Order in HVAC menus follows HA: Auto, Heat, Cool, Heat/cool, Off.
 
 ## 5. Configuration and editor
@@ -77,7 +77,7 @@ HA's sections grid: 12 columns per section, rows of `--row-height` (56 px) with 
   - entity / device pickers filtered by `integration: loxone` and the PyLoxone model (`RoomControllerV2`, `LoadManager`),
   - `entity_name` for `name` with `context: { entity: "entity" }` (Composed / Custom),
   - `select` (dropdown) for `layout`.
-- `name` follows HA card naming (`src/name.ts`): a string, one part or a list of `entity | device | parent_device | area | floor | text`, joined with spaces, empty parts skipped. Default for room-bound controls: the **area** ("Bad"), because the device name ("Romkontroller") says little.
+- `name` follows HA card naming (`src/name.ts`): a string, one part or a list of `entity | device | parent_device | area | floor | text`, joined with spaces, empty parts skipped. Default for room-bound controls: the **area** ("Bathroom"), because the device name ("Room controller") says little.
 - `getStubConfig` picks the first matching device/entity so the card works straight from the card picker.
 - Remove config keys that are empty in the editor's `value-changed`.
 
@@ -93,7 +93,7 @@ HA's sections grid: 12 columns per section, rows of `--row-height` (56 px) with 
 
 - Fetch with `history/history_during_period` (attributes included), refresh every 5 min, and append the live state as the last sample.
 - Clean the history first: skip `unavailable` / `unknown` rows and rows without the main value (PyLoxone briefly reports `off` without values while starting). HA does not record attributes like `hvac_modes`; code must cope with their absence.
-- Always say which span a figure covers ("Varmet, siste 3 t"), using the span actually covered by data, not the configured window.
+- Always say which span a figure covers ("Heated, last 3 h"), using the span actually covered by data, not the configured window.
 - Energy "today" comes from long-term statistics (`recorder/statistic_during_period`, calendar day).
 - Hide an insight when it would be meaningless (too little data, trend too flat).
 
@@ -114,8 +114,8 @@ test/<card>.test.ts   vitest on the model, with entities shaped like the real Py
 
 - Lit without decorators (`static properties`), TypeScript strict, one bundled ES module (`dist/loxone-cards.js`) built by Vite.
 - `npm run check` = typecheck + tests + build; CI also runs HACS validation. Release = GitHub release `vX.Y.Z`; the workflow attaches the built file.
-- Every string in English and Norwegian bokmål; numbers and times in the user's locale.
-- **Check in the real thing:** install the build in the WSL test HA (`/root/ha-dev`, connected to the Miniserver), put the card on the `loxone-cards` dashboard, and screenshot it with Playwright in dark/nb and light/en, plus next to the built-in cards for size. Compare with the Loxone web interface side by side.
+- **English is the base language** of code, comments, docs, tests and default strings. Translations live only in `localize.ts` (currently Norwegian bokmål, `nb`); numbers and times follow the user's locale.
+- **Check in the real thing:** install the build in the WSL test HA (`/root/ha-dev`, connected to the Miniserver), put the card on the `loxone-cards` dashboard, and screenshot it with Playwright in dark and light (English; check `nb` too), plus next to the built-in cards for size. Compare with the Loxone web interface side by side.
 - The test HA talks to the real Miniserver: do not trigger commands from scripts unless asked.
 
 ## 9. Checklist for a new card
