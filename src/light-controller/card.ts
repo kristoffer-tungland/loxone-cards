@@ -629,6 +629,8 @@ export class LoxoneLightControllerCard extends LitElement {
       /* Loxone's light yellow; only the icon of a light that is on glows. */
       --lx-light: #f7d21e;
       --lx-surface: var(--secondary-background-color, rgba(127, 127, 127, 0.18));
+      /* Height of the switch and the slider (a tile uses less). */
+      --lx-control: 40px;
     }
     ha-card {
       box-sizing: border-box;
@@ -695,8 +697,9 @@ export class LoxoneLightControllerCard extends LitElement {
     .tile .mood-line .moods {
       height: 30px;
     }
-    .tile .switch {
-      height: 36px;
+    .tile {
+      /* Switch and slider height in a tile. */
+      --lx-control: 36px;
     }
     .tile .bottom {
       margin-top: auto;
@@ -728,44 +731,50 @@ export class LoxoneLightControllerCard extends LitElement {
       min-width: 0;
     }
 
-    /* The switch: the knob slides right when on, left when off; yellow when on. */
+    /* The switch, as in the Loxone app: a dark rounded square with a narrow
+       pill inside; white on the left when off, yellow on the right when on. */
     .switch {
       all: unset;
       box-sizing: border-box;
       flex: none;
-      height: 40px;
+      height: var(--lx-control);
       display: flex;
       align-items: center;
       cursor: pointer;
     }
     .switch .track {
       position: relative;
-      width: 52px;
-      height: 30px;
-      border-radius: 15px;
+      width: var(--lx-control);
+      height: var(--lx-control);
+      border-radius: 10px;
       background: var(--lx-surface);
-      box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--primary-text-color) 35%, transparent);
-      transition:
-        background 0.2s ease,
-        box-shadow 0.2s ease;
     }
     .switch .knob {
       position: absolute;
-      top: 4px;
-      left: 4px;
-      width: 22px;
-      height: 22px;
-      border-radius: 50%;
-      background: var(--primary-text-color);
+      top: 5px;
+      bottom: 5px;
+      left: 5px;
+      width: 13px;
+      box-sizing: border-box;
+      padding: 2px;
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--primary-text-color) 40%, transparent);
+      box-shadow: 0 0 10px rgba(0, 0, 0, 0.05);
       transition: transform 0.2s ease;
     }
-    .switch.on .track {
-      background: var(--lx-light);
-      box-shadow: none;
+    .switch .knob::after {
+      content: "";
+      display: block;
+      height: 100%;
+      border-radius: 6px;
+      background: #fff;
+      transition: background 0.2s ease;
     }
     .switch.on .knob {
-      transform: translateX(22px);
-      background: #fff;
+      transform: translateX(calc(var(--lx-control) - 23px));
+    }
+    .switch.on .knob::after {
+      background: var(--lx-light);
     }
 
     /* The mood list button: three circles and a chevron. */
@@ -805,8 +814,8 @@ export class LoxoneLightControllerCard extends LitElement {
       position: relative;
       flex: 1;
       min-width: 0;
-      /* As tall as the switch track beside it, with softer corners. */
-      height: 30px;
+      /* As tall as the switch beside it. */
+      height: var(--lx-control);
       border-radius: 8px;
       background: color-mix(in srgb, var(--lx-light) 20%, transparent);
       overflow: hidden;
@@ -1132,9 +1141,7 @@ export class LoxoneLightControllerCard extends LitElement {
       width: 100%;
       max-width: 140px;
     }
-    .circuit-row .switch {
-      height: 40px;
-    }
+
     .circuit {
       display: flex;
       flex-direction: column;
