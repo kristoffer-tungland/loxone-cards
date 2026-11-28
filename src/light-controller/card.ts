@@ -631,6 +631,8 @@ export class LoxoneLightControllerCard extends LitElement {
       --lx-surface: var(--secondary-background-color, rgba(127, 127, 127, 0.18));
       /* Height of the switch and the slider (a tile uses less). */
       --lx-control: 40px;
+      /* Loxone's darker inset behind the switch and the mood button. */
+      --lx-control-bg: rgba(0, 0, 0, 0.3);
     }
     ha-card {
       box-sizing: border-box;
@@ -747,7 +749,7 @@ export class LoxoneLightControllerCard extends LitElement {
       width: var(--lx-control);
       height: var(--lx-control);
       border-radius: 10px;
-      background: var(--lx-surface);
+      background: var(--lx-control-bg);
     }
     .switch .knob {
       position: absolute;
@@ -785,7 +787,7 @@ export class LoxoneLightControllerCard extends LitElement {
       height: 40px;
       padding: 0 6px 0 10px;
       border-radius: 8px;
-      background: var(--lx-surface);
+      background: var(--lx-control-bg);
       display: flex;
       align-items: center;
       gap: 2px;
