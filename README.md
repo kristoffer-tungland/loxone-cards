@@ -25,7 +25,7 @@ Requires the PyLoxone `LoadManager` entities ([JoDehli/PyLoxone#580](https://git
 
 ### Room Controller (`loxone-room-controller-card`)
 
-![Room Controller cards: two full cards and compact tiles, dark theme](docs/images/room-controller-view-dark.png)
+![Room Controller cards: two full cards, tiles and rows, dark theme](docs/images/room-controller-view-dark.png)
 
 For the Intelligent Room Controller (`IRoomControllerV2`), laid out like the Loxone app:
 
