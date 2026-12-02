@@ -43,6 +43,28 @@ export function findLightGroups(hass: HomeAssistant): string[] {
     .map((state) => state.entity_id);
 }
 
+/**
+ * Moods for the whole overview: those at least two rooms have (all of them
+ * when there is one room), with the lights that have each. A mood is only
+ * sent to the rooms that know it.
+ */
+export function sharedMoods(members: OverviewMember[]): Map<string, string[]> {
+  const rooms = members.filter((member) => member.opens === "controller");
+  const moods = new Map<string, string[]>();
+  for (const { view } of rooms) {
+    for (const mood of view.moods) moods.set(mood, [...(moods.get(mood) ?? []), view.entityId]);
+  }
+  const least = Math.min(2, rooms.length);
+  return new Map([...moods].filter(([, ids]) => ids.length >= least));
+}
+
+/** The mood every room that is on has, or null when they differ. */
+export function commonMood(members: OverviewMember[]): string | null {
+  const on = members.filter((member) => member.opens === "controller" && member.view.on);
+  const moods = new Set(on.map((member) => member.view.mood));
+  return moods.size === 1 ? [...moods][0] : null;
+}
+
 export function buildOverview(
   hass: HomeAssistant,
   source: { entity?: string; entities?: string[] },

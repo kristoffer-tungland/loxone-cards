@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildOverview, findLightGroups } from "../src/light-overview/model";
+import { buildOverview, commonMood, findLightGroups, sharedMoods } from "../src/light-overview/model";
 import type { HomeAssistant } from "../src/types";
 
 function hass(secondArea: string): HomeAssistant {
@@ -68,6 +68,26 @@ describe("light overview", () => {
   it("is undefined for a light that is not a group", () => {
     expect(buildOverview(hass("l"), { entity: "light.lamp" })).toBeUndefined();
     expect(buildOverview(hass("l"), {})).toBeUndefined();
+  });
+
+  it("offers the moods that at least two rooms have, for the rooms that have them", () => {
+    const h = hass("l");
+    const room = (id: string, moods: string[], effect: string | null) => {
+      h.states[id] = { ...h.states["light.kitchen"], entity_id: id, state: effect ? "on" : "off", attributes: { effect_list: moods, effect } };
+    };
+    room("light.a", ["Day", "Night", "Party"], "Day");
+    room("light.b", ["Day", "Night"], "Day");
+    room("light.c", ["Day"], null);
+    const entities = ["light.a", "light.b", "light.c", "light.lamp"];
+    const { members } = buildOverview(h, { entities })!;
+    expect([...sharedMoods(members)]).toEqual([
+      ["Day", ["light.a", "light.b", "light.c"]],
+      ["Night", ["light.a", "light.b"]],
+    ]);
+    expect(commonMood(members)).toBe("Day");
+    room("light.b", ["Day", "Night"], "Night");
+    expect(commonMood(buildOverview(h, { entities })!.members)).toBeNull();
+    expect([...sharedMoods(buildOverview(h, { entities: ["light.a"] })!.members).keys()]).toEqual(["Day", "Night", "Party"]);
   });
 
   it("finds the light groups", () => {

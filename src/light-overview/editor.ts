@@ -11,6 +11,7 @@ const LABELS: Record<string, StringKey> = {
   name: "editor_name",
   layout: "editor_layout",
   controls: "editor_controls",
+  show_moods: "editor_show_moods",
 };
 
 /** Visual editor, built on Home Assistant's own `ha-form` and pickers. */
@@ -63,6 +64,7 @@ export class LoxoneLightOverviewCardEditor extends LitElement {
           },
         },
       },
+      { name: "show_moods", selector: { boolean: {} } },
     ];
   }
 
@@ -71,7 +73,7 @@ export class LoxoneLightOverviewCardEditor extends LitElement {
     return html`
       <ha-form
         .hass=${this.hass}
-        .data=${{ layout: "full", controls: "none", ...this._config }}
+        .data=${{ layout: "full", controls: "none", show_moods: false, ...this._config }}
         .schema=${this._schema()}
         .computeLabel=${(field: { name: string }) =>
           LABELS[field.name] ? localize(this.hass, LABELS[field.name]) : field.name}

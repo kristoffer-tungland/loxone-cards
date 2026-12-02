@@ -1,4 +1,4 @@
-import { LitElement, css, html, nothing, svg, type PropertyValues } from "lit";
+import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { localize, type StringKey } from "../localize";
 import { GridSnapper } from "../grid";
@@ -16,6 +16,7 @@ import {
   yFromKelvin,
   type LightView,
 } from "./model";
+import { closeMoodMenu, moodStyles, openMoodMenu, renderMoodButton, renderMoodMenu } from "./moods";
 import { renderSlider, sliderStyles } from "./slider";
 
 export const LC_CARD_TAG = "loxone-light-controller-card";
@@ -36,16 +37,6 @@ export interface LightControllerCardConfig extends LovelaceCardConfig {
   controls?: LightControls;
   show_moods?: boolean;
 }
-
-/**
- * Three overlapping circles, the Loxone symbol for the mood list: one on top
- * at full strength, the two below fading out (left faintest), as in the app.
- */
-const MOODS_ICON = svg`<svg viewBox="0 0 24 24" aria-hidden="true">
-  <circle cx="7.5" cy="15" r="6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-opacity="0.25"></circle>
-  <circle cx="16.5" cy="15" r="6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-opacity="0.55"></circle>
-  <circle cx="12" cy="8.5" r="6" fill="none" stroke="currentColor" stroke-width="1.6"></circle>
-</svg>`;
 
 export class LoxoneLightControllerCard extends LitElement {
   static properties = {
@@ -167,28 +158,14 @@ export class LoxoneLightControllerCard extends LitElement {
   }
 
   private _selectMood(view: LightView, mood: string): void {
-    this.shadowRoot?.querySelector<HTMLElement>(".mood-popover")?.hidePopover?.();
+    closeMoodMenu(this.shadowRoot);
     if (mood === view.mood) return;
     this._call("turn_on", { effect: mood });
   }
 
   private _openMoods(ev: Event): void {
     ev.stopPropagation();
-    const button = ev.currentTarget as HTMLElement;
-    const popover = this.shadowRoot?.querySelector<HTMLElement>(".mood-popover");
-    if (!popover?.showPopover) return;
-    const rect = button.getBoundingClientRect();
-    popover.style.left = `${Math.round(rect.left)}px`;
-    popover.style.top = `${Math.round(rect.bottom + 4)}px`;
-    popover.showPopover();
-    // Open upwards and keep it on screen.
-    const menu = popover.getBoundingClientRect();
-    if (menu.bottom > window.innerHeight - 8) {
-      popover.style.top = `${Math.max(8, Math.round(rect.top - menu.height - 4))}px`;
-    }
-    if (menu.right > window.innerWidth - 8) {
-      popover.style.left = `${Math.max(8, Math.round(window.innerWidth - menu.width - 8))}px`;
-    }
+    openMoodMenu(ev.currentTarget as HTMLElement, this.shadowRoot);
   }
 
   /** Mood, or on / off with the brightness for a circuit. */
@@ -307,15 +284,7 @@ export class LoxoneLightControllerCard extends LitElement {
   }
 
   private _renderMoodButton(view: LightView) {
-    return html`<button
-      class="moods"
-      aria-haspopup="listbox"
-      aria-label=${this._t("lc_moods")}
-      ?disabled=${!view.available}
-      @click=${(ev: Event) => this._openMoods(ev)}
-    >
-      ${MOODS_ICON}<ha-icon icon="mdi:chevron-down"></ha-icon>
-    </button>`;
+    return renderMoodButton(this._t("lc_moods"), !view.available, (ev) => this._openMoods(ev));
   }
 
   // --- Full layout: the controller's page ----------------------------------------
@@ -596,25 +565,12 @@ export class LoxoneLightControllerCard extends LitElement {
 
   private _renderMoodPopover(view: LightView) {
     if (!view.moods.length) return nothing;
-    return html`<div class="mood-popover" popover="auto" role="listbox" aria-label=${this._t("lc_moods")}>
-      ${view.moods.map(
-        (mood) => html`<button
-          class="mood ${mood === view.mood ? "selected" : ""}"
-          role="option"
-          aria-selected=${mood === view.mood ? "true" : "false"}
-          @click=${(ev: Event) => {
-            ev.stopPropagation();
-            this._selectMood(view, mood);
-          }}
-        >
-          ${mood}
-        </button>`,
-      )}
-    </div>`;
+    return renderMoodMenu(this._t("lc_moods"), view.moods, view.mood, (mood) => this._selectMood(view, mood));
   }
 
   static styles = [
     sliderStyles,
+    moodStyles,
     css`
     :host {
       display: block;
@@ -776,33 +732,10 @@ export class LoxoneLightControllerCard extends LitElement {
       background: var(--lx-light);
     }
 
-    /* The mood list button: three circles and a chevron. */
-    .moods {
-      all: unset;
-      box-sizing: border-box;
-      flex: none;
-      height: 40px;
-      padding: 0 6px 0 10px;
-      border-radius: 8px;
-      background: var(--lx-control-bg);
-      display: flex;
-      align-items: center;
-      gap: 2px;
-      cursor: pointer;
-      color: var(--primary-text-color);
-      --mdc-icon-size: 18px;
-    }
-    .moods svg {
-      width: 22px;
-      height: 22px;
-    }
-    .switch:focus-visible,
-    .moods:focus-visible,
-    .mood:focus-visible {
+    .switch:focus-visible {
       outline: 2px solid var(--primary-color);
     }
-    .switch:disabled,
-    .moods:disabled {
+    .switch:disabled {
       opacity: 0.4;
       cursor: default;
     }
@@ -1156,38 +1089,6 @@ export class LoxoneLightControllerCard extends LitElement {
       flex: 1;
     }
 
-    /* Mood menu: a popover in the top layer, so the grid cannot clip it. */
-    .mood-popover {
-      position: fixed;
-      inset: auto;
-      margin: 0;
-      min-width: 180px;
-      max-height: 60vh;
-      overflow-y: auto;
-      padding: 4px;
-      border-radius: 10px;
-      border: 1px solid var(--divider-color);
-      background: var(--card-background-color, #fff);
-      color: var(--primary-text-color);
-      box-shadow: var(--ha-card-box-shadow, 0 4px 16px rgba(0, 0, 0, 0.3));
-    }
-    .mood-popover:popover-open {
-      display: flex;
-      flex-direction: column;
-    }
-    .mood {
-      all: unset;
-      padding: 10px 12px;
-      border-radius: 6px;
-      cursor: pointer;
-    }
-    .mood:hover,
-    .mood.selected {
-      background: var(--lx-surface);
-    }
-    .mood.selected {
-      font-weight: 700;
-    }
     .missing {
       padding: 16px;
       color: var(--secondary-text-color);
