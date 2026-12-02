@@ -1,0 +1,77 @@
+/**
+ * View model of the light overview: a Home Assistant light group (or a list
+ * of lights) shown as the Loxone app shows its central light overview, one
+ * row per member.
+ *
+ * Kept free of Lit and the DOM so it can be unit tested.
+ */
+
+import { buildLightView, type LightView } from "../light-controller/model";
+import { stripCommonPrefix } from "../load-manager/names";
+import { namePart } from "../name";
+import type { HassEntityState, HomeAssistant } from "../types";
+
+export interface OverviewMember {
+  name: string;
+  view: LightView;
+  /** What opening the member shows: the light controller's page, another overview, or more-info. */
+  opens: "controller" | "overview" | "more-info";
+}
+
+export interface OverviewView {
+  members: OverviewMember[];
+  onCount: number;
+  /** Every member stands for a room (its own area, or a room's controller): "On in 3 rooms". */
+  rooms: boolean;
+  /** The entities that "all on" and "all off" are sent to. */
+  targets: string[];
+  /** The group's own state (or a member's), for the icon. */
+  stateObj: HassEntityState;
+  available: boolean;
+}
+
+/** Members of a light group, or [] when the entity is not a group. */
+export function groupMembers(state: HassEntityState | undefined): string[] {
+  const ids = state?.attributes.entity_id;
+  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
+}
+
+/** All light groups Home Assistant knows. */
+export function findLightGroups(hass: HomeAssistant): string[] {
+  return Object.values(hass.states)
+    .filter((state) => state.entity_id.startsWith("light.") && groupMembers(state).length > 0)
+    .map((state) => state.entity_id);
+}
+
+export function buildOverview(
+  hass: HomeAssistant,
+  source: { entity?: string; entities?: string[] },
+): OverviewView | undefined {
+  const stateObj = source.entity ? hass.states[source.entity] : undefined;
+  const ids = source.entity ? groupMembers(stateObj) : (source.entities ?? []);
+  const views = [...new Set(ids)]
+    .filter((id) => id.startsWith("light."))
+    .map((id) => buildLightView(hass, id))
+    .filter((view): view is LightView => view !== undefined);
+  if (!views.length) return undefined;
+
+  // A room each: named by the room, as in Loxone. Otherwise by the light.
+  const areas = views.map((view) => namePart(hass, view.entityId, { type: "area" }));
+  const ownArea = areas.every(Boolean) && new Set(areas).size === areas.length;
+  const names = ownArea
+    ? areas
+    : stripCommonPrefix(views.map((view) => String(view.stateObj.attributes.friendly_name ?? view.entityId)));
+
+  return {
+    members: views.map((view, index) => ({
+      name: names[index],
+      view,
+      opens: groupMembers(view.stateObj).length ? "overview" : view.moods.length ? "controller" : "more-info",
+    })),
+    onCount: views.filter((view) => view.on).length,
+    rooms: ownArea || views.every((view) => view.moods.length > 0),
+    targets: source.entity ? [source.entity] : views.map((view) => view.entityId),
+    stateObj: stateObj ?? (views.find((view) => view.on) ?? views[0]).stateObj,
+    available: views.some((view) => view.available),
+  };
+}

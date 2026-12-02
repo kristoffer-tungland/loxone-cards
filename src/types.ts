@@ -49,6 +49,7 @@ export interface HomeAssistant {
   floors?: Record<string, HassFloor>;
   locale?: { language?: string };
   language?: string;
+  themes?: { darkMode?: boolean };
   config?: { unit_system?: { temperature?: string } };
   callWS?: <T>(message: Record<string, unknown>) => Promise<T>;
   callService?: (

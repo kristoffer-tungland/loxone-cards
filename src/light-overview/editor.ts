@@ -1,0 +1,80 @@
+import { LitElement, html, nothing } from "lit";
+
+import { localize, type StringKey } from "../localize";
+import type { HomeAssistant } from "../types";
+import type { LightOverviewCardConfig } from "./card";
+import { findLightGroups } from "./model";
+
+const LABELS: Record<string, StringKey> = {
+  entity: "editor_group",
+  entities: "editor_lights",
+  name: "editor_name",
+  layout: "editor_layout",
+  show_toggles: "editor_show_toggles",
+};
+
+/** Visual editor, built on Home Assistant's own `ha-form` and pickers. */
+export class LoxoneLightOverviewCardEditor extends LitElement {
+  static properties = {
+    hass: { attribute: false },
+    _config: { state: true },
+  };
+
+  hass?: HomeAssistant;
+  private _config?: LightOverviewCardConfig;
+
+  setConfig(config: LightOverviewCardConfig): void {
+    this._config = config;
+  }
+
+  private _schema() {
+    const t = (key: StringKey) => localize(this.hass, key);
+    return [
+      { name: "entity", selector: { entity: { include_entities: findLightGroups(this.hass!) } } },
+      // Without a group: any lights.
+      ...(this._config!.entity
+        ? []
+        : [{ name: "entities", selector: { entity: { multiple: true, filter: [{ domain: "light" }] } } }]),
+      { name: "name", selector: { entity_name: {} }, context: { entity: "entity" } },
+      {
+        name: "layout",
+        selector: {
+          select: {
+            mode: "dropdown",
+            options: [
+              { value: "full", label: t("editor_layout_full") },
+              { value: "tile", label: t("editor_layout_tile") },
+              { value: "row", label: t("editor_layout_row") },
+            ],
+          },
+        },
+      },
+      { name: "show_toggles", selector: { boolean: {} } },
+    ];
+  }
+
+  protected render() {
+    if (!this.hass || !this._config) return nothing;
+    return html`
+      <ha-form
+        .hass=${this.hass}
+        .data=${{ layout: "full", show_toggles: false, ...this._config }}
+        .schema=${this._schema()}
+        .computeLabel=${(field: { name: string }) =>
+          LABELS[field.name] ? localize(this.hass, LABELS[field.name]) : field.name}
+        @value-changed=${this._changed}
+      ></ha-form>
+    `;
+  }
+
+  private _changed(ev: CustomEvent<{ value: LightOverviewCardConfig }>): void {
+    ev.stopPropagation();
+    const config = { ...ev.detail.value };
+    if (!config.name) delete config.name;
+    if (!config.entity) delete config.entity;
+    if (!config.entities?.length) delete config.entities;
+    this.dispatchEvent(
+      new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }),
+    );
+  }
+}

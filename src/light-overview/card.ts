@@ -1,0 +1,492 @@
+import { LitElement, css, html, nothing, type PropertyValues } from "lit";
+
+import { GridSnapper } from "../grid";
+import { LC_CARD_TAG } from "../light-controller/card";
+import { localize, type StringKey } from "../localize";
+import { composeName, type NameConfig } from "../name";
+import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
+import { buildOverview, findLightGroups, type OverviewMember, type OverviewView } from "./model";
+
+export const LO_CARD_TAG = "loxone-light-overview-card";
+export const LO_EDITOR_TAG = "loxone-light-overview-card-editor";
+
+export interface LightOverviewCardConfig extends LovelaceCardConfig {
+  /** A light group. */
+  entity?: string;
+  /** Lights to show when there is no group. */
+  entities?: string[];
+  /** A string or composed parts, like the built-in cards (default: the group's name). */
+  name?: NameConfig;
+  /** `full` (default, the overview page), `tile` or `row`. */
+  layout?: "full" | "tile" | "row";
+  /** A switch on every row of the full layout. */
+  show_toggles?: boolean;
+}
+
+type EmbeddedCard = HTMLElement & { hass?: HomeAssistant; setConfig(config: LovelaceCardConfig): void };
+
+export class LoxoneLightOverviewCard extends LitElement {
+  static properties = {
+    hass: { attribute: false },
+    // Set by Home Assistant: "grid" when the card sits in a sections view.
+    layout: { attribute: false },
+    _config: { state: true },
+    _detail: { state: true },
+  };
+
+  hass?: HomeAssistant;
+  layout?: string;
+  private _config?: LightOverviewCardConfig;
+  /** The member's own card, while its page is open. */
+  private _detail: EmbeddedCard | null = null;
+  private _grid = new GridSnapper(this);
+
+  static getConfigElement(): HTMLElement {
+    return document.createElement(LO_EDITOR_TAG);
+  }
+
+  static getStubConfig(hass: HomeAssistant): LightOverviewCardConfig {
+    const [entity] = findLightGroups(hass);
+    return { type: `custom:${LO_CARD_TAG}`, ...(entity ? { entity } : {}) };
+  }
+
+  setConfig(config: LightOverviewCardConfig): void {
+    if (!config) throw new Error("Invalid configuration");
+    if (config.entity && !String(config.entity).startsWith("light.")) {
+      throw new Error("'entity' must be a light group");
+    }
+    if (config.entities !== undefined && !Array.isArray(config.entities)) {
+      throw new Error("'entities' must be a list of lights");
+    }
+    this._detail = null;
+    this._config = { layout: "full", ...config };
+  }
+
+  getCardSize(): number {
+    if (this._config?.layout === "row") return 1;
+    if (this._config?.layout === "tile") return 2;
+    return 3 + (this._view()?.members.length ?? 0);
+  }
+
+  getGridOptions() {
+    // The same cells as the built-in tile card; the full page follows its content.
+    if (this._config?.layout === "row") return { columns: 12, rows: 1, min_columns: 6, min_rows: 1 };
+    if (this._config?.layout === "tile") return { columns: 6, rows: 2, min_columns: 3, min_rows: 2 };
+    return { columns: 12, rows: "auto", min_columns: 6 };
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this._grid.disconnect();
+  }
+
+  protected willUpdate(changed: PropertyValues): void {
+    if (changed.has("hass") && this._detail) this._detail.hass = this.hass;
+  }
+
+  protected updated(): void {
+    this.toggleAttribute("light-theme", this.hass?.themes?.darkMode === false);
+    this._grid.update(
+      this.shadowRoot?.querySelector<HTMLElement>("ha-card.full"),
+      this.shadowRoot?.querySelector<HTMLElement>(".full-body"),
+    );
+  }
+
+  protected shouldUpdate(changed: PropertyValues): boolean {
+    if (!changed.has("hass") || changed.size > 1 || this._detail) return true;
+    const old = changed.get("hass") as HomeAssistant | undefined;
+    if (!old || !this.hass || old.locale !== this.hass.locale || old.themes !== this.hass.themes) return true;
+    const view = this._view();
+    if (!view) return true;
+    const ids = view.members.map((member) => member.view.entityId).concat(view.targets);
+    return ids.some((id) => old.states[id] !== this.hass!.states[id]);
+  }
+
+  private _t(key: StringKey, vars?: Record<string, string | number>): string {
+    return localize(this.hass, key, vars);
+  }
+
+  private _view(): OverviewView | undefined {
+    return this.hass && this._config ? buildOverview(this.hass, this._config) : undefined;
+  }
+
+  private _call(on: boolean, ids: string[]): void {
+    this.hass?.callService?.("light", on ? "turn_on" : "turn_off", { entity_id: ids });
+  }
+
+  private _moreInfo(entityId: string): void {
+    this.dispatchEvent(
+      new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }),
+    );
+  }
+
+  /** The chevron: the light's own page inside this card, or HA's dialog for a plain light. */
+  private _open(member: OverviewMember): void {
+    const entity = member.view.entityId;
+    if (member.opens === "more-info") {
+      this._moreInfo(entity);
+      return;
+    }
+    const tag = member.opens === "controller" ? LC_CARD_TAG : LO_CARD_TAG;
+    const card = document.createElement(tag) as EmbeddedCard;
+    card.setConfig({ type: `custom:${tag}`, entity, layout: "full", name: member.name });
+    card.hass = this.hass;
+    this._detail = card;
+  }
+
+  private _count(view: OverviewView): string {
+    const { onCount: count, rooms } = view;
+    if (!count) return this._t("lc_off");
+    if (rooms) return this._t(count === 1 ? "lo_room" : "lo_rooms", { count });
+    return this._t(count === 1 ? "lo_light" : "lo_lights", { count });
+  }
+
+  private _status(member: OverviewMember): string {
+    const { view } = member;
+    if (!view.available) return this._t("lo_unavailable");
+    if (!view.on) return this._t("lc_off");
+    if (view.mood) return this._t("lo_mood", { mood: view.mood });
+    return view.brightness !== null ? `${view.brightness} %` : this._t("lc_on");
+  }
+
+  protected render() {
+    if (!this.hass || !this._config) return nothing;
+    const view = this._view();
+    if (!view) return html`<ha-card><div class="missing">${this._t("lo_missing")}</div></ha-card>`;
+    const config = this._config;
+    const main = config.entity ?? "";
+    const name = composeName(this.hass, main, config.name, () =>
+      String(this.hass!.states[main]?.attributes.friendly_name ?? this._t("lo_title")),
+    );
+    if (config.layout === "tile" || config.layout === "row") return this._renderSmall(view, name, config.layout);
+    return html`<ha-card class="full">
+      <div class="full-body ${this._detail ? "detail" : ""}">
+        ${this._detail ? this._renderDetail(this._detail) : this._renderOverview(view, name)}
+      </div>
+    </ha-card>`;
+  }
+
+  /** All on and all off, as at the top of Loxone's overview. */
+  private _renderAll(view: OverviewView) {
+    const button = (on: boolean) => html`<button
+      class="all"
+      aria-label=${this._t(on ? "lo_all_on" : "lo_all_off")}
+      title=${this._t(on ? "lo_all_on" : "lo_all_off")}
+      ?disabled=${!view.available}
+      @click=${(ev: Event) => {
+        ev.stopPropagation();
+        this._call(on, view.targets);
+      }}
+    >
+      <ha-icon icon=${on ? "mdi:lightbulb-on-outline" : "mdi:lightbulb-off-outline"}></ha-icon>
+    </button>`;
+    return html`<div class="all-buttons">${button(true)}${button(false)}</div>`;
+  }
+
+  private _icon(on: boolean, stateObj: HassEntityState) {
+    return html`<ha-state-icon class="icon ${on ? "on" : ""}" .hass=${this.hass} .stateObj=${stateObj}></ha-state-icon>`;
+  }
+
+  private _renderSmall(view: OverviewView, name: string, layout: "tile" | "row") {
+    const icon = this._icon(view.onCount > 0, view.stateObj);
+    const title = html`<span class="name">${name}</span>`;
+    const status = html`<span class="status">${this._count(view)}</span>`;
+    return html`<ha-card class="small ${layout}" @click=${() => this._moreInfo(view.stateObj.entity_id)}>
+      ${layout === "tile"
+        ? html`<div class="head">${icon}${title}</div>
+            ${status}${this._renderAll(view)}`
+        : html`${icon}
+            <div class="text">${title}${status}</div>
+            ${this._renderAll(view)}`}
+    </ha-card>`;
+  }
+
+  private _renderOverview(view: OverviewView, name: string) {
+    return html`
+      <div class="title">${name}</div>
+      ${this._renderAll(view)}
+      <div class="count">${this._count(view)}</div>
+      <div class="list">${view.members.map((member) => this._renderMember(member))}</div>
+    `;
+  }
+
+  private _renderMember(member: OverviewMember) {
+    const { view } = member;
+    return html`<div class="member ${view.available ? "" : "unavailable"}" @click=${() => this._open(member)}>
+      ${this._icon(view.on, view.stateObj)}
+      <div class="text">
+        <span class="member-name">${member.name}</span>
+        <span class="member-status">${this._status(member)}</span>
+      </div>
+      ${this._config!.show_toggles
+        ? html`<button
+            class="switch ${view.on ? "on" : ""}"
+            role="switch"
+            aria-checked=${view.on ? "true" : "false"}
+            aria-label=${member.name}
+            ?disabled=${!view.available}
+            @click=${(ev: Event) => {
+              ev.stopPropagation();
+              this._call(!view.on, [view.entityId]);
+            }}
+          >
+            <span class="knob"></span>
+          </button>`
+        : nothing}
+      <button
+        class="chevron"
+        aria-label=${`${this._t("lc_more")}: ${member.name}`}
+        @click=${(ev: Event) => {
+          ev.stopPropagation();
+          this._open(member);
+        }}
+      >
+        <ha-icon icon="mdi:chevron-right"></ha-icon>
+      </button>
+    </div>`;
+  }
+
+  private _renderDetail(card: EmbeddedCard) {
+    return html`
+      <div class="detail-bar">
+        <button class="back" aria-label=${this._t("lc_back")} @click=${() => (this._detail = null)}>
+          <ha-icon icon="mdi:chevron-left"></ha-icon>
+        </button>
+        <span>${this._t("lo_overview")}</span>
+      </div>
+      ${card}
+    `;
+  }
+
+  static styles = css`
+    :host {
+      display: block;
+      height: 100%;
+      --lx-light: #f7d21e;
+      --lx-surface: var(--secondary-background-color, rgba(127, 127, 127, 0.18));
+      --lx-surface-2: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
+      --lx-control-bg: rgba(0, 0, 0, 0.3);
+    }
+    /* 30 % black is too heavy on a light theme. */
+    :host([light-theme]) {
+      --lx-control-bg: rgba(0, 0, 0, 0.08);
+    }
+    ha-card {
+      box-sizing: border-box;
+      height: 100%;
+      overflow: hidden;
+    }
+    button {
+      all: unset;
+      box-sizing: border-box;
+      cursor: pointer;
+      color: var(--primary-text-color);
+    }
+    button:focus-visible {
+      outline: 2px solid var(--primary-color);
+    }
+    button:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    .icon {
+      flex: none;
+      --mdc-icon-size: 26px;
+      color: var(--secondary-text-color);
+      transition:
+        color 0.2s ease,
+        filter 0.2s ease;
+    }
+    .icon.on {
+      color: var(--lx-light);
+      filter: drop-shadow(0 0 6px color-mix(in srgb, var(--lx-light) 70%, transparent));
+    }
+    .name,
+    .status,
+    .member-name,
+    .member-status {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+    .name,
+    .member-status {
+      font-size: 0.85em;
+      color: var(--secondary-text-color);
+    }
+    .status {
+      font-weight: 700;
+      color: var(--primary-text-color);
+    }
+    .text {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .all-buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .all {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 44px;
+      border-radius: 10px;
+      background: var(--lx-surface-2);
+      --mdc-icon-size: 22px;
+    }
+
+    /* Tile: 6 columns x 2 rows. */
+    .small {
+      display: flex;
+      cursor: pointer;
+    }
+    .tile {
+      flex-direction: column;
+      gap: 2px;
+      padding: 10px 12px;
+    }
+    .head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .tile .all-buttons {
+      margin-top: auto;
+    }
+    .small .all {
+      height: 36px;
+      background: var(--lx-control-bg);
+    }
+
+    /* Row: 12 columns x 1 row. */
+    .row {
+      align-items: center;
+      gap: 12px;
+      padding: 0 8px 0 14px;
+    }
+    .row .all {
+      width: 44px;
+      height: 40px;
+    }
+
+    /* Full: the overview page. */
+    .full {
+      padding: 16px;
+    }
+    .title {
+      text-align: center;
+      color: var(--secondary-text-color);
+      margin-bottom: 12px;
+    }
+    .count {
+      font-weight: 600;
+      margin: 16px 0 10px;
+    }
+    .list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .member {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      height: 56px;
+      box-sizing: border-box;
+      padding: 0 8px 0 14px;
+      border-radius: 10px;
+      background: var(--lx-surface-2);
+      cursor: pointer;
+    }
+    .member.unavailable {
+      opacity: 0.5;
+    }
+    .member-name {
+      font-weight: 500;
+    }
+    .chevron {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: var(--lx-control-bg);
+      --mdc-icon-size: 22px;
+    }
+    /* The same switch as the light controller's. */
+    .switch {
+      flex: none;
+      position: relative;
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: var(--lx-control-bg);
+    }
+    .knob {
+      position: absolute;
+      top: 5px;
+      bottom: 5px;
+      left: 5px;
+      width: 13px;
+      box-sizing: border-box;
+      padding: 2px;
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--primary-text-color) 40%, transparent);
+      transition: transform 0.2s ease;
+    }
+    .knob::after {
+      content: "";
+      display: block;
+      height: 100%;
+      border-radius: 6px;
+      background: #fff;
+      transition: background 0.2s ease;
+    }
+    .switch.on .knob {
+      transform: translateX(17px);
+    }
+    .switch.on .knob::after {
+      background: var(--lx-light);
+    }
+
+    /* A member's own page: its card without a frame, under our back button. */
+    .detail {
+      margin: 0 -16px -16px;
+      --ha-card-background: none;
+      --ha-card-border-width: 0;
+      --ha-card-box-shadow: none;
+    }
+    .detail > :not(.detail-bar) {
+      height: auto;
+    }
+    .detail-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 16px;
+      color: var(--secondary-text-color);
+    }
+    .back {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: var(--lx-surface);
+    }
+    .missing {
+      padding: 16px;
+      color: var(--secondary-text-color);
+    }
+  `;
+}

@@ -124,6 +124,7 @@ export class LoxoneLightControllerCard extends LitElement {
   }
 
   protected updated(): void {
+    this.toggleAttribute("light-theme", this.hass?.themes?.darkMode === false);
     // The full page follows its content; in a sections view it ends on a grid line.
     this._grid.update(
       this.shadowRoot?.querySelector<HTMLElement>("ha-card.full"),
@@ -135,7 +136,7 @@ export class LoxoneLightControllerCard extends LitElement {
     if (!changed.has("hass") || changed.size > 1) return true;
     const old = changed.get("hass") as HomeAssistant | undefined;
     const id = this._config?.entity;
-    if (!old || !id || !this.hass || old.locale !== this.hass.locale) return true;
+    if (!old || !id || !this.hass || old.locale !== this.hass.locale || old.themes !== this.hass.themes) return true;
     // The full page also shows the circuits.
     const ids = this._config?.layout === "full" ? [id, ...findCircuits(this.hass, id)] : [id];
     return ids.some((entity) => old.states[entity] !== this.hass!.states[entity]);
@@ -633,6 +634,10 @@ export class LoxoneLightControllerCard extends LitElement {
       --lx-control: 40px;
       /* Loxone's darker inset behind the switch and the mood button. */
       --lx-control-bg: rgba(0, 0, 0, 0.3);
+    }
+    /* 30 % black is too heavy on a light theme. */
+    :host([light-theme]) {
+      --lx-control-bg: rgba(0, 0, 0, 0.08);
     }
     ha-card {
       box-sizing: border-box;

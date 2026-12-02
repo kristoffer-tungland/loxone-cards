@@ -97,6 +97,29 @@ controls: toggle    # optional: toggle, slider or both
 show_moods: true    # optional
 ```
 
+### Light Overview (`loxone-light-overview-card`)
+
+| Overview, tile and row | A room opened from its row |
+|---|---|
+| ![Light Overview: full, tile and row, dark theme](docs/images/light-overview-dark.png) | ![Light Overview with a room opened](docs/images/light-overview-detail.png) |
+
+A Home Assistant **light group** in the style of the Loxone app's central light overview. It works with any light group, not only Loxone lights:
+
+- **All on** and **all off**, and how many rooms or lights are on ("On in 5 rooms").
+- A row per member with its icon, name (its room when every member has its own) and mood, brightness or on/off.
+- The chevron opens the light: a Loxone light controller opens its full page inside the card, a nested group its own overview, any other light Home Assistant's dialog.
+- `show_toggles: true` adds a switch to every row.
+- `tile` (6 × 2) and `row` (12 × 1) layouts with all on / all off.
+
+```yaml
+type: custom:loxone-light-overview-card
+entity: light.all_rooms   # a light group
+# entities: [light.kitchen, light.hall]   # or a list of lights, without a group
+layout: full              # optional: full, tile or row
+show_toggles: false       # optional
+name: Lights              # optional, default: the group's name
+```
+
 ## Sizes in the sections grid
 
 The cards take the same cells as the built-in cards: the room controller **tile** is 6 columns × 2 rows (120 px, like a tile card with a feature), the **row** 12 columns × 1 row (56 px, like a full-width tile card). The full room controller and the Load Manager card are 12 columns wide; their height follows the content and is rounded up to whole grid rows, so they end on a grid line like the built-in cards. All sizes can be changed in the card's layout settings.
