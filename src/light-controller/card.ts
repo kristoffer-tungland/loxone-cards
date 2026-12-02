@@ -816,8 +816,8 @@ export class LoxoneLightControllerCard extends LitElement {
       position: relative;
       flex: 1;
       min-width: 0;
-      /* As tall as the switch button beside it. */
-      height: var(--lx-control);
+      /* A touch lower than the switch button: the bright fill looks bigger. */
+      height: calc(var(--lx-control) - 4px);
       border-radius: 8px;
       background: color-mix(in srgb, var(--lx-light) 20%, transparent);
       overflow: hidden;
