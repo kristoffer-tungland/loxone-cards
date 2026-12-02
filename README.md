@@ -18,13 +18,13 @@ The cards read the entities of the [PyLoxone](https://github.com/JoDehli/PyLoxon
 - The power still available.
 - Every load with its maximum power and state: on, off, reduced or locked. Common prefixes in the load names ("Load lock …") are dropped.
 - Chips for locked loads and "max power exceeded".
-- Two small layouts besides the full card (`layout: full | tile | row`): a **tile** (6 × 2) and a **row** (12 × 1) with the power of the maximum, a thin bar and the power still available. When loads are locked or the maximum is exceeded, that replaces the available power.
+- Two small layouts besides the full card (`layout: full | tile | row`): a **tile** (6 × 2) and a **row** (12 × 1) leading with the power still available, as in the Loxone app, plus the power of the maximum and a thin bar. When loads are locked or the maximum is exceeded, that replaces the available power.
 - Tap any value or load for Home Assistant's history dialog.
 - English and Norwegian (bokmål).
 
 Requires the PyLoxone `LoadManager` entities ([JoDehli/PyLoxone#580](https://github.com/JoDehli/PyLoxone/pull/580)).
 
-![Load Manager tiles and rows next to the built-in tile card, dark theme, example values](docs/images/load-manager-small-dark.png)
+![Load Manager tiles and rows next to the built-in tile card, dark theme; the tile and row named Power show example alerts](docs/images/load-manager-small-dark.png)
 
 ### Room Controller (`loxone-room-controller-card`)
 

@@ -218,7 +218,7 @@ export class LoxoneLoadManagerCard extends LitElement {
     `;
   }
 
-  /** Tile and row: icon, name, power of the maximum, notice and a horizontal bar. */
+  /** Tile and row: the available power (or an alert) as in the Loxone app, then the power of the maximum and a bar. */
   private _renderSmall(view: LoadManagerView, title: string, layout: "tile" | "row") {
     const level = view.maxPowerExceeded ? "critical" : severity(view.power, view.maxPower);
     const fill = barFill(view.power, view.maxPower) * 100;
@@ -227,7 +227,7 @@ export class LoxoneLoadManagerCard extends LitElement {
     const notice = smallNotice(view);
     const noticeText =
       notice === "exceeded"
-        ? localize(this.hass, "exceeded")
+        ? localize(this.hass, "exceeded_short")
         : notice === "locked"
           ? localize(this.hass, "locked_loads", { count: view.lockedCount! })
           : `${formatKw(this.hass, view.availablePower)} ${localize(this.hass, "available")}`;
@@ -237,7 +237,7 @@ export class LoxoneLoadManagerCard extends LitElement {
     const power = html`<span class="small-power"
       >${view.power === null || view.maxPower === null
         ? formatKw(this.hass, view.power)
-        : html`${formatNumber(this.hass, view.power, 2)}<span class="of"> / ${formatKw(this.hass, view.maxPower)}</span>`}</span
+        : `${formatNumber(this.hass, view.power, 2)} / ${formatKw(this.hass, view.maxPower)}`}</span
     >`;
     const noticeLine = html`<span class="notice notice-${notice}">${noticeText}</span>`;
     const bar = html`<div class="hbar ${level}">
@@ -253,10 +253,10 @@ export class LoxoneLoadManagerCard extends LitElement {
     >
       ${layout === "tile"
         ? html`<div class="head">${icon}${name}</div>
-            ${power}${noticeLine}${bar}`
+            ${noticeLine}${power}${bar}`
         : html`${icon}
-            <div class="text">${name}${power}</div>
-            <div class="side">${noticeLine}${bar}</div>`}
+            <div class="text">${name}${noticeLine}</div>
+            <div class="side">${power}${bar}</div>`}
     </ha-card>`;
   }
 
@@ -473,14 +473,15 @@ export class LoxoneLoadManagerCard extends LitElement {
       padding: 0 14px;
     }
     .row .text {
-      flex: 1;
+      flex: 1 1 auto;
       min-width: 0;
       display: flex;
       flex-direction: column;
     }
     .row .side {
-      flex: none;
-      width: 140px;
+      /* Shrinks before the text does. */
+      flex: 0 1000 140px;
+      min-width: 92px;
       display: flex;
       flex-direction: column;
       gap: 4px;
@@ -505,18 +506,13 @@ export class LoxoneLoadManagerCard extends LitElement {
       min-width: 0;
     }
     .small-name,
-    .notice {
+    .small-power {
       font-size: 0.85em;
       color: var(--secondary-text-color);
     }
-    .small-power {
+    .notice {
       font-weight: 700;
       color: var(--primary-text-color);
-    }
-    .of {
-      font-weight: 400;
-      font-size: 0.85em;
-      color: var(--secondary-text-color);
     }
     .notice-locked {
       color: var(--lox-warning);
