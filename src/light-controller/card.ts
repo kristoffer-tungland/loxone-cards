@@ -6,7 +6,6 @@ import { composeName, type NameConfig } from "../name";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 import {
   LIGHT_CONTROLLER_MODEL,
-  brightnessPct,
   buildLightView,
   circuitNames,
   findCircuits,
@@ -17,6 +16,7 @@ import {
   yFromKelvin,
   type LightView,
 } from "./model";
+import { renderSlider, sliderStyles } from "./slider";
 
 export const LC_CARD_TAG = "loxone-light-controller-card";
 export const LC_EDITOR_TAG = "loxone-light-controller-card-editor";
@@ -292,28 +292,18 @@ export class LoxoneLightControllerCard extends LitElement {
   /** A dimmer slider for any light: the controller's master brightness or a circuit. */
   private _sliderFor(entityId: string, brightness: number | null, on: boolean, available: boolean) {
     const value = this._drag[entityId] ?? brightness ?? 0;
-    return html`<div class="slider ${on ? "on" : ""}" @click=${(ev: Event) => ev.stopPropagation()}>
-      <div class="slider-fill" style=${`--value: ${value}`}></div>
-      <div class="slider-grip" style=${`--value: ${value}`}></div>
-      <input
-        type="range"
-        min="0"
-        max="100"
-        step="1"
-        .value=${String(value)}
-        aria-label=${this._t("lc_brightness")}
-        ?disabled=${!available}
-        @input=${(ev: Event) =>
-          (this._drag = { ...this._drag, [entityId]: Number((ev.target as HTMLInputElement).value) })}
-        @change=${(ev: Event) => {
-          const pct = Number((ev.target as HTMLInputElement).value);
-          const { [entityId]: _released, ...rest } = this._drag;
-          this._drag = rest;
-          if (pct <= 0) this._call("turn_off", {}, entityId);
-          else this._call("turn_on", { brightness_pct: brightnessPct(pct) }, entityId);
-        }}
-      />
-    </div>`;
+    return renderSlider({
+      value,
+      on,
+      available,
+      label: this._t("lc_brightness"),
+      drag: (pct) => (this._drag = { ...this._drag, [entityId]: pct }),
+      release: (service, data) => {
+        const { [entityId]: _released, ...rest } = this._drag;
+        this._drag = rest;
+        this._call(service, data, entityId);
+      },
+    });
   }
 
   private _renderMoodButton(view: LightView) {
@@ -623,7 +613,9 @@ export class LoxoneLightControllerCard extends LitElement {
     </div>`;
   }
 
-  static styles = css`
+  static styles = [
+    sliderStyles,
+    css`
     :host {
       display: block;
       height: 100%;
@@ -815,22 +807,6 @@ export class LoxoneLightControllerCard extends LitElement {
       cursor: default;
     }
 
-    /* Dimmer slider in the shape of Home Assistant's own: rounded, a faint
-       track, a solid fill and a white grip line just inside its end. */
-    .slider {
-      position: relative;
-      flex: 1;
-      min-width: 0;
-      /* A touch lower than the switch button: the bright fill looks bigger. */
-      height: calc(var(--lx-control) - 4px);
-      border-radius: 8px;
-      background: color-mix(in srgb, var(--lx-light) 20%, transparent);
-      overflow: hidden;
-      --grip-space: 20px;
-    }
-    .slider:not(.on) {
-      background: color-mix(in srgb, var(--primary-text-color) 12%, transparent);
-    }
     .row .controls {
       flex: none;
     }
@@ -842,41 +818,6 @@ export class LoxoneLightControllerCard extends LitElement {
     .row .slider:has(+ .switch + .moods) {
       width: 96px;
     }
-    .slider-fill {
-      position: absolute;
-      inset: 0 auto 0 0;
-      /* The fill always holds the grip, as in the built-in slider. */
-      width: calc(var(--grip-space) + (100% - var(--grip-space)) * var(--value) / 100);
-      background: var(--lx-light);
-      border-radius: inherit;
-      transition: width 0.15s ease;
-    }
-    /* Off: an empty track, as the built-in slider shows it. */
-    .slider:not(.on) .slider-fill,
-    .slider:not(.on) .slider-grip {
-      display: none;
-    }
-    .slider-grip {
-      position: absolute;
-      top: 25%;
-      height: 50%;
-      width: 4px;
-      border-radius: 2px;
-      background: #fff;
-      left: calc(var(--grip-space) + (100% - var(--grip-space)) * var(--value) / 100 - 12px);
-      transition: left 0.15s ease;
-      pointer-events: none;
-    }
-    .slider input {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      margin: 0;
-      opacity: 0;
-      cursor: pointer;
-    }
-
     /* Full layout: the controller's page. */
     .full {
       cursor: default;
@@ -1251,5 +1192,6 @@ export class LoxoneLightControllerCard extends LitElement {
       padding: 16px;
       color: var(--secondary-text-color);
     }
-  `;
+  `,
+  ];
 }

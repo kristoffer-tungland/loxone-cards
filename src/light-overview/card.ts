@@ -1,7 +1,9 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { GridSnapper } from "../grid";
-import { LC_CARD_TAG } from "../light-controller/card";
+import { LC_CARD_TAG, type LightControls } from "../light-controller/card";
+import { buildLightView, type LightView } from "../light-controller/model";
+import { renderSlider, sliderStyles } from "../light-controller/slider";
 import { localize, type StringKey } from "../localize";
 import { composeName, type NameConfig } from "../name";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
@@ -19,8 +21,11 @@ export interface LightOverviewCardConfig extends LovelaceCardConfig {
   name?: NameConfig;
   /** `full` (default, the overview page), `tile` or `row`. */
   layout?: "full" | "tile" | "row";
-  /** A switch on every row of the full layout. */
-  show_toggles?: boolean;
+  /**
+   * Controls on every row of the full layout; in a tile or row they control
+   * the group, instead of "all on" and "all off". `none` is the default.
+   */
+  controls?: "none" | LightControls;
 }
 
 type EmbeddedCard = HTMLElement & { hass?: HomeAssistant; setConfig(config: LovelaceCardConfig): void };
@@ -32,6 +37,7 @@ export class LoxoneLightOverviewCard extends LitElement {
     layout: { attribute: false },
     _config: { state: true },
     _detail: { state: true },
+    _drag: { state: true },
   };
 
   hass?: HomeAssistant;
@@ -39,6 +45,8 @@ export class LoxoneLightOverviewCard extends LitElement {
   private _config?: LightOverviewCardConfig;
   /** The member's own card, while its page is open. */
   private _detail: EmbeddedCard | null = null;
+  /** Brightness per light while its slider is dragged, before the light reports back. */
+  private _drag: Record<string, number> = {};
   private _grid = new GridSnapper(this);
 
   static getConfigElement(): HTMLElement {
@@ -59,7 +67,7 @@ export class LoxoneLightOverviewCard extends LitElement {
       throw new Error("'entities' must be a list of lights");
     }
     this._detail = null;
-    this._config = { layout: "full", ...config };
+    this._config = { layout: "full", controls: "none", ...config };
   }
 
   getCardSize(): number {
@@ -110,8 +118,48 @@ export class LoxoneLightOverviewCard extends LitElement {
     return this.hass && this._config ? buildOverview(this.hass, this._config) : undefined;
   }
 
-  private _call(on: boolean, ids: string[]): void {
-    this.hass?.callService?.("light", on ? "turn_on" : "turn_off", { entity_id: ids });
+  private _call(on: boolean, ids: string[], data: Record<string, unknown> = {}): void {
+    this.hass?.callService?.("light", on ? "turn_on" : "turn_off", { entity_id: ids, ...data });
+  }
+
+  /** The configured controls that fit the light; a slider needs a dimmable light. */
+  private _parts(view: LightView): { toggle: boolean; slider: boolean } {
+    const wanted = this._config!.controls ?? "none";
+    const slider = view.dimmable && (wanted === "slider" || wanted === "both");
+    return { slider, toggle: wanted === "toggle" || wanted === "both" || (wanted === "slider" && !slider) };
+  }
+
+  private _renderControls(view: LightView, name: string) {
+    const parts = this._parts(view);
+    const id = view.entityId;
+    return html`${parts.slider
+      ? renderSlider({
+          value: this._drag[id] ?? view.brightness ?? 0,
+          on: view.on,
+          available: view.available,
+          label: `${this._t("lc_brightness")}: ${name}`,
+          drag: (pct) => (this._drag = { ...this._drag, [id]: pct }),
+          release: (service, data) => {
+            const { [id]: _released, ...rest } = this._drag;
+            this._drag = rest;
+            this._call(service === "turn_on", [id], data);
+          },
+        })
+      : nothing}${parts.toggle
+      ? html`<button
+          class="switch ${view.on ? "on" : ""}"
+          role="switch"
+          aria-checked=${view.on ? "true" : "false"}
+          aria-label=${name}
+          ?disabled=${!view.available}
+          @click=${(ev: Event) => {
+            ev.stopPropagation();
+            this._call(!view.on, [id]);
+          }}
+        >
+          <span class="knob"></span>
+        </button>`
+      : nothing}`;
   }
 
   private _moreInfo(entityId: string): void {
@@ -145,8 +193,12 @@ export class LoxoneLightOverviewCard extends LitElement {
     const { view } = member;
     if (!view.available) return this._t("lo_unavailable");
     if (!view.on) return this._t("lc_off");
+    const brightness = this._drag[view.entityId] ?? view.brightness;
+    const pct = brightness !== null ? `${brightness} %` : null;
+    // Beside a slider there is only room for "Evening · 40 %".
+    if (view.mood && this._parts(view).slider) return pct ? `${view.mood} · ${pct}` : view.mood;
     if (view.mood) return this._t("lo_mood", { mood: view.mood });
-    return view.brightness !== null ? `${view.brightness} %` : this._t("lc_on");
+    return pct ?? this._t("lc_on");
   }
 
   protected render() {
@@ -191,13 +243,18 @@ export class LoxoneLightOverviewCard extends LitElement {
     const icon = this._icon(view.onCount > 0, view.stateObj);
     const title = html`<span class="name">${name}</span>`;
     const status = html`<span class="status">${this._count(view)}</span>`;
+    const group = this._config!.entity ? buildLightView(this.hass!, this._config!.entity) : undefined;
+    const controls =
+      group && this._config!.controls !== "none"
+        ? html`<div class="controls">${this._renderControls(group, name)}</div>`
+        : this._renderAll(view);
     return html`<ha-card class="small ${layout}" @click=${() => this._moreInfo(view.stateObj.entity_id)}>
       ${layout === "tile"
         ? html`<div class="head">${icon}${title}</div>
-            ${status}${this._renderAll(view)}`
+            ${status}${controls}`
         : html`${icon}
             <div class="text">${title}${status}</div>
-            ${this._renderAll(view)}`}
+            ${controls}`}
     </ha-card>`;
   }
 
@@ -212,28 +269,17 @@ export class LoxoneLightOverviewCard extends LitElement {
 
   private _renderMember(member: OverviewMember) {
     const { view } = member;
+    const { controls } = this._config!;
     return html`<div class="member ${view.available ? "" : "unavailable"}" @click=${() => this._open(member)}>
       ${this._icon(view.on, view.stateObj)}
       <div class="text">
         <span class="member-name">${member.name}</span>
         <span class="member-status">${this._status(member)}</span>
       </div>
-      ${this._config!.show_toggles
-        ? html`<button
-            class="switch ${view.on ? "on" : ""}"
-            role="switch"
-            aria-checked=${view.on ? "true" : "false"}
-            aria-label=${member.name}
-            ?disabled=${!view.available}
-            @click=${(ev: Event) => {
-              ev.stopPropagation();
-              this._call(!view.on, [view.entityId]);
-            }}
-          >
-            <span class="knob"></span>
-          </button>`
-        : nothing}
-      <button
+      ${this._renderControls(view, member.name)}
+      ${controls === "slider" || controls === "both"
+        ? nothing // Sliders take the chevrons' place; the row still opens the light.
+        : html`<button
         class="chevron"
         aria-label=${`${this._t("lc_more")}: ${member.name}`}
         @click=${(ev: Event) => {
@@ -242,7 +288,7 @@ export class LoxoneLightOverviewCard extends LitElement {
         }}
       >
         <ha-icon icon="mdi:chevron-right"></ha-icon>
-      </button>
+      </button>`}
     </div>`;
   }
 
@@ -258,7 +304,9 @@ export class LoxoneLightOverviewCard extends LitElement {
     `;
   }
 
-  static styles = css`
+  static styles = [
+    sliderStyles,
+    css`
     :host {
       display: block;
       height: 100%;
@@ -266,6 +314,8 @@ export class LoxoneLightOverviewCard extends LitElement {
       --lx-surface: var(--secondary-background-color, rgba(127, 127, 127, 0.18));
       --lx-surface-2: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
       --lx-control-bg: rgba(0, 0, 0, 0.3);
+      /* Height of the switch and the slider (a tile uses less). */
+      --lx-control: 40px;
     }
     /* 30 % black is too heavy on a light theme. */
     :host([light-theme]) {
@@ -356,8 +406,23 @@ export class LoxoneLightOverviewCard extends LitElement {
       justify-content: space-between;
       gap: 8px;
     }
-    .tile .all-buttons {
+    .tile .all-buttons,
+    .tile .controls {
       margin-top: auto;
+    }
+    .tile {
+      --lx-control: 36px;
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      min-width: 0;
+    }
+    .row .slider {
+      flex: none;
+      width: 110px;
     }
     .small .all {
       height: 36px;
@@ -404,6 +469,13 @@ export class LoxoneLightOverviewCard extends LitElement {
       background: var(--lx-surface-2);
       cursor: pointer;
     }
+    .member .slider {
+      flex: none;
+      width: min(140px, 30%);
+    }
+    .member .slider:not(:has(+ .switch)) {
+      width: min(140px, 48%);
+    }
     .member.unavailable {
       opacity: 0.5;
     }
@@ -425,8 +497,8 @@ export class LoxoneLightOverviewCard extends LitElement {
     .switch {
       flex: none;
       position: relative;
-      width: 40px;
-      height: 40px;
+      width: var(--lx-control);
+      height: var(--lx-control);
       border-radius: 10px;
       background: var(--lx-control-bg);
     }
@@ -451,7 +523,7 @@ export class LoxoneLightOverviewCard extends LitElement {
       transition: background 0.2s ease;
     }
     .switch.on .knob {
-      transform: translateX(17px);
+      transform: translateX(calc(var(--lx-control) - 23px));
     }
     .switch.on .knob::after {
       background: var(--lx-light);
@@ -488,5 +560,6 @@ export class LoxoneLightOverviewCard extends LitElement {
       padding: 16px;
       color: var(--secondary-text-color);
     }
-  `;
+  `,
+  ];
 }

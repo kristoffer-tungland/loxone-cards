@@ -10,7 +10,7 @@ const LABELS: Record<string, StringKey> = {
   entities: "editor_lights",
   name: "editor_name",
   layout: "editor_layout",
-  show_toggles: "editor_show_toggles",
+  controls: "editor_controls",
 };
 
 /** Visual editor, built on Home Assistant's own `ha-form` and pickers. */
@@ -49,7 +49,20 @@ export class LoxoneLightOverviewCardEditor extends LitElement {
           },
         },
       },
-      { name: "show_toggles", selector: { boolean: {} } },
+      {
+        name: "controls",
+        selector: {
+          select: {
+            mode: "dropdown",
+            options: [
+              { value: "none", label: t("editor_controls_none") },
+              { value: "toggle", label: t("editor_controls_toggle") },
+              { value: "slider", label: t("editor_controls_slider") },
+              { value: "both", label: t("editor_controls_both") },
+            ],
+          },
+        },
+      },
     ];
   }
 
@@ -58,7 +71,7 @@ export class LoxoneLightOverviewCardEditor extends LitElement {
     return html`
       <ha-form
         .hass=${this.hass}
-        .data=${{ layout: "full", show_toggles: false, ...this._config }}
+        .data=${{ layout: "full", controls: "none", ...this._config }}
         .schema=${this._schema()}
         .computeLabel=${(field: { name: string }) =>
           LABELS[field.name] ? localize(this.hass, LABELS[field.name]) : field.name}

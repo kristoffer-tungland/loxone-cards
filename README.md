@@ -108,15 +108,15 @@ A Home Assistant **light group** in the style of the Loxone app's central light 
 - **All on** and **all off**, and how many rooms or lights are on ("On in 5 rooms").
 - A row per member with its icon, name (its room when every member has its own) and mood, brightness or on/off.
 - The chevron opens the light: a Loxone light controller opens its full page inside the card, a nested group its own overview, any other light Home Assistant's dialog.
-- `show_toggles: true` adds a switch to every row.
-- `tile` (6 × 2) and `row` (12 × 1) layouts with all on / all off.
+- `controls: toggle | slider | both` adds a switch, a dimmer slider or both to every row (tap the row to open the light when the slider takes the chevron's place).
+- `tile` (6 × 2) and `row` (12 × 1) layouts with all on / all off, or with `controls` for the whole group.
 
 ```yaml
 type: custom:loxone-light-overview-card
 entity: light.all_rooms   # a light group
 # entities: [light.kitchen, light.hall]   # or a list of lights, without a group
 layout: full              # optional: full, tile or row
-show_toggles: false       # optional
+controls: none            # optional: none, toggle, slider or both
 name: Lights              # optional, default: the group's name
 ```
 
