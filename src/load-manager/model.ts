@@ -180,6 +180,14 @@ export function barFill(power: number | null, max: number | null): number {
   return Math.min(Math.max(power / max, 0), 1);
 }
 
+/** What the small layouts show under the power: an alert before the power still available. */
+export function smallNotice(
+  view: Pick<LoadManagerView, "maxPowerExceeded" | "lockedCount">,
+): "exceeded" | "locked" | "available" {
+  if (view.maxPowerExceeded) return "exceeded";
+  return view.lockedCount ? "locked" : "available";
+}
+
 /** Severity of the current load against the maximum, as the bar colours it. */
 export function severity(power: number | null, max: number | null): "ok" | "warning" | "critical" {
   const fill = barFill(power, max);

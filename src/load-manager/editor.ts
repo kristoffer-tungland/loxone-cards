@@ -4,7 +4,7 @@ import { localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
 import type { LoadManagerCardConfig } from "./card";
 
-const SCHEMA = [
+const schema = (t: (key: StringKey) => string) => [
   {
     name: "device",
     selector: {
@@ -12,6 +12,19 @@ const SCHEMA = [
     },
   },
   { name: "title", selector: { text: {} } },
+  {
+    name: "layout",
+    selector: {
+      select: {
+        mode: "dropdown",
+        options: [
+          { value: "full", label: t("editor_layout_full") },
+          { value: "tile", label: t("editor_layout_tile") },
+          { value: "row", label: t("editor_layout_row") },
+        ],
+      },
+    },
+  },
   { name: "show_loads", selector: { boolean: {} } },
   { name: "shorten_names", selector: { boolean: {} } },
 ];
@@ -19,6 +32,7 @@ const SCHEMA = [
 const LABELS: Record<string, StringKey> = {
   device: "editor_device",
   title: "editor_title",
+  layout: "editor_layout",
   show_loads: "editor_show_loads",
   shorten_names: "editor_shorten_names",
 };
@@ -39,12 +53,12 @@ export class LoxoneLoadManagerCardEditor extends LitElement {
 
   protected render() {
     if (!this.hass || !this._config) return nothing;
-    const data = { show_loads: true, shorten_names: true, ...this._config };
+    const data = { layout: "full", show_loads: true, shorten_names: true, ...this._config };
     return html`
       <ha-form
         .hass=${this.hass}
         .data=${data}
-        .schema=${SCHEMA}
+        .schema=${schema((key) => localize(this.hass, key))}
         .computeLabel=${(field: { name: string }) =>
           LABELS[field.name] ? localize(this.hass, LABELS[field.name]) : field.name}
         @value-changed=${this._changed}

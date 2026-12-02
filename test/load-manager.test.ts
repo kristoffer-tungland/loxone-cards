@@ -7,6 +7,7 @@ import {
   findLoadManagerDevices,
   loadStatus,
   severity,
+  smallNotice,
 } from "../src/load-manager/model";
 import { stripCommonPrefix } from "../src/load-manager/names";
 import type { HassEntityState, HomeAssistant } from "../src/types";
@@ -173,5 +174,14 @@ describe("helpers", () => {
     expect(formatKw({ locale: { language: "en" } }, 9.5)).toBe("9.50 kW");
     expect(formatKw({ locale: { language: "nb" } }, 10.17)).toBe("10,17 kW");
     expect(formatKw(undefined, null)).toBe("– kW");
+  });
+});
+
+describe("small layouts", () => {
+  it("shows an alert before the available power", () => {
+    expect(smallNotice({ maxPowerExceeded: true, lockedCount: 2 })).toBe("exceeded");
+    expect(smallNotice({ maxPowerExceeded: false, lockedCount: 2 })).toBe("locked");
+    expect(smallNotice({ maxPowerExceeded: false, lockedCount: 0 })).toBe("available");
+    expect(smallNotice({ maxPowerExceeded: null, lockedCount: null })).toBe("available");
   });
 });

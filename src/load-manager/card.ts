@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
-import { formatKw, localize } from "../localize";
+import { formatKw, formatNumber, localize } from "../localize";
 import { GridSnapper } from "../grid";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 import {
@@ -8,6 +8,7 @@ import {
   buildLoadManagerView,
   findLoadManagerDevices,
   severity,
+  smallNotice,
   type LoadManagerView,
   type LoadStatus,
   type LoadView,
@@ -21,6 +22,8 @@ export interface LoadManagerCardConfig extends LovelaceCardConfig {
   device?: string;
   entities?: Partial<Record<string, string>>;
   title?: string;
+  /** `full` (default), `tile` or `row`. */
+  layout?: "full" | "tile" | "row";
   show_loads?: boolean;
   shorten_names?: boolean;
 }
@@ -77,11 +80,16 @@ export class LoxoneLoadManagerCard extends LitElement {
   }
 
   getCardSize(): number {
+    if (this._config?.layout === "row") return 1;
+    if (this._config?.layout === "tile") return 2;
     const loads = this._config?.show_loads ? this._view()?.loads.length ?? 0 : 0;
     return 5 + Math.ceil(loads * 0.9);
   }
 
   getGridOptions() {
+    // The same cells as the built-in tile card: full width, or 6 x 2 with a feature.
+    if (this._config?.layout === "row") return { columns: 12, rows: 1, min_columns: 6, min_rows: 1 };
+    if (this._config?.layout === "tile") return { columns: 6, rows: 2, min_columns: 3, min_rows: 2 };
     return { columns: 12, rows: "auto", min_columns: 6 };
   }
 
@@ -132,6 +140,10 @@ export class LoxoneLoadManagerCard extends LitElement {
 
     if (view.missing) {
       return html`<ha-card .header=${title}><div class="missing">${t("missing")}</div></ha-card>`;
+    }
+
+    if (this._config.layout === "tile" || this._config.layout === "row") {
+      return this._renderSmall(view, title, this._config.layout);
     }
 
     const fill = barFill(view.power, view.maxPower);
@@ -204,6 +216,48 @@ export class LoxoneLoadManagerCard extends LitElement {
         </div>
       </ha-card>
     `;
+  }
+
+  /** Tile and row: icon, name, power of the maximum, notice and a horizontal bar. */
+  private _renderSmall(view: LoadManagerView, title: string, layout: "tile" | "row") {
+    const level = view.maxPowerExceeded ? "critical" : severity(view.power, view.maxPower);
+    const fill = barFill(view.power, view.maxPower) * 100;
+    const main = view.entities.currentPower;
+    const stateObj = main ? this.hass!.states[main] : undefined;
+    const notice = smallNotice(view);
+    const noticeText =
+      notice === "exceeded"
+        ? localize(this.hass, "exceeded")
+        : notice === "locked"
+          ? localize(this.hass, "locked_loads", { count: view.lockedCount! })
+          : `${formatKw(this.hass, view.availablePower)} ${localize(this.hass, "available")}`;
+
+    const icon = html`<ha-state-icon class="icon ${level}" .hass=${this.hass} .stateObj=${stateObj}></ha-state-icon>`;
+    const name = html`<span class="small-name">${title}</span>`;
+    const power = html`<span class="small-power"
+      >${view.power === null || view.maxPower === null
+        ? formatKw(this.hass, view.power)
+        : html`${formatNumber(this.hass, view.power, 2)}<span class="of"> / ${formatKw(this.hass, view.maxPower)}</span>`}</span
+    >`;
+    const noticeLine = html`<span class="notice notice-${notice}">${noticeText}</span>`;
+    const bar = html`<div class="hbar ${level}">
+      <div class="hfill" style=${`width: ${fill}%`}></div>
+      ${view.instantPower !== null
+        ? html`<div class="htick" style=${`left: ${barFill(view.instantPower, view.maxPower) * 100}%`}></div>`
+        : nothing}
+    </div>`;
+
+    return html`<ha-card
+      class="small ${layout}"
+      @click=${() => this._moreInfo(main ?? Object.values(view.entities)[0])}
+    >
+      ${layout === "tile"
+        ? html`<div class="head">${icon}${name}</div>
+            ${power}${noticeLine}${bar}`
+        : html`${icon}
+            <div class="text">${name}${power}</div>
+            <div class="side">${noticeLine}${bar}</div>`}
+    </ha-card>`;
   }
 
   private _renderLoads(loads: LoadView[]) {
@@ -395,6 +449,111 @@ export class LoxoneLoadManagerCard extends LitElement {
     }
     .status.locked {
       color: var(--lox-critical);
+    }
+    /* Small layouts. */
+    .small {
+      display: flex;
+      cursor: pointer;
+    }
+    .tile {
+      flex-direction: column;
+      gap: 2px;
+      padding: 10px 12px;
+    }
+    .head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .row {
+      flex-direction: row;
+      align-items: center;
+      gap: 12px;
+      padding: 0 14px;
+    }
+    .row .text {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .row .side {
+      flex: none;
+      width: 140px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .icon {
+      flex: none;
+      --mdc-icon-size: 26px;
+      color: var(--lox-green);
+    }
+    .icon.warning {
+      color: var(--lox-warning);
+    }
+    .icon.critical {
+      color: var(--lox-critical);
+    }
+    .small-name,
+    .small-power,
+    .notice {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+    .small-name,
+    .notice {
+      font-size: 0.85em;
+      color: var(--secondary-text-color);
+    }
+    .small-power {
+      font-weight: 700;
+      color: var(--primary-text-color);
+    }
+    .of {
+      font-weight: 400;
+      font-size: 0.85em;
+      color: var(--secondary-text-color);
+    }
+    .notice-locked {
+      color: var(--lox-warning);
+    }
+    .notice-exceeded {
+      color: var(--lox-critical);
+    }
+    /* Thin, so it does not look like a slider. */
+    .hbar {
+      position: relative;
+      flex: none;
+      height: 10px;
+      border-radius: 5px;
+      background: var(--lox-track);
+      overflow: hidden;
+    }
+    .tile .hbar {
+      margin-top: auto;
+    }
+    .hfill {
+      height: 100%;
+      background: var(--lox-green);
+      transition: width 0.6s ease;
+    }
+    .hbar.warning .hfill {
+      background: var(--lox-warning);
+    }
+    .hbar.critical .hfill {
+      background: var(--lox-critical);
+    }
+    .htick {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      margin-left: -1px;
+      background: var(--primary-text-color);
     }
     .missing {
       padding: 0 16px 16px;
