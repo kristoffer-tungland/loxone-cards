@@ -3,6 +3,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { localize, type StringKey } from "../localize";
 import { GridSnapper } from "../grid";
 import { composeName, type NameConfig } from "../name";
+import { closedByButton, showFrom } from "../popover";
 import { RowSize, TapHold, rowSizeStyles } from "../row-size";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 import {
@@ -441,6 +442,7 @@ export class LoxoneLightControllerCard extends LitElement {
   private async _openColor(ev: Event, entityId: string): Promise<void> {
     ev.stopPropagation();
     const button = ev.currentTarget as HTMLElement;
+    if (closedByButton(button, this.shadowRoot?.querySelector<HTMLElement>(".color-popover"))) return;
     this._colorFor = entityId;
     this._wheel = null;
     this._kelvin = null;
@@ -452,7 +454,7 @@ export class LoxoneLightControllerCard extends LitElement {
     const rect = button.getBoundingClientRect();
     popover.style.left = `${Math.round(rect.left)}px`;
     popover.style.top = `${Math.round(rect.bottom + 4)}px`;
-    popover.showPopover();
+    showFrom(button, popover);
     // Open from the button's left edge, kept on screen.
     const menu = popover.getBoundingClientRect();
     if (menu.right > window.innerWidth - 8) {

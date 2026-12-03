@@ -11,6 +11,7 @@ import {
   type StringKey,
 } from "../localize";
 import { GridSnapper } from "../grid";
+import { closedByButton, showFrom } from "../popover";
 import { RowSize } from "../row-size";
 import { composeName, type NameConfig } from "../name";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
@@ -383,11 +384,11 @@ export class LoxoneRoomControllerCard extends LitElement {
     ev.stopPropagation();
     const button = ev.currentTarget as HTMLElement;
     const popover = this.shadowRoot?.querySelector<HTMLElement>(".mode-popover");
-    if (!popover?.showPopover) return;
+    if (!popover?.showPopover || closedByButton(button, popover)) return;
     const rect = button.getBoundingClientRect();
     popover.style.left = `${Math.round(rect.left)}px`;
     popover.style.top = `${Math.round(rect.bottom + 4)}px`;
-    popover.showPopover();
+    showFrom(button, popover);
     // Open upwards when there is no room below.
     const menu = popover.getBoundingClientRect();
     if (menu.bottom > window.innerHeight - 8) {

@@ -84,7 +84,7 @@ HA's sections grid: 12 columns per section, rows of `--row-height` (56 px) with 
 ## 4. Interaction
 
 - **Tap anything informative → HA more-info** (`hass-more-info` event) of the entity behind it. We do not rebuild graphs or logbooks inside the card; HA's dialog is better ("Room history" was removed for this reason).
-- **Menus** for choices (operating mode, timer mode). Inside a full card an absolutely positioned `.menu` is fine; in small layouts use a **popover** (`popover="auto"`, positioned from the button's rect, opens upwards near the bottom) so card clipping and the grid cannot cut it off. Buttons inside a clickable card call `stopPropagation()`.
+- **Menus** for choices (operating mode, timer mode). Inside a full card an absolutely positioned `.menu` is fine; in small layouts use a **popover** (`popover="auto"`, positioned from the button's rect, opens upwards near the bottom) so card clipping and the grid cannot cut it off. Open popovers with `showFrom` and check `closedByButton` first (`src/popover.ts`), so the button that opened one also closes it. Buttons inside a clickable card call `stopPropagation()`.
 - **− / + are debounced**: each tap moves a pending value (shown with "…"/"→ 25.5°"), one service call after 1.2 s.
 - Order in HVAC menus follows HA: Auto, Heat, Cool, Heat/cool, Off.
 
@@ -121,6 +121,7 @@ HA's sections grid: 12 columns per section, rows of `--row-height` (56 px) with 
 src/
   index.ts            registers all cards (customElements + window.customCards)
   localize.ts         en + nb strings and number/time formatters (one file for all cards)
+  popover.ts          a button that opens and closes its popover
   row-size.ts         the row layout at reduced widths; tap and hold
   grid.ts             sections-grid sizes and GridSnapper
   name.ts             HA card naming

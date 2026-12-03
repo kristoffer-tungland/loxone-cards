@@ -2,6 +2,8 @@
 
 import { css, html, nothing, svg } from "lit";
 
+import { closedByButton, showFrom } from "../popover";
+
 /**
  * Three overlapping circles, the Loxone symbol for the mood list: one on top
  * at full strength, the two below fading out (left faintest), as in the app.
@@ -12,14 +14,14 @@ export const MOODS_ICON = svg`<svg viewBox="0 0 24 24" aria-hidden="true">
   <circle cx="12" cy="8.5" r="6" fill="none" stroke="currentColor" stroke-width="1.6"></circle>
 </svg>`;
 
-/** Show a mood menu under its button, kept on screen. */
+/** Show a mood menu under its button, kept on screen; a second press closes it. */
 export function openMoodMenu(button: HTMLElement, root: ParentNode | null): void {
   const popover = root?.querySelector<HTMLElement>(".mood-popover");
-  if (!popover?.showPopover) return;
+  if (!popover?.showPopover || closedByButton(button, popover)) return;
   const rect = button.getBoundingClientRect();
   popover.style.left = `${Math.round(rect.left)}px`;
   popover.style.top = `${Math.round(rect.bottom + 4)}px`;
-  popover.showPopover();
+  showFrom(button, popover);
   // Open upwards and keep it on screen.
   const menu = popover.getBoundingClientRect();
   if (menu.bottom > window.innerHeight - 8) {
