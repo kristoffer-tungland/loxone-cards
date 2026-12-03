@@ -71,6 +71,10 @@ HA's sections grid: 12 columns per section, rows of `--row-height` (56 px) with 
 | `tile` | `columns: 6, rows: 2` (120 px) | tile card with one feature |
 | `row` | `columns: 12, rows: 1` (56 px) | full-width tile card |
 
+- **A row made narrower** in the layout menu (`min_columns: 3`) steps down by its own width (`src/row-size.ts`, `row-size` on the host; shared styles for icon + text + controls):
+  - `m` (< 300 px): 36 px controls, the mood button without its chevron; the load manager's bar moves to the bottom edge.
+  - `s` (≤ 200 px, half): the text keeps its room. One control with the icon, or two buttons without it; a slider gives way to its switch, the mood button to both, the room controller's − / + to the mode.
+  - `xs` (≤ 142 px, a third or less): an icon over one line and no controls. What is only a switch or push button becomes the button itself (hold for more-info); everything else opens more-info. Locks, covers and valves never move by that tap.
 - Every control card offers `layout: full | tile | row` (old `compact: true` = tile).
 - Cards whose height follows content use `GridSnapper` (`src/grid.ts`): HA sets `layout = "grid"` on cards in a sections view; the card measures its content wrapper (`.full-body`, `.lm-body`) and sets `min-height` to the next whole row. Outside sections nothing is rounded.
 - `:host { display: block; height: 100% }` and `ha-card { height: 100%; box-sizing: border-box }` so a card fills the cell when the user resizes it.
@@ -117,6 +121,7 @@ HA's sections grid: 12 columns per section, rows of `--row-height` (56 px) with 
 src/
   index.ts            registers all cards (customElements + window.customCards)
   localize.ts         en + nb strings and number/time formatters (one file for all cards)
+  row-size.ts         the row layout at reduced widths; tap and hold
   grid.ts             sections-grid sizes and GridSnapper
   name.ts             HA card naming
   types.ts            the small part of `hass` the cards use

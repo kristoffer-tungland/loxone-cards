@@ -5,6 +5,7 @@ import { renderSlider, sliderStyles } from "../light-controller/slider";
 import { renderSwitch, switchStyles } from "../light-controller/switch";
 import { localize, type StringKey } from "../localize";
 import { composeName, namePart, type NameConfig } from "../name";
+import { RowSize, TapHold, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import {
   cssColor,
@@ -80,7 +81,6 @@ export interface ControlCardConfig extends LovelaceCardConfig {
   hold_action?: ActionConfig;
 }
 
-const HOLD_MS = 500;
 /** Several − / + taps make one change. */
 const STEP_MS = 1200;
 
@@ -111,8 +111,8 @@ export class LoxoneControlCard extends LitElement {
   private _pending: number | string | null = null;
   private _stepTimer?: number;
   private _clock?: number;
-  private _holdTimer?: number;
-  private _held = false;
+  private _press = new TapHold();
+  private _rowSize = new RowSize(this);
   private _templates = new Templates(() => this.requestUpdate());
 
   static getConfigElement(): HTMLElement {
@@ -144,7 +144,7 @@ export class LoxoneControlCard extends LitElement {
   getGridOptions() {
     switch (this._config?.layout) {
       case "row":
-        return { columns: 12, rows: 1, min_columns: 4, min_rows: 1 };
+        return { columns: 12, rows: 1, min_columns: 3, min_rows: 1 };
       case "button":
         return { columns: 3, rows: 2, min_columns: 2, min_rows: 1 };
       default:
@@ -162,7 +162,7 @@ export class LoxoneControlCard extends LitElement {
   disconnectedCallback(): void {
     super.disconnectedCallback();
     window.clearInterval(this._clock);
-    window.clearTimeout(this._holdTimer);
+    this._press.cancel();
     this._templates.clear();
     this._dropPending();
   }
@@ -209,10 +209,10 @@ export class LoxoneControlCard extends LitElement {
 
   /** A tap on the card: the configured action, else press or more-info. */
   private _tap(): void {
-    const { entity, tap_action, layout } = this._config!;
+    const { entity, tap_action } = this._config!;
     if (tap_action) return this._action({ entity, tap_action }, "tap");
     const stateObj = entity ? this.hass!.states[entity] : undefined;
-    if (layout === "button" && stateObj) {
+    if (stateObj && this._isButton(stateObj)) {
       // Locks and covers are not moved by a tap nobody configured.
       const safe = !["lock", "cover", "valve"].includes(domainOf(stateObj.entity_id));
       const press = safe && isAvailable(stateObj) ? pressCall(stateObj) : null;
@@ -221,12 +221,20 @@ export class LoxoneControlCard extends LitElement {
     if (entity) this._action({ entity, tap_action: { action: "more-info" } }, "tap");
   }
 
+  /** The button layout, or a row so small that its switch or push button is the card itself. */
+  private _isButton(stateObj: HassEntityState | undefined): boolean {
+    const { layout, controls } = this._config!;
+    if (layout === "button") return true;
+    if (layout !== "row" || !this._rowSize.isButton) return false;
+    return resolveControls(stateObj, controls).some((kind) => kind === "toggle" || kind === "push");
+  }
+
   /** The hold action, or nothing to do on hold. */
   private _hold(): (() => void) | undefined {
-    const { entity, hold_action, layout } = this._config!;
+    const { entity, hold_action } = this._config!;
     if (hold_action) return () => this._action({ entity, hold_action }, "hold");
     // A card that is a button keeps a way to more-info.
-    if (entity && layout === "button")
+    if (entity && this._isButton(this.hass!.states[entity]))
       return () => this._action({ entity, hold_action: { action: "more-info" } }, "hold");
     return undefined;
   }
@@ -239,25 +247,6 @@ export class LoxoneControlCard extends LitElement {
     const press = pressCall(stateObj);
     if (press) this._call(press);
     else this._action({ entity, tap_action: { action: "more-info" } }, "tap");
-  }
-
-  /** A hold swallows the click that follows it. */
-  private _pointerDown(hold: (() => void) | undefined): void {
-    window.clearTimeout(this._holdTimer);
-    this._held = false;
-    if (!hold) return;
-    this._holdTimer = window.setTimeout(() => {
-      this._held = true;
-      hold();
-    }, HOLD_MS);
-  }
-
-  private _pointerEnd = (): void => window.clearTimeout(this._holdTimer);
-
-  private _click(tap: () => void): void {
-    window.clearTimeout(this._holdTimer);
-    if (!this._held) tap();
-    this._held = false;
   }
 
   private _keydown(ev: KeyboardEvent): void {
@@ -380,6 +369,8 @@ export class LoxoneControlCard extends LitElement {
     const tappable = config.tap_action ? config.tap_action.action !== "none" : !!config.entity;
     const select = controls.includes("select") && stateObj ? selectSpec(stateObj) : null;
 
+    // The smallest row shows the name when the icon's colour tells the state, else the value.
+    const byName = !!stateObj && hasActiveState(stateObj) && !config.status && config.state_content === undefined;
     // Beside a status the name is the small text; alone it is the bold one.
     const area = config.entity ? namePart(this.hass, config.entity, { type: "area" }) : "";
     const label = this._text(config.label);
@@ -387,17 +378,15 @@ export class LoxoneControlCard extends LitElement {
 
     return html`
       <ha-card
-        class="${layout} ${active ? "active" : ""} ${available ? "" : "unavailable"} ${tappable ? "tappable" : ""}"
+        class="${layout} ${byName ? "by-name" : ""} ${active ? "active" : ""} ${available ? "" : "unavailable"} ${tappable ? "tappable" : ""}"
         style=${`--lx-light: ${accent}`}
         tabindex=${tappable ? 0 : nothing}
-        @pointerdown=${() => this._pointerDown(this._hold())}
-        @pointerup=${this._pointerEnd}
-        @pointercancel=${this._pointerEnd}
-        @pointerleave=${this._pointerEnd}
-        @contextmenu=${(ev: Event) => {
-          if (this._held) ev.preventDefault();
-        }}
-        @click=${() => this._click(() => this._tap())}
+        @pointerdown=${() => this._press.down(this._hold())}
+        @pointerup=${this._press.cancel}
+        @pointercancel=${this._press.cancel}
+        @pointerleave=${this._press.cancel}
+        @contextmenu=${this._press.contextmenu}
+        @click=${() => this._press.click(() => this._tap())}
         @keydown=${this._keydown}
       >
         ${layout === "tile"
@@ -520,14 +509,14 @@ export class LoxoneControlCard extends LitElement {
       ?disabled=${!!button.entity && (!own || !isAvailable(own))}
       @pointerdown=${(ev: Event) => {
         ev.stopPropagation();
-        this._pointerDown(hold);
+        this._press.down(hold);
       }}
-      @pointerup=${this._pointerEnd}
-      @pointercancel=${this._pointerEnd}
-      @pointerleave=${this._pointerEnd}
+      @pointerup=${this._press.cancel}
+      @pointercancel=${this._press.cancel}
+      @pointerleave=${this._press.cancel}
       @click=${(ev: Event) => {
         ev.stopPropagation();
-        this._click(() => this._pressButton(button));
+        this._press.click(() => this._pressButton(button));
       }}
     >
       ${content}
@@ -739,6 +728,14 @@ export class LoxoneControlCard extends LitElement {
       .missing {
         padding: 16px;
         color: var(--secondary-text-color);
+      }
+    `,
+    rowSizeStyles,
+    css`
+      /* The smallest row shows one line. */
+      :host([row-size="xs"]) .row.by-name .small + .main,
+      :host([row-size="xs"]) .row:not(.by-name) .small {
+        display: none;
       }
     `,
   ];

@@ -11,6 +11,7 @@ import {
   type StringKey,
 } from "../localize";
 import { GridSnapper } from "../grid";
+import { RowSize } from "../row-size";
 import { composeName, type NameConfig } from "../name";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 import {
@@ -111,6 +112,11 @@ export class LoxoneRoomControllerCard extends LitElement {
   layout?: string;
   private _grid = new GridSnapper(this);
 
+  constructor() {
+    super();
+    new RowSize(this);
+  }
+
   hass?: HomeAssistant;
   private _config?: RoomControllerCardConfig;
   private _pending?: number;
@@ -158,7 +164,7 @@ export class LoxoneRoomControllerCard extends LitElement {
     const layout = this._layout();
     // Same cells as the built-in cards: a tile card is 6 columns and one row
     // (56 px), two rows (120 px) with a feature; a thermostat card is 12 wide.
-    if (layout === "row") return { columns: 12, rows: 1, min_columns: 6, min_rows: 1 };
+    if (layout === "row") return { columns: 12, rows: 1, min_columns: 3, min_rows: 1 };
     if (layout === "tile") return { columns: 6, rows: 2, min_columns: 3, min_rows: 2 };
     return { columns: 12, rows: "auto", min_columns: 6 };
   }
@@ -1318,6 +1324,42 @@ export class LoxoneRoomControllerCard extends LitElement {
       height: 40px;
       border-radius: 8px;
       --mdc-icon-size: 20px;
+    }
+    /* Narrow rows: tighter, then without − / +, then the temperature over the room. */
+    :host([row-size]) .row-card {
+      gap: 8px;
+      padding: 0 8px 0 10px;
+    }
+    :host([row-size]) .row-steps {
+      gap: 4px;
+    }
+    :host([row-size]) .row-card .step.square {
+      width: 34px;
+      height: 34px;
+    }
+    :host([row-size="m"]) .row-card .mode-button {
+      gap: 3px;
+    }
+    :host([row-size="m"]) .row-card .mode-chevron,
+    :host([row-size="s"]) .row-steps,
+    :host([row-size="xs"]) .row-steps,
+    :host([row-size="xs"]) .row-card .mode-button {
+      display: none;
+    }
+    :host([row-size="xs"]) .row-card {
+      flex-direction: column;
+      justify-content: center;
+      gap: 2px;
+      padding: 4px 6px;
+      text-align: center;
+    }
+    :host([row-size="xs"]) .row-text {
+      flex: none;
+      max-width: 100%;
+      font-size: 0.9em;
+    }
+    :host([row-size="xs"]) .temp-row .whole {
+      font-size: 24px;
     }
     .critical-text {
       color: var(--lx-critical);

@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { formatKw, formatNumber, localize } from "../localize";
 import { GridSnapper } from "../grid";
+import { RowSize, rowSizeStyles } from "../row-size";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 import {
   barFill,
@@ -49,6 +50,11 @@ export class LoxoneLoadManagerCard extends LitElement {
   private _config?: LoadManagerCardConfig;
   private _grid = new GridSnapper(this);
 
+  constructor() {
+    super();
+    new RowSize(this);
+  }
+
   disconnectedCallback(): void {
     super.disconnectedCallback();
     this._grid.disconnect();
@@ -88,7 +94,7 @@ export class LoxoneLoadManagerCard extends LitElement {
 
   getGridOptions() {
     // The same cells as the built-in tile card: full width, or 6 x 2 with a feature.
-    if (this._config?.layout === "row") return { columns: 12, rows: 1, min_columns: 6, min_rows: 1 };
+    if (this._config?.layout === "row") return { columns: 12, rows: 1, min_columns: 3, min_rows: 1 };
     if (this._config?.layout === "tile") return { columns: 6, rows: 2, min_columns: 3, min_rows: 2 };
     return { columns: 12, rows: "auto", min_columns: 6 };
   }
@@ -230,7 +236,7 @@ export class LoxoneLoadManagerCard extends LitElement {
         ? localize(this.hass, "exceeded_short")
         : notice === "locked"
           ? localize(this.hass, "locked_loads", { count: view.lockedCount! })
-          : `${formatKw(this.hass, view.availablePower)} ${localize(this.hass, "available")}`;
+          : html`${formatKw(this.hass, view.availablePower)}<span class="word"> ${localize(this.hass, "available")}</span>`;
 
     const icon = html`<ha-state-icon class="icon ${level}" .hass=${this.hass} .stateObj=${stateObj}></ha-state-icon>`;
     const name = html`<span class="small-name">${title}</span>`;
@@ -279,7 +285,8 @@ export class LoxoneLoadManagerCard extends LitElement {
     );
   }
 
-  static styles = css`
+  static styles = [
+    css`
     :host {
       --lox-green: var(--success-color, #69c350);
       --lox-warning: var(--warning-color, #f4b400);
@@ -555,5 +562,36 @@ export class LoxoneLoadManagerCard extends LitElement {
       padding: 0 16px 16px;
       color: var(--secondary-text-color);
     }
-  `;
+  `,
+    rowSizeStyles,
+    css`
+      /* Narrow rows: the bar moves to the card's bottom edge. */
+      :host([row-size]) .row {
+        position: relative;
+        overflow: hidden;
+        padding: 0 10px;
+      }
+      :host([row-size]) .row .side {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+      }
+      :host([row-size]) .row .small-power {
+        display: none;
+      }
+      :host([row-size]) .row .hbar {
+        height: 4px;
+        border-radius: 0;
+      }
+      :host([row-size="s"]) .row .word,
+      :host([row-size="xs"]) .row .word,
+      :host([row-size="xs"]) .row .small-name {
+        display: none;
+      }
+      :host([row-size="xs"]) .row {
+        padding: 2px 6px 6px;
+      }
+    `,
+  ];
 }

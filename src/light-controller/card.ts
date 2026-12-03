@@ -3,6 +3,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { localize, type StringKey } from "../localize";
 import { GridSnapper } from "../grid";
 import { composeName, type NameConfig } from "../name";
+import { RowSize, TapHold, rowSizeStyles } from "../row-size";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 import {
   LIGHT_CONTROLLER_MODEL,
@@ -69,6 +70,8 @@ export class LoxoneLightControllerCard extends LitElement {
   /** White temperature while the white circle is dragged. */
   private _kelvin: number | null = null;
   private _grid = new GridSnapper(this);
+  private _rowSize = new RowSize(this);
+  private _press = new TapHold();
 
   static getConfigElement(): HTMLElement {
     return document.createElement(LC_EDITOR_TAG);
@@ -106,13 +109,14 @@ export class LoxoneLightControllerCard extends LitElement {
     // or 6 x 2 with a feature; the full page is 12 wide and follows its content.
     if (this._config?.layout === "full") return { columns: 12, rows: "auto", min_columns: 6 };
     return this._config?.layout === "row"
-      ? { columns: 12, rows: 1, min_columns: 6, min_rows: 1 }
+      ? { columns: 12, rows: 1, min_columns: 3, min_rows: 1 }
       : { columns: 6, rows: 2, min_columns: 3, min_rows: 2 };
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
     this._grid.disconnect();
+    this._press.cancel();
   }
 
   protected updated(): void {
@@ -158,6 +162,12 @@ export class LoxoneLightControllerCard extends LitElement {
     this._call(view.on ? "turn_off" : "turn_on");
   }
 
+  /** The smallest row is the light's button; hold it for more-info. */
+  private _tapRow(view: LightView): void {
+    if (this._rowSize.isButton && view.available) this._toggle(view);
+    else this._moreInfo();
+  }
+
   private _selectMood(view: LightView, mood: string): void {
     closeMoodMenu(this.shadowRoot);
     if (mood === view.mood) return;
@@ -199,7 +209,15 @@ export class LoxoneLightControllerCard extends LitElement {
     if (this._config.layout === "row") {
       // Row: text, then slider, switch to its right, and the mood button last.
       return html`
-        <ha-card class="row ${view.on ? "on" : ""}" @click=${() => this._moreInfo()}>
+        <ha-card
+          class="row ${view.on ? "on" : ""}"
+          @pointerdown=${() => this._press.down(this._rowSize.isButton ? () => this._moreInfo() : undefined)}
+          @pointerup=${this._press.cancel}
+          @pointercancel=${this._press.cancel}
+          @pointerleave=${this._press.cancel}
+          @contextmenu=${this._press.contextmenu}
+          @click=${() => this._press.click(() => this._tapRow(view))}
+        >
           ${icon}
           <div class="text">
             <span class="name">${name}</span>
@@ -1030,5 +1048,12 @@ export class LoxoneLightControllerCard extends LitElement {
       color: var(--secondary-text-color);
     }
   `,
+    rowSizeStyles,
+    css`
+      /* The smallest row shows one line. */
+      :host([row-size="xs"]) .row .status {
+        display: none;
+      }
+    `,
   ];
 }

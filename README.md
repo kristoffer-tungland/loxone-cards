@@ -180,6 +180,8 @@ hold_action: { action: none }       # optional
 
 The cards take the same cells as the built-in cards: the room controller **tile** is 6 columns × 2 rows (120 px, like a tile card with a feature), the **row** 12 columns × 1 row (56 px, like a full-width tile card). The full room controller and the Load Manager card are 12 columns wide; their height follows the content and is rounded up to whole grid rows, so they end on a grid line like the built-in cards. All sizes can be changed in the card's layout settings.
 
+**Narrow rows:** every row can be made as narrow as 3 columns. It first tightens, then leaves out its less important controls, and at a third of the width or less it becomes a small icon button: a tap switches a light or a switch (hold for Home Assistant's dialog), anything else opens the dialog.
+
 ## Installation
 
 ### HACS

@@ -8,6 +8,7 @@ import { renderSlider, sliderStyles } from "../light-controller/slider";
 import { renderSwitch, switchStyles } from "../light-controller/switch";
 import { localize, type StringKey } from "../localize";
 import { composeName, type NameConfig } from "../name";
+import { RowSize, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import {
   buildOverview,
@@ -63,6 +64,11 @@ export class LoxoneLightOverviewCard extends LitElement {
   private _menu: { moods: string[]; selected: string | null; pick: (mood: string) => void } | null = null;
   private _grid = new GridSnapper(this);
 
+  constructor() {
+    super();
+    new RowSize(this);
+  }
+
   static getConfigElement(): HTMLElement {
     return document.createElement(LO_EDITOR_TAG);
   }
@@ -92,7 +98,7 @@ export class LoxoneLightOverviewCard extends LitElement {
 
   getGridOptions() {
     // The same cells as the built-in tile card; the full page follows its content.
-    if (this._config?.layout === "row") return { columns: 12, rows: 1, min_columns: 6, min_rows: 1 };
+    if (this._config?.layout === "row") return { columns: 12, rows: 1, min_columns: 3, min_rows: 1 };
     if (this._config?.layout === "tile") return { columns: 6, rows: 2, min_columns: 3, min_rows: 2 };
     return { columns: 12, rows: "auto", min_columns: 6 };
   }
@@ -619,5 +625,12 @@ export class LoxoneLightOverviewCard extends LitElement {
       color: var(--secondary-text-color);
     }
   `,
+    rowSizeStyles,
+    css`
+      /* The smallest row shows one line. */
+      :host([row-size="xs"]) .row .status {
+        display: none;
+      }
+    `,
   ];
 }
