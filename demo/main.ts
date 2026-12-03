@@ -6,8 +6,10 @@ import "../src/index";
 import { dump, load } from "js-yaml";
 import { html, nothing, render } from "lit";
 
+import type { ButtonConfig } from "../src/control/card";
 import type { HomeAssistant, LovelaceCardConfig } from "../src/types";
-import { HOUSE, PLAYGROUNDS, type Field, type Playground } from "./examples";
+import { defaultControls, supportedControls } from "../src/control/model";
+import { COLORS, CONTROL_ENTITIES, HOUSE, PLAYGROUNDS, type Field, type Playground } from "./examples";
 import { House } from "./house";
 
 declare const __VERSION__: string;
@@ -19,6 +21,14 @@ type CardElement = HTMLElement & {
   setConfig(config: Config): void;
   getGridOptions?(): { columns?: number | "full"; rows?: number | "auto"; min_columns?: number; min_rows?: number };
 };
+
+/** What "Add a button" starts with: something that works at once. */
+const NEW_BUTTONS: ButtonConfig[] = [
+  { entity: "switch.coffee_machine", color: "orange" },
+  { entity: "scene.movie_night", color: "indigo" },
+  { entity: "switch.party_mode", color: "pink" },
+  { entity: "light.kitchen", color: "amber" },
+];
 
 const REPO = "https://github.com/kristoffer-tungland/loxone-cards";
 const house = new House();
@@ -118,6 +128,7 @@ class Play {
   private change(field: Field, value: unknown): void {
     const config: Config = { ...this.config };
     const empty = value === "" || value === undefined;
+    if (JSON.stringify(value) === JSON.stringify(this.config[field.key])) return;
     if (empty || (field.default !== undefined && value === field.default)) delete config[field.key];
     else config[field.key] = value;
     if (field.key === "entity") {
@@ -163,12 +174,16 @@ class Play {
           ${field.label}
         </label>`;
       case "checks": {
-        // Without the setting the card chooses; the first tick takes over.
-        const list = Array.isArray(value) ? value.map(String) : [];
+        // Only what the entity can do; without the setting, what the card chooses.
+        const stateObj = house.states[String(this.config.entity)];
+        const supported: string[] = stateObj ? supportedControls(stateObj) : [];
+        const options = field.options!.filter(([key]) => supported.includes(key));
+        if (!stateObj || !options.length) return nothing;
+        const list: string[] = Array.isArray(value) ? value.map(String) : defaultControls(stateObj);
         return html`<fieldset>
-          <legend>${field.label}${Array.isArray(value) ? nothing : " (chosen by the card until you tick one)"}</legend>
+          <legend>${field.label}</legend>
           <div class="checks">
-            ${field.options!.map(
+            ${options.map(
               ([key, label]) => html`<label class="check">
                 <input
                   type="checkbox"
@@ -182,6 +197,8 @@ class Play {
           </div>
         </fieldset>`;
       }
+      case "buttons":
+        return this.renderButtons(field, Array.isArray(value) ? (value as ButtonConfig[]) : []);
       case "select": {
         const text = String(value ?? "");
         const known = field.options!.some(([key]) => key === text);
@@ -204,9 +221,92 @@ class Play {
             placeholder=${field.placeholder ?? ""}
             .value=${typeof value === "string" ? value : ""}
             @change=${(ev: Event) => this.change(field, (ev.target as HTMLInputElement).value)}
+            @input=${(ev: Event) => {
+              // An icon's name means nothing until it is whole.
+              if (field.key !== "icon") this.change(field, (ev.target as HTMLInputElement).value);
+            }}
           />
         </div>`;
     }
+  }
+
+  /** The card's own buttons: a list to add to, change, sort and remove from. */
+  private renderButtons(field: Field, buttons: ButtonConfig[]) {
+    const save = (list: ButtonConfig[]) => this.change(field, list.length ? list : undefined);
+    const set = (index: number, change: Partial<ButtonConfig>) => {
+      const next = buttons.map((button) => ({ ...button }));
+      const button: Record<string, unknown> = { ...next[index], ...change };
+      for (const key of Object.keys(button)) if (button[key] === "" || button[key] === undefined) delete button[key];
+      next[index] = button as ButtonConfig;
+      save(next);
+    };
+    const entities = CONTROL_ENTITIES.filter(([id]) => !id || /^(switch|light|scene|button|fan|cover|lock|media_player)\./.test(id));
+    const select = (label: string, value: string, options: Array<[string, string]>, pick: (value: string) => void) => html`<label class="field">
+      ${label}
+      <select @change=${(ev: Event) => pick((ev.target as HTMLSelectElement).value)}>
+        ${options.some(([key]) => key === value) ? nothing : html`<option value=${value} selected>${value}</option>`}
+        ${options.map(([key, text]) => html`<option value=${key} .selected=${key === value}>${text}</option>`)}
+      </select>
+    </label>`;
+    const text = (label: string, value: string, placeholder: string, event: "input" | "change", pick: (value: string) => void) => html`<label class="field">
+      ${label}
+      <input
+        type="text"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder=${placeholder}
+        .value=${value}
+        @input=${(ev: Event) => event === "input" && pick((ev.target as HTMLInputElement).value)}
+        @change=${(ev: Event) => pick((ev.target as HTMLInputElement).value)}
+      />
+    </label>`;
+    return html`<fieldset>
+      <legend>${field.label}</legend>
+      ${buttons.map((button, index) => {
+        const action = button.tap_action?.action ?? "";
+        return html`<div class="button-row">
+          <div class="button-head">
+            <b>${button.name || String(house.states[button.entity ?? ""]?.attributes.friendly_name ?? `Button ${index + 1}`)}</b>
+            <button
+              class="tool"
+              aria-label="Move up"
+              ?disabled=${index === 0}
+              @click=${() => {
+                const next = [...buttons];
+                [next[index - 1], next[index]] = [next[index], next[index - 1]];
+                save(next);
+              }}
+            ><ha-icon icon="mdi:arrow-up"></ha-icon></button>
+            <button class="tool" aria-label="Remove" @click=${() => save(buttons.filter((_button, other) => other !== index))}>
+              <ha-icon icon="mdi:delete-outline"></ha-icon>
+            </button>
+          </div>
+          <div class="button-fields">
+            ${select("Entity", button.entity ?? "", entities, (entity) => set(index, { entity }))}
+            ${select(
+              "When pressed",
+              action,
+              [
+                ["", "Press or switch the entity"],
+                ["more-info", "Open the details"],
+                ["navigate", "Go to a page"],
+                ...(action === "perform-action" ? ([["perform-action", "Perform an action (see YAML)"]] as Array<[string, string]>) : []),
+              ],
+              (value) =>
+                set(index, {
+                  tap_action:
+                    value === "navigate" ? { action: "navigate", navigation_path: "/lovelace/0" } : value === "perform-action" ? button.tap_action : value ? { action: value } : undefined,
+                }),
+            )}
+            ${text("Name", button.name ?? "", "Shown without an icon", "input", (name) => set(index, { name }))}
+            ${text("Icon", button.icon ?? "", "mdi:…", "change", (icon) => set(index, { icon }))}
+            ${select("Color", button.color ?? "", COLORS, (color) => set(index, { color }))}
+          </div>
+          ${!button.entity && !action ? html`<p class="hint">Choose an entity or an action, or the button does nothing.</p>` : nothing}
+        </div>`;
+      })}
+      <button class="chip" @click=${() => save([...buttons, NEW_BUTTONS[buttons.length % NEW_BUTTONS.length]])}>Add a button</button>
+    </fieldset>`;
   }
 
   private render(): void {

@@ -244,7 +244,7 @@ section > p {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: safe center;
+  justify-content: space-between;
   gap: 14px;
   min-height: 320px;
   padding: 28px 20px 18px;
@@ -254,7 +254,10 @@ section > p {
 .stage-inner {
   width: 100%;
   max-width: 420px;
-  margin: auto 0;
+  margin: 0;
+  /* In sight while the options are changed. */
+  position: sticky;
+  top: 84px;
 }
 .stage-tools {
   display: flex;
@@ -385,6 +388,42 @@ legend {
   overflow-wrap: anywhere;
 }
 
+.button-row {
+  margin: 6px 0 8px;
+  padding: 4px 12px 12px;
+  border: 1px solid var(--divider-color);
+  border-radius: 10px;
+}
+.button-head {
+  display: flex;
+  align-items: center;
+}
+.button-head b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.button-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+}
+.hint {
+  margin: 8px 0 0;
+  color: var(--secondary-text-color);
+  font-size: 0.86em;
+}
+.tool:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+fieldset > .chip {
+  margin-top: 4px;
+}
+
 /* Install and footer */
 .steps {
   max-width: 70ch;
@@ -495,6 +534,16 @@ dialog p {
   .stage {
     border-radius: 15px 15px 0 0;
     padding: 20px 12px 14px;
+  }
+  #control .stage {
+    position: sticky;
+    top: 56px;
+    z-index: 2;
+    min-height: 0;
+    border-bottom: 1px solid var(--divider-color);
+  }
+  .stage-inner {
+    position: static;
   }
   .panel {
     border-left: 0;

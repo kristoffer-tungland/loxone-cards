@@ -8,7 +8,7 @@ type Config = LovelaceCardConfig;
 export interface Field {
   key: string;
   label: string;
-  type: "select" | "boolean" | "text" | "checks";
+  type: "select" | "boolean" | "text" | "checks" | "buttons";
   /** [value, label] */
   options?: Array<[string, string]>;
   /** Left out of the YAML at this value. */
@@ -49,23 +49,25 @@ const ROOMS: Array<[string, string]> = [
 ];
 const rooms = (domain: string): Array<[string, string]> => ROOMS.map(([id, label]) => [`${domain}.${id}`, label]);
 
-const COLORS: Array<[string, string]> = [
+export const COLORS: Array<[string, string]> = [
   ["", "Default"],
   ...["red", "pink", "purple", "indigo", "blue", "cyan", "teal", "green", "amber", "orange"].map(
     (name): [string, string] => [name, name.charAt(0).toUpperCase() + name.slice(1)],
   ),
 ];
 
-const CONTROL_ENTITIES: Array<[string, string]> = [
+export const CONTROL_ENTITIES: Array<[string, string]> = [
   ["", "None"],
   ["cover.garage_door", "Garage door"],
   ["cover.living_room_blinds", "Blinds"],
   ["switch.coffee_machine", "Coffee machine"],
   ["switch.ventilation", "Ventilation"],
+  ["switch.party_mode", "Party"],
   ["select.house_mode", "House mode"],
   ["select.fan_speed", "Fan speed"],
   ["fan.bathroom", "Bathroom fan"],
   ["light.living_room", "Living room lights"],
+  ["light.kitchen", "Kitchen lights"],
   ["climate.bathroom", "Bathroom heating"],
   ["media_player.living_room", "Speaker"],
   ["number.doorbell_volume", "Doorbell volume"],
@@ -124,6 +126,7 @@ export const PLAYGROUNDS: Playground[] = [
         default: "",
         when: isLayout("tile", "row"),
       },
+      { key: "buttons", label: "Own buttons", type: "buttons", when: isLayout("tile", "row") },
       { key: "status", label: "Status text or template", type: "text", placeholder: "{{ states(entity) }}" },
     ],
     examples: [
