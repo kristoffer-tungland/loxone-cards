@@ -122,6 +122,60 @@ show_moods: false         # optional
 name: Lights              # optional, default: the group's name
 ```
 
+### Control (`loxone-control-card`)
+
+| Tiles and buttons | Rows |
+|---|---|
+| ![Control card: tiles and the button layout, dark theme](docs/images/control-tiles-dark.png) | ![Control card: rows, dark theme](docs/images/control-rows-dark.png) |
+
+The general-purpose card, for everything that needs no card of its own. It shows **any entity** (or none) as the Loxone app shows its controls: an icon, a small name over a bold status, and buttons.
+
+- **Title, status, icon and colour** are yours to set. All of them accept a template, which can use the variable `entity`.
+- **Controls** that fit the entity are there from the start; `controls` picks others. Several can be combined:
+
+  | `controls` | Shows | For |
+  |---|---|---|
+  | `toggle` | the sliding switch | switches, lights, fans, locks, … |
+  | `push` | a push button ○ | buttons, scenes, scripts, automations, anything that switches |
+  | `up_down` | ∨ ∧ (either stops it while it moves) | covers, valves |
+  | `plus_minus` | − + | numbers, target temperature, fan speed, brightness, volume; steps through a select's options |
+  | `slider` | a slider | brightness, position, fan speed, volume, humidity, numbers, target temperature |
+  | `select` | a dropdown | selects, light effects, thermostat and fan modes, sources |
+
+- **Own buttons** (`buttons`) with an icon or a name, a colour, and any Home Assistant action. A button with an `entity` presses or switches it and lights up while it is active; with `active_states` it lights up in those states.
+- **Layouts:** `tile` (6 × 2), `row` (12 × 1) and `button` (3 × 2): a centred icon and name where the whole card is the button, for example to open a room's page.
+- A plain switch, button, scene or script shows only its name, as in the Loxone app. `show_status: true` adds the status.
+- `state_content` takes `state`, `last_changed`, `last_updated` and attribute names; several are joined with "•".
+- Locks get no control unless you ask for one, and a tap in the button layout never moves a lock, cover or valve by itself.
+
+```yaml
+type: custom:loxone-control-card
+entity: select.house_mode      # optional
+name: House mode               # optional: text, template or composed parts
+icon: mdi:home                 # optional, default: the entity's icon
+color: green                   # optional: theme colour, CSS colour or template
+layout: tile                   # optional: tile, row or button
+status: "{{ states(entity) }}" # optional, default: the state
+state_content: [state, last_changed]   # optional
+show_status: true              # optional
+active_states: Party           # optional, default: what counts as on
+label: Central                 # optional, top right of a tile
+controls: [plus_minus]         # optional; [] for none
+buttons:                       # optional
+  - name: Day
+    active_states: Day         # lit while the card's entity is in this state
+    tap_action:
+      action: perform-action
+      perform_action: select.select_option
+      target: { entity_id: select.house_mode }
+      data: { option: Day }
+  - entity: scene.movie
+    icon: mdi:movie
+    color: purple
+tap_action: { action: more-info }   # optional
+hold_action: { action: none }       # optional
+```
+
 ## Sizes in the sections grid
 
 The cards take the same cells as the built-in cards: the room controller **tile** is 6 columns × 2 rows (120 px, like a tile card with a feature), the **row** 12 columns × 1 row (56 px, like a full-width tile card). The full room controller and the Load Manager card are 12 columns wide; their height follows the content and is rounded up to whole grid rows, so they end on a grid line like the built-in cards. All sizes can be changed in the card's layout settings.

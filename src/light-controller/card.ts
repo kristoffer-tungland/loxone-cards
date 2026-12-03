@@ -18,6 +18,7 @@ import {
 } from "./model";
 import { closeMoodMenu, moodStyles, openMoodMenu, renderMoodButton, renderMoodMenu } from "./moods";
 import { renderSlider, sliderStyles } from "./slider";
+import { renderSwitch, switchStyles } from "./switch";
 
 export const LC_CARD_TAG = "loxone-light-controller-card";
 export const LC_EDITOR_TAG = "loxone-light-controller-card-editor";
@@ -247,19 +248,7 @@ export class LoxoneLightControllerCard extends LitElement {
 
   /** A switch whose knob slides right when on and left when off. */
   private _switchFor(on: boolean, available: boolean, toggle: () => void, label?: string) {
-    return html`<button
-      class="switch ${on ? "on" : ""}"
-      role="switch"
-      aria-checked=${on ? "true" : "false"}
-      aria-label=${label ?? (on ? this._t("lc_on") : this._t("lc_off"))}
-      ?disabled=${!available}
-      @click=${(ev: Event) => {
-        ev.stopPropagation();
-        toggle();
-      }}
-    >
-      <span class="track"><span class="knob"></span></span>
-    </button>`;
+    return renderSwitch(on, available, label ?? this._t(on ? "lc_on" : "lc_off"), toggle);
   }
 
   private _renderSlider(view: LightView) {
@@ -570,6 +559,7 @@ export class LoxoneLightControllerCard extends LitElement {
 
   static styles = [
     sliderStyles,
+    switchStyles,
     moodStyles,
     css`
     :host {
@@ -684,60 +674,6 @@ export class LoxoneLightControllerCard extends LitElement {
       align-items: center;
       gap: 6px;
       min-width: 0;
-    }
-
-    /* The switch, as in the Loxone app: a dark rounded square with a narrow
-       pill inside; white on the left when off, yellow on the right when on. */
-    .switch {
-      all: unset;
-      box-sizing: border-box;
-      flex: none;
-      height: var(--lx-control);
-      display: flex;
-      align-items: center;
-      cursor: pointer;
-    }
-    .switch .track {
-      position: relative;
-      width: var(--lx-control);
-      height: var(--lx-control);
-      border-radius: 10px;
-      background: var(--lx-control-bg);
-    }
-    .switch .knob {
-      position: absolute;
-      top: 5px;
-      bottom: 5px;
-      left: 5px;
-      width: 13px;
-      box-sizing: border-box;
-      padding: 2px;
-      border-radius: 8px;
-      background: color-mix(in srgb, var(--primary-text-color) 40%, transparent);
-      box-shadow: 0 0 10px rgba(0, 0, 0, 0.05);
-      transition: transform 0.2s ease;
-    }
-    .switch .knob::after {
-      content: "";
-      display: block;
-      height: 100%;
-      border-radius: 6px;
-      background: #fff;
-      transition: background 0.2s ease;
-    }
-    .switch.on .knob {
-      transform: translateX(calc(var(--lx-control) - 23px));
-    }
-    .switch.on .knob::after {
-      background: var(--lx-light);
-    }
-
-    .switch:focus-visible {
-      outline: 2px solid var(--primary-color);
-    }
-    .switch:disabled {
-      opacity: 0.4;
-      cursor: default;
     }
 
     .row .controls {

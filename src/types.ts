@@ -51,6 +51,11 @@ export interface HomeAssistant {
   language?: string;
   themes?: { darkMode?: boolean };
   config?: { unit_system?: { temperature?: string } };
+  formatEntityState?: (stateObj: HassEntityState, state?: string) => string;
+  formatEntityAttributeValue?: (stateObj: HassEntityState, attribute: string, value?: unknown) => string;
+  connection?: {
+    subscribeMessage: <T>(callback: (message: T) => void, message: Record<string, unknown>) => Promise<() => void>;
+  };
   callWS?: <T>(message: Record<string, unknown>) => Promise<T>;
   callService?: (
     domain: string,

@@ -5,6 +5,7 @@ import { LC_CARD_TAG, type LightControls } from "../light-controller/card";
 import { buildLightView, type LightView } from "../light-controller/model";
 import { closeMoodMenu, moodStyles, openMoodMenu, renderMoodButton, renderMoodMenu } from "../light-controller/moods";
 import { renderSlider, sliderStyles } from "../light-controller/slider";
+import { renderSwitch, switchStyles } from "../light-controller/switch";
 import { localize, type StringKey } from "../localize";
 import { composeName, type NameConfig } from "../name";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
@@ -159,19 +160,7 @@ export class LoxoneLightOverviewCard extends LitElement {
           },
         })
       : nothing}${parts.toggle
-      ? html`<button
-          class="switch ${view.on ? "on" : ""}"
-          role="switch"
-          aria-checked=${view.on ? "true" : "false"}
-          aria-label=${name}
-          ?disabled=${!view.available}
-          @click=${(ev: Event) => {
-            ev.stopPropagation();
-            this._call(!view.on, [id]);
-          }}
-        >
-          <span class="knob"></span>
-        </button>`
+      ? renderSwitch(view.on, view.available, name, () => this._call(!view.on, [id]))
       : nothing}`;
   }
 
@@ -378,6 +367,7 @@ export class LoxoneLightOverviewCard extends LitElement {
 
   static styles = [
     sliderStyles,
+    switchStyles,
     moodStyles,
     css`
     :host {
@@ -597,42 +587,6 @@ export class LoxoneLightOverviewCard extends LitElement {
       background: var(--lx-control-bg);
       --mdc-icon-size: 22px;
     }
-    /* The same switch as the light controller's. */
-    .switch {
-      flex: none;
-      position: relative;
-      width: var(--lx-control);
-      height: var(--lx-control);
-      border-radius: 10px;
-      background: var(--lx-control-bg);
-    }
-    .knob {
-      position: absolute;
-      top: 5px;
-      bottom: 5px;
-      left: 5px;
-      width: 13px;
-      box-sizing: border-box;
-      padding: 2px;
-      border-radius: 8px;
-      background: color-mix(in srgb, var(--primary-text-color) 40%, transparent);
-      transition: transform 0.2s ease;
-    }
-    .knob::after {
-      content: "";
-      display: block;
-      height: 100%;
-      border-radius: 6px;
-      background: #fff;
-      transition: background 0.2s ease;
-    }
-    .switch.on .knob {
-      transform: translateX(calc(var(--lx-control) - 23px));
-    }
-    .switch.on .knob::after {
-      background: var(--lx-light);
-    }
-
     /* A member's own page: its card without a frame, under our back button. */
     .detail {
       margin: 0 -16px -16px;

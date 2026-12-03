@@ -46,13 +46,20 @@ export function renderMoodButton(label: string, disabled: boolean, open: (ev: Ev
   </button>`;
 }
 
-export function renderMoodMenu(label: string, moods: string[], selected: string | null, pick: (mood: string) => void) {
+export function renderMoodMenu(
+  label: string,
+  moods: string[],
+  selected: string | null,
+  pick: (mood: string) => void,
+  format = (mood: string) => mood,
+) {
   return html`<div
     class="mood-popover"
     popover="auto"
     role="listbox"
     aria-label=${label}
     @click=${(ev: Event) => ev.stopPropagation()}
+    @pointerdown=${(ev: Event) => ev.stopPropagation()}
   >
     ${moods.map(
       (mood) => html`<button
@@ -61,7 +68,7 @@ export function renderMoodMenu(label: string, moods: string[], selected: string 
         aria-selected=${mood === selected ? "true" : "false"}
         @click=${() => pick(mood)}
       >
-        ${mood}
+        ${format(mood)}
       </button>`,
     )}
   </div>`;

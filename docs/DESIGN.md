@@ -30,6 +30,8 @@ How the loxone-cards are built and why. Read this before adding a card: every ne
 | Power bar | Thin horizontal bar (10 px, so it does not look like a slider), green / yellow / red by severity, a tick for the instant power. Icon in the same colour. The main (bold) line is the available power, as on Loxone's tile, replaced by an alert (locked loads yellow, exceeded red); the power of the maximum stands above the bar. Read-only: the whole card opens more-info. The bar and the alerts are our addition. | load manager tile, row |
 | Light overview | Title, two wide buttons (all on, all off), "On in 5 rooms", then one row per member: icon, name over "Mood X is selected", chevron button right (`--lx-control-bg`). The chevron opens the member's own page inside the card, with a back button. Optional mood button per room (without its chevron beside a slider) and for all rooms; a group mood is only sent to rooms that have it. Optional `controls` per row; a slider takes the chevron's place and shortens the status to "Mood · 40 %". In a tile or row, `controls` replace all on / all off and act on the group. | light overview |
 | Dimmer slider | Same form as Home Assistant's own slider, but a touch lower than the switch button beside it, because the bright fill looks bigger (`--lx-control` − 4 px: 36 px, 32 px in a tile) with 8 px corners: faint track, solid fill, white grip line just inside the end of the fill; an empty track when off. No number inside — the brightness goes into the status line ("Morgen · 55 %"). Fills the bottom of a tile left of the switch (the whole width without one). On a controller it is the Loxone master brightness. | light controller |
+| General control | From Loxone's favourites and room lists: small name over a bold status; a plain switch or push button shows its name alone, in bold, with the room at a tile's top right. Several values are joined with " • ". Controls on `--lx-control-bg`: in a tile they share the width (∨ ∧, − +, one wide ○), in a row they are squares at the right, down / less first. − / + also steps through the options of a select, as Loxone does for operating modes. The accent colour (icon, switch pill, slider) is the card's `color`; default green, yellow for lights. Own buttons light up with a 20 % tint of their colour. | control |
+| Navigation button | Centred icon over a name, as Loxone's room tiles. | control `button` layout |
 
 ### Colours
 
@@ -118,6 +120,7 @@ src/
   grid.ts             sections-grid sizes and GridSnapper
   name.ts             HA card naming
   types.ts            the small part of `hass` the cards use
+  control/            the general-purpose card; templates.ts renders Jinja texts
   <card>/model.ts     pure logic: view model, parsing, analysis — no Lit, unit tested
   <card>/card.ts      Lit element: render + styles
   <card>/editor.ts    ha-form schema
@@ -130,7 +133,13 @@ test/<card>.test.ts   vitest on the model, with entities shaped like the real Py
 - **Check in the real thing:** install the build in the WSL test HA (`/root/ha-dev`, connected to the Miniserver), put the card on the `loxone-cards` dashboard, and screenshot it with Playwright in dark and light (English; check `nb` too), plus next to the built-in cards for size. Compare with the Loxone web interface side by side.
 - The test HA talks to the real Miniserver: do not trigger commands from scripts unless asked.
 
-## 9. Checklist for a new card
+## 9. Control card or a card of its own?
+
+Use the general control card (`src/control`) when a control is an icon, a name, a status and a few buttons. Write a card only when it needs a page of its own, several entities working together, or insights from history. A new kind of button belongs in `src/control/model.ts` (`ControlKind`), so that every entity can use it.
+
+Never give a lock, an alarm or a moving part a control or a tap that nobody configured.
+
+## 10. Checklist for a new card
 
 - [ ] Screenshots of the control in the Loxone app (full view, tile/favourite, room list row).
 - [ ] PyLoxone exposes everything needed, found by device + attributes (add attributes upstream if not).
