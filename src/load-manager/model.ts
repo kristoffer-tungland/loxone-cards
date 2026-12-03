@@ -174,6 +174,11 @@ export function loadStatus(load: Pick<LoadView, "locked" | "active" | "reduced">
   return "unknown";
 }
 
+/** Whether the load runs now, if at reduced power; a locked load does not. */
+export function isRunning(load: Pick<LoadView, "status">): boolean {
+  return load.status === "active" || load.status === "reduced";
+}
+
 /** Fill of the bar, 0..1, and the share of the bar that is the warning zone. */
 export function barFill(power: number | null, max: number | null): number {
   if (power === null || max === null || max <= 0) return 0;

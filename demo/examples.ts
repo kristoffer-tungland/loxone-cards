@@ -261,11 +261,20 @@ export const PLAYGROUNDS: Playground[] = [
     fields: [
       layout(FULL, TILE, ROW),
       { key: "title", label: "Title", type: "text", placeholder: "Default" },
+      {
+        key: "loads",
+        label: "Loads as",
+        type: "select",
+        options: [["list", "List of all loads"], ["chips", "Chips, only active"]],
+        default: "list",
+        when: (config) => config.layout === "full" && config.show_loads !== false,
+      },
       { key: "show_loads", label: "Show loads", type: "boolean", default: true, when: isLayout("full") },
       { key: "shorten_names", label: "Shorten load names", type: "boolean", default: true, when: isLayout("full") },
     ],
     examples: [
       { label: "Full", config: { type: LOADS, device: LOAD_MANAGER_DEVICE, layout: "full" } },
+      { label: "Chips", config: { type: LOADS, device: LOAD_MANAGER_DEVICE, layout: "full", loads: "chips" } },
       { label: "Tile", config: { type: LOADS, device: LOAD_MANAGER_DEVICE, layout: "tile" } },
       { label: "Row", config: { type: LOADS, device: LOAD_MANAGER_DEVICE, layout: "row" } },
     ],

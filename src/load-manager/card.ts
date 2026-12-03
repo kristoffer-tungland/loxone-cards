@@ -7,6 +7,7 @@ import { RowSize, rowSizeStyles } from "../row-size";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 import {
   barFill,
+  isRunning,
   buildLoadManagerView,
   findLoadManagerDevices,
   severity,
@@ -27,6 +28,8 @@ export interface LoadManagerCardConfig extends LovelaceCardConfig {
   /** `full` (default), `tile` or `row`. */
   layout?: "full" | "tile" | "row";
   show_loads?: boolean;
+  /** `list` (default): every load; `chips`: only those running, as chips. */
+  loads?: "list" | "chips";
   shorten_names?: boolean;
 }
 
@@ -54,7 +57,7 @@ export class LoxoneLoadManagerCard extends LitElement {
   private _pager = new Pager(this, {
     card: "ha-card.lm",
     body: ".lm-body",
-    items: ".load",
+    items: ".load, .load-chip",
     pinned: [".gauge", ".available", ".header"],
   });
 
@@ -96,6 +99,7 @@ export class LoxoneLoadManagerCard extends LitElement {
   getCardSize(): number {
     if (this._config?.layout === "row") return 1;
     if (this._config?.layout === "tile") return 2;
+    if (this._config?.loads === "chips") return 6;
     const loads = this._config?.show_loads ? this._view()?.loads.length ?? 0 : 0;
     return 5 + Math.ceil(loads * 0.9);
   }
@@ -223,7 +227,9 @@ export class LoxoneLoadManagerCard extends LitElement {
         </div>
 
         ${this._config.show_loads && view.loads.length
-          ? html`<div class="loads">${this._renderLoads(view.loads)}</div>`
+          ? this._config.loads === "chips"
+            ? this._renderChips(view.loads)
+            : html`<div class="loads">${this._renderLoads(view.loads)}</div>`
           : nothing}
         </div>
         ${this._pager.template()}
@@ -273,10 +279,34 @@ export class LoxoneLoadManagerCard extends LitElement {
     </ha-card>`;
   }
 
+  /** Short names: without the prefix all the loads share. */
+  private _loadNames(loads: LoadView[]): string[] {
+    const names = loads.map((load) => load.name);
+    return this._config!.shorten_names ? stripCommonPrefix(names) : names;
+  }
+
+  /** Only the loads that run now. */
+  private _renderChips(loads: LoadView[]) {
+    const names = this._loadNames(loads);
+    const running = loads.map((load, index) => ({ load, name: names[index] })).filter(({ load }) => isRunning(load));
+    if (!running.length) return html`<div class="load-chips none">${localize(this.hass, "no_active_loads")}</div>`;
+    return html`<div class="load-chips">
+      ${running.map(({ load, name }) => {
+        const status = localize(this.hass, STATUS_KEY[load.status]);
+        return html`<button
+          class="load-chip ${load.status}"
+          title=${`${status} · ${formatKw(this.hass, load.power)} ${localize(this.hass, "max")}`}
+          @click=${() => this._moreInfo(load.entityId)}
+        >
+          <span class="load-dot"></span><span class="load-name">${name}</span>
+          ${load.status === "reduced" ? html`<span class="load-note">${status}</span>` : nothing}
+        </button>`;
+      })}
+    </div>`;
+  }
+
   private _renderLoads(loads: LoadView[]) {
-    const names = this._config!.shorten_names
-      ? stripCommonPrefix(loads.map((load) => load.name))
-      : loads.map((load) => load.name);
+    const names = this._loadNames(loads);
     return loads.map(
       (load, index) => html`
         <button class="load" @click=${() => this._moreInfo(load.entityId)}>
@@ -445,6 +475,47 @@ export class LoxoneLoadManagerCard extends LitElement {
     }
     .load:focus-visible {
       outline: 2px solid var(--primary-color);
+    }
+    .load-chips {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+    .load-chips.none {
+      font-size: 0.9em;
+      color: var(--secondary-text-color);
+    }
+    .load-chip {
+      all: unset;
+      box-sizing: border-box;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      max-width: 100%;
+      height: 36px;
+      padding: 0 14px 0 12px;
+      border-radius: 18px;
+      background: var(--lox-track);
+      cursor: pointer;
+    }
+    .load-chip:focus-visible {
+      outline: 2px solid var(--primary-color);
+    }
+    .load-dot {
+      flex: none;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--lox-green);
+    }
+    .load-chip.reduced .load-dot {
+      background: var(--lox-warning);
+    }
+    .load-note {
+      flex: none;
+      font-size: 0.85em;
+      color: var(--secondary-text-color);
     }
     .load-text {
       display: flex;

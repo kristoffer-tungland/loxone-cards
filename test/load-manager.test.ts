@@ -5,6 +5,7 @@ import {
   barFill,
   buildLoadManagerView,
   findLoadManagerDevices,
+  isRunning,
   loadStatus,
   severity,
   smallNotice,
@@ -79,6 +80,11 @@ describe("buildLoadManagerView", () => {
     expect(view.availablePower).toBe(10.17);
     expect(view.lockedCount).toBe(1);
     expect(view.maxPowerExceeded).toBe(false);
+  });
+
+  it("counts active and reduced loads as running, not locked ones", () => {
+    const { loads } = buildLoadManagerView(hass(), { device: DEVICE });
+    expect(loads.filter(isRunning).map((load) => load.status)).toEqual(["reduced", "active"]);
   });
 
   it("groups the per-load sensors into loads, sorted by id", () => {

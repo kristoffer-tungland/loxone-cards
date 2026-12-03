@@ -19,6 +19,7 @@ The cards read the entities of the [PyLoxone](https://github.com/JoDehli/PyLoxon
 - A bar with the power drawn against the maximum power, coloured green to yellow and red as the limit gets close. A tick marks the instant power when the main value is an average ("Peak Overload" mode).
 - The power still available.
 - Every load with its maximum power and state: on, off, reduced or locked. Common prefixes in the load names ("Load lock …") are dropped.
+- `loads: chips` shows only the loads that run now, as chips (yellow dot: reduced), instead of the list.
 - Chips for locked loads and "max power exceeded".
 - Two small layouts besides the full card (`layout: full | tile | row`): a **tile** (6 × 2) and a **row** (12 × 1) leading with the power still available, as in the Loxone app, plus the power of the maximum and a thin bar. When loads are locked or the maximum is exceeded, that replaces the available power.
 - Tap any value or load for Home Assistant's history dialog.
@@ -211,6 +212,7 @@ type: custom:loxone-load-manager-card
 device: 0123456789abcdef0123456789abcdef   # the Load Manager device
 title: Load management                      # optional, default: device name
 show_loads: true                            # optional
+loads: list                                 # optional: list, or chips for only the active loads
 shorten_names: true                         # optional, drop the common prefix of load names
 ```
 

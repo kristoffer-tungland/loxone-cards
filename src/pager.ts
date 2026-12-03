@@ -161,7 +161,7 @@ export class Pager implements ReactiveController {
     let best: { pages: Array<[number, number]>; unpinned: string[] } | undefined;
     // As few pages as possible; of those, with the most on every page.
     for (;;) {
-      const all = lines.every((_line, index) => show(index, index));
+      const all = lines.length ? lines.every((_line, index) => show(index, index)) : body.offsetHeight <= room;
       if (all || !pinned.length) {
         const pages = paginate(lines.length, show, (index) => Boolean(heading && lines[index][0].matches(heading)));
         if (!best || pages.length < best.pages.length) best = { pages, unpinned: [...this.unpinned] };

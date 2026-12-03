@@ -26,6 +26,18 @@ const schema = (t: (key: StringKey) => string) => [
     },
   },
   { name: "show_loads", selector: { boolean: {} } },
+  {
+    name: "loads",
+    selector: {
+      select: {
+        mode: "dropdown",
+        options: [
+          { value: "list", label: t("editor_loads_list") },
+          { value: "chips", label: t("editor_loads_chips") },
+        ],
+      },
+    },
+  },
   { name: "shorten_names", selector: { boolean: {} } },
 ];
 
@@ -34,6 +46,7 @@ const LABELS: Record<string, StringKey> = {
   title: "editor_title",
   layout: "editor_layout",
   show_loads: "editor_show_loads",
+  loads: "editor_loads",
   shorten_names: "editor_shorten_names",
 };
 
@@ -53,7 +66,7 @@ export class LoxoneLoadManagerCardEditor extends LitElement {
 
   protected render() {
     if (!this.hass || !this._config) return nothing;
-    const data = { layout: "full", show_loads: true, shorten_names: true, ...this._config };
+    const data = { layout: "full", show_loads: true, loads: "list", shorten_names: true, ...this._config };
     return html`
       <ha-form
         .hass=${this.hass}
