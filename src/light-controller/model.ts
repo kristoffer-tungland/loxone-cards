@@ -22,6 +22,8 @@ export interface LightView {
   mood: string | null;
   /** Moods to choose from (without duplicates). Empty for a circuit. */
   moods: string[];
+  /** The scenes behind the moods, by name, when they are Home Assistant scenes. */
+  scenes?: Map<string, string>;
   /** Brightness 0..100, or null when off or not dimmable. */
   brightness: number | null;
   dimmable: boolean;

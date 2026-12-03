@@ -21,6 +21,7 @@ import {
   type LightView,
 } from "./model";
 import { closeMoodMenu, moodStyles, openMoodMenu, renderMoodButton, renderMoodMenu } from "./moods";
+import { withScenes, type SceneConfig } from "./scenes";
 import { renderSlider, sliderStyles } from "./slider";
 import { renderSwitch, switchStyles } from "./switch";
 
@@ -34,7 +35,7 @@ const SETTLE_MS = 1500;
 
 export type LightControls = "toggle" | "slider" | "both";
 
-export interface LightControllerCardConfig extends LovelaceCardConfig {
+export interface LightControllerCardConfig extends LovelaceCardConfig, SceneConfig {
   entity?: string;
   /** A string or composed parts, like the built-in cards (default: the area). */
   name?: NameConfig;
@@ -157,7 +158,17 @@ export class LoxoneLightControllerCard extends LitElement {
     if (!old || !id || !this.hass || old.locale !== this.hass.locale || old.themes !== this.hass.themes) return true;
     // The full page also shows the circuits.
     const ids = this._config?.layout === "full" ? [id, ...findCircuits(this.hass, id)] : [id];
+    if (this._config?.mood_source === "scenes") {
+      ids.push(...(this._view(this.hass)?.scenes?.values() ?? []));
+      // A scene may be new, gone or moved to another area.
+      if (old.entities !== this.hass.entities) return true;
+    }
     return ids.some((entity) => old.states[entity] !== this.hass!.states[entity]);
+  }
+
+  private _view(hass: HomeAssistant): LightView | undefined {
+    const view = this._config?.entity ? buildLightView(hass, this._config.entity) : undefined;
+    return view && withScenes(hass, view, this._config!);
   }
 
   private _t(key: StringKey): string {
@@ -193,6 +204,12 @@ export class LoxoneLightControllerCard extends LitElement {
 
   private _selectMood(view: LightView, mood: string): void {
     closeMoodMenu(this.shadowRoot);
+    const scene = view.scenes?.get(mood);
+    if (scene) {
+      this._dropStep(view.entityId);
+      this.hass?.callService?.("scene", "turn_on", { entity_id: scene });
+      return;
+    }
     if (mood === view.mood) return;
     this._dropStep(view.entityId);
     this._call("turn_on", { effect: mood });
@@ -215,7 +232,7 @@ export class LoxoneLightControllerCard extends LitElement {
 
   protected render() {
     if (!this.hass || !this._config) return nothing;
-    const view = this._config.entity ? buildLightView(this.hass, this._config.entity) : undefined;
+    const view = this._view(this.hass);
     if (!view) {
       return html`<ha-card><div class="missing">${this._t("lc_missing")}</div></ha-card>`;
     }
@@ -389,12 +406,12 @@ export class LoxoneLightControllerCard extends LitElement {
         <button class="back" aria-label=${this._t("lc_back")} @click=${() => (this._page = "moods")}>
           <ha-icon icon="mdi:chevron-left"></ha-icon>
         </button>
-        <span class="page-title">${localize(this.hass, "lc_mood_title", { mood })}</span>
+        <span class="page-title">${view.mood ? localize(this.hass, "lc_mood_title", { mood }) : mood}</span>
       </div>
       ${view.dimmable ? this._renderMaster(view) : nothing}
       ${ids.length
         ? html`<div class="section-title">${this._t("lc_circuits")}</div>
-            <div class="section-sub">${localize(this.hass, "lc_circuits_mood", { mood })}</div>
+            ${view.mood ? html`<div class="section-sub">${localize(this.hass, "lc_circuits_mood", { mood })}</div>` : nothing}
             <div class="circuits">${ids.map((id, i) => this._renderCircuit(id, names[i]))}</div>`
         : nothing}
     `;

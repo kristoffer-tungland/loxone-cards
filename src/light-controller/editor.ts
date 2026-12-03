@@ -4,12 +4,15 @@ import { localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
 import type { LightControllerCardConfig } from "./card";
 import { LIGHT_CONTROLLER_MODEL } from "./model";
+import { dropScenes, sceneSchema } from "./scene-editor";
 
 const LABELS: Record<string, StringKey> = {
   entity: "editor_light",
   layout: "editor_layout",
   controls: "editor_controls",
   show_moods: "editor_show_moods",
+  mood_source: "editor_mood_source",
+  scenes: "editor_scenes",
 };
 
 /** Visual editor, built on Home Assistant's own `ha-form` and pickers. */
@@ -32,7 +35,14 @@ export class LoxoneLightControllerCardEditor extends LitElement {
       {
         name: "entity",
         selector: {
-          entity: { filter: [{ domain: "light", integration: "loxone", device: { model: LIGHT_CONTROLLER_MODEL } }] },
+          // With scenes, any light has moods.
+          entity: {
+            filter: [
+              this._config!.mood_source === "scenes"
+                ? { domain: "light" }
+                : { domain: "light", integration: "loxone", device: { model: LIGHT_CONTROLLER_MODEL } },
+            ],
+          },
         },
       },
       // The built-in name picker: entity, device, area, floor or own text.
@@ -70,12 +80,13 @@ export class LoxoneLightControllerCardEditor extends LitElement {
         ],
       },
       { name: "show_moods", selector: { boolean: {} } },
+      ...sceneSchema(this.hass, this._config!.mood_source),
     ];
   }
 
   protected render() {
     if (!this.hass || !this._config) return nothing;
-    const data = { layout: "tile", controls: "toggle", show_moods: true, ...this._config };
+    const data = { layout: "tile", controls: "toggle", show_moods: true, mood_source: "effects", ...this._config };
     return html`
       <ha-form
         .hass=${this.hass}
@@ -92,6 +103,7 @@ export class LoxoneLightControllerCardEditor extends LitElement {
     ev.stopPropagation();
     const config = { ...ev.detail.value };
     if (!config.name) delete config.name;
+    dropScenes(config);
     this.dispatchEvent(
       new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }),
     );

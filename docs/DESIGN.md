@@ -88,6 +88,7 @@ HA's sections grid: 12 columns per section, rows of `--row-height` (56 px) with 
 - **Tap anything informative → HA more-info** (`hass-more-info` event) of the entity behind it. We do not rebuild graphs or logbooks inside the card; HA's dialog is better ("Room history" was removed for this reason).
 - **Menus** for choices (operating mode, timer mode). Inside a full card an absolutely positioned `.menu` is fine; in small layouts use a **popover** (`popover="auto"`, positioned from the button's rect, opens upwards near the bottom) so card clipping and the grid cannot cut it off. Open popovers with `showFrom` and check `closedByButton` first (`src/popover.ts`), so the button that opened one also closes it. Buttons inside a clickable card call `stopPropagation()`.
 - **− / + are debounced**: each tap moves a pending value (shown with "…"/"→ 25.5°"), one service call after 1.2 s.
+- **Scenes as moods** (`src/light-controller/scenes.ts`): the same buttons and lists, but `scene.turn_on`. Default: the scenes of the light's area (for all rooms: those without an area). A scene has no "active", so the last one activated counts as the mood until the light is updated more than 15 s later; picking it again sends it again.
 - Order in HVAC menus follows HA: Auto, Heat, Cool, Heat/cool, Off.
 
 ## 5. Configuration and editor

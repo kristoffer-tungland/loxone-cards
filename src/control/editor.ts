@@ -21,6 +21,7 @@ const LABELS: Record<string, StringKey> = {
   dropdown_entity: "cc_editor_dropdown_entity",
   dropdown_attribute: "cc_editor_dropdown_attribute",
   dropdown_icon: "cc_editor_dropdown_icon",
+  dropdown_scenes: "cc_editor_dropdown_scenes",
   tap_action: "cc_editor_tap",
   hold_action: "cc_editor_hold",
 };
@@ -148,6 +149,10 @@ export class LoxoneControlCardEditor extends LitElement {
                       },
                     ]
                   : []),
+                {
+                  name: "dropdown_scenes",
+                  selector: { entity: { multiple: true, reorder: true, filter: [{ domain: "scene" }] } },
+                },
                 { name: "dropdown_icon", selector: { icon: {} } },
               ],
             },
@@ -234,6 +239,7 @@ export class LoxoneControlCardEditor extends LitElement {
       if (!config[key]) delete config[key];
     }
     if (!config.buttons?.length) delete config.buttons;
+    if (!config.dropdown_scenes?.length) delete config.dropdown_scenes;
     if (!config.state_content?.length) delete config.state_content;
     this.dispatchEvent(
       new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }),

@@ -7,6 +7,7 @@
  */
 
 import { buildLightView, type LightView } from "../light-controller/model";
+import { withScenes, type SceneConfig } from "../light-controller/scenes";
 import { stripCommonPrefix } from "../load-manager/names";
 import { namePart } from "../name";
 import type { HassEntityState, HomeAssistant } from "../types";
@@ -67,7 +68,7 @@ export function commonMood(members: OverviewMember[]): string | null {
 
 export function buildOverview(
   hass: HomeAssistant,
-  source: { entity?: string; entities?: string[] },
+  source: { entity?: string; entities?: string[]; mood_source?: SceneConfig["mood_source"] },
 ): OverviewView | undefined {
   const stateObj = source.entity ? hass.states[source.entity] : undefined;
   const ids = source.entity ? groupMembers(stateObj) : (source.entities ?? []);
@@ -85,11 +86,16 @@ export function buildOverview(
     : stripCommonPrefix(views.map((view) => String(view.stateObj.attributes.friendly_name ?? view.entityId)));
 
   return {
-    members: views.map((view, index) => ({
-      name: names[index],
-      view,
-      opens: groupMembers(view.stateObj).length ? "overview" : view.moods.length ? "controller" : "more-info",
-    })),
+    members: views.map((own, index) => {
+      // Every light has the scenes of its own area.
+      const view = withScenes(hass, own, { mood_source: source.mood_source });
+      const moods = own.moods.length || view.moods.length;
+      return {
+        name: names[index],
+        view,
+        opens: groupMembers(own.stateObj).length ? "overview" : moods ? "controller" : "more-info",
+      };
+    }),
     onCount: views.filter((view) => view.on).length,
     rooms: ownArea || views.every((view) => view.moods.length > 0),
     targets: source.entity ? [source.entity] : views.map((view) => view.entityId),

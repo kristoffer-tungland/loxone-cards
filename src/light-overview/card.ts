@@ -4,6 +4,7 @@ import { GridSnapper } from "../grid";
 import { LC_CARD_TAG, type LightControls } from "../light-controller/card";
 import { buildLightView, type LightView } from "../light-controller/model";
 import { closeMoodMenu, moodStyles, openMoodMenu, renderMoodButton, renderMoodMenu } from "../light-controller/moods";
+import { activeScene, findScenes, sceneNames, type SceneConfig } from "../light-controller/scenes";
 import { renderSlider, sliderStyles } from "../light-controller/slider";
 import { renderSwitch, switchStyles } from "../light-controller/switch";
 import { localize, type StringKey } from "../localize";
@@ -23,7 +24,7 @@ import {
 export const LO_CARD_TAG = "loxone-light-overview-card";
 export const LO_EDITOR_TAG = "loxone-light-overview-card-editor";
 
-export interface LightOverviewCardConfig extends LovelaceCardConfig {
+export interface LightOverviewCardConfig extends LovelaceCardConfig, Pick<SceneConfig, "mood_source"> {
   /** A light group. */
   entity?: string;
   /** Lights to show when there is no group. */
@@ -39,6 +40,8 @@ export interface LightOverviewCardConfig extends LovelaceCardConfig {
   controls?: "none" | LightControls;
   /** The mood button on every Loxone room, and for all rooms at once. */
   show_moods?: boolean;
+  /** Scenes for all rooms at once; default: the scenes without an area. */
+  scenes?: string[];
 }
 
 type EmbeddedCard = HTMLElement & { hass?: HomeAssistant; setConfig(config: LovelaceCardConfig): void };
@@ -167,6 +170,11 @@ export class LoxoneLightOverviewCard extends LitElement {
     const view = this._view();
     if (!view) return true;
     const ids = view.members.map((member) => member.view.entityId).concat(view.targets);
+    if (this._config?.mood_source === "scenes") {
+      if (old.entities !== this.hass.entities) return true;
+      for (const member of view.members) ids.push(...(member.view.scenes?.values() ?? []));
+      ids.push(...this._groupScenes());
+    }
     return ids.some((id) => old.states[id] !== this.hass!.states[id]);
   }
 
@@ -237,8 +245,38 @@ export class LoxoneLightOverviewCard extends LitElement {
           moods: view.moods,
           selected: view.mood,
           pick: (mood) => {
-            if (mood !== view.mood) this._call(true, [view.entityId], { effect: mood });
+            const scene = view.scenes?.get(mood);
+            if (scene) this._scene(scene);
+            else if (mood !== view.mood) this._call(true, [view.entityId], { effect: mood });
           },
+        }),
+      compact,
+    );
+  }
+
+  private _scene(scene: string): void {
+    this.hass?.callService?.("scene", "turn_on", { entity_id: scene });
+  }
+
+  /** The scenes for all rooms at once. */
+  private _groupScenes(): string[] {
+    const { scenes } = this._config!;
+    return scenes?.length ? scenes.filter((id) => this.hass!.states[id]) : findScenes(this.hass!, undefined);
+  }
+
+  private _renderGroupScenes(view: OverviewView, compact: boolean) {
+    const ids = this._groupScenes();
+    if (!ids.length) return nothing;
+    const names = sceneNames(this.hass!, ids);
+    const active = activeScene(this.hass!, ids, view.stateObj);
+    return renderMoodButton(
+      this._t("lc_moods"),
+      !view.available,
+      (ev) =>
+        this._openMenu(ev, {
+          moods: [...names.keys()],
+          selected: [...names].find(([, id]) => id === active)?.[0] ?? null,
+          pick: (mood) => this._scene(names.get(mood)!),
         }),
       compact,
     );
@@ -247,6 +285,7 @@ export class LoxoneLightOverviewCard extends LitElement {
   /** A mood for all rooms that have it. */
   private _renderGroupMoods(view: OverviewView, compact: boolean) {
     if (!this._config!.show_moods) return nothing;
+    if (this._config!.mood_source === "scenes") return this._renderGroupScenes(view, compact);
     const moods = sharedMoods(view.members);
     if (!moods.size) return nothing;
     return renderMoodButton(
@@ -277,7 +316,7 @@ export class LoxoneLightOverviewCard extends LitElement {
     }
     const tag = member.opens === "controller" ? LC_CARD_TAG : LO_CARD_TAG;
     const card = document.createElement(tag) as EmbeddedCard;
-    card.setConfig({ type: `custom:${tag}`, entity, layout: "full", name: member.name });
+    card.setConfig({ type: `custom:${tag}`, entity, layout: "full", name: member.name, ...(this._config!.mood_source ? { mood_source: this._config!.mood_source } : {}) });
     card.hass = this.hass;
     this._detail = card;
   }
@@ -296,7 +335,7 @@ export class LoxoneLightOverviewCard extends LitElement {
     const brightness = this._drag[view.entityId] ?? view.brightness;
     const pct = brightness !== null ? `${brightness} %` : null;
     // Beside a slider or the mood button there is only room for "Evening · 40 %".
-    if (view.mood && (this._parts(view).slider || this._config!.show_moods)) return pct ? `${view.mood} · ${pct}` : view.mood;
+    if (view.mood && (this._parts(view).slider || this._config!.show_moods || view.scenes)) return pct ? `${view.mood} · ${pct}` : view.mood;
     if (view.mood) return this._t("lo_mood", { mood: view.mood });
     return pct ?? this._t("lc_on");
   }
@@ -374,7 +413,7 @@ export class LoxoneLightOverviewCard extends LitElement {
     const { view } = member;
     const { controls } = this._config!;
     const sliders = controls === "slider" || controls === "both";
-    const moods = Boolean(this._config!.show_moods) && member.opens === "controller";
+    const moods = Boolean(this._config!.show_moods) && member.opens === "controller" && view.moods.length > 0;
     // The row itself opens the light, so the chevron makes room for controls.
     const chevron = !sliders && !(this._config!.show_moods && controls !== "none");
     return html`<div class="member ${view.available ? "" : "unavailable"}" @click=${() => this._open(member)}>

@@ -1,5 +1,6 @@
 /** Logic of the general-purpose control card; no Lit. */
 
+import { activeScene, sceneNames } from "../light-controller/scenes";
 import type { HassEntityState, HomeAssistant } from "../types";
 
 export type ControlKind = "toggle" | "push" | "slider" | "up_down" | "plus_minus" | "select";
@@ -29,6 +30,8 @@ export interface SelectSpec {
   selected: string | null;
   /** The attribute holding the choice, for translated labels; none = the state. */
   attribute?: string;
+  /** Own labels, by option. */
+  labels?: Map<string, string>;
   set: (option: string) => ServiceCall;
 }
 
@@ -256,6 +259,20 @@ export function selectSpec(stateObj: HassEntityState, attribute = selectAttribut
     selected: typeof selected === "string" ? selected : null,
     attribute: choice.attribute,
     set: (option) => call(domain, choice.service, id, { [key]: option }),
+  };
+}
+
+/** Scenes to choose from; the active one is only known for a light. */
+export function sceneSpec(hass: HomeAssistant, scenes: string[], stateObj: HassEntityState | undefined): SelectSpec | null {
+  const ids = scenes.filter((id) => hass.states[id]);
+  if (!ids.length) return null;
+  const light = stateObj && domainOf(stateObj.entity_id) === "light" && stateObj.state === "on" ? stateObj : undefined;
+  return {
+    options: ids,
+    selected: light ? activeScene(hass, ids, light) : null,
+    attribute: "scene",
+    labels: new Map([...sceneNames(hass, ids)].map(([name, id]) => [id, name])),
+    set: (id) => call("scene", "turn_on", id),
   };
 }
 

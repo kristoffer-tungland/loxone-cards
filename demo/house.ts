@@ -67,6 +67,8 @@ export class House {
   private queued = false;
   /** Circuits by their controller. */
   private circuits: Record<string, string[]> = {};
+  /** Lights and brightness (0 = off) by scene. */
+  private scenes: Record<string, Array<[string, number]>> = {};
   /** Which load scenario runs. */
   private scenario: "normal" | "locked" | "exceeded" = "normal";
   private tick = 0;
@@ -173,6 +175,18 @@ export class House {
     this.add("number.doorbell_volume", "40", { friendly_name: "Doorbell volume", min: 0, max: 100, step: 5, unit_of_measurement: "%", icon: "mdi:bell-ring" }, { area_id: "hallway" });
     this.add("lock.front_door", "locked", { friendly_name: "Front door" }, { area_id: "hallway" });
     this.add("scene.movie_night", "2026-01-01T20:00:00Z", { friendly_name: "Movie night", icon: "mdi:movie-open" }, { area_id: "living_room" });
+    const scene = (id: string, name: string, area: string | undefined, lights: Array<[string, number]>) => {
+      this.add(`scene.${id}`, "unknown", { friendly_name: name, entity_id: lights.map(([light]) => light) }, { area_id: area, platform: "homeassistant" });
+      this.scenes[`scene.${id}`] = lights;
+    };
+    scene("living_room_relax", "Living room relax", "living_room", [["light.living_room", 25]]);
+    scene("living_room_dinner", "Living room dinner", "living_room", [["light.living_room", 55]]);
+    scene("living_room_cleaning", "Living room cleaning", "living_room", [["light.living_room", 100]]);
+    scene("kitchen_cooking", "Kitchen cooking", "kitchen", [["light.kitchen", 100]]);
+    scene("kitchen_breakfast", "Kitchen breakfast", "kitchen", [["light.kitchen", 60]]);
+    scene("bedroom_reading", "Bedroom reading", "bedroom", [["light.bedroom", 35]]);
+    scene("good_night", "Good night", undefined, [["light.all_rooms", 0], ["light.hallway", 10]]);
+    scene("welcome_home", "Welcome home", undefined, [["light.hallway", 80], ["light.kitchen", 70], ["light.living_room", 50]]);
     this.add("button.doorbell", "unknown", { friendly_name: "Doorbell" }, { area_id: "hallway" });
     this.add("media_player.living_room", "playing", { friendly_name: "Speaker", supported_features: 2052, volume_level: 0.35, source_list: ["Radio", "Streaming", "TV"], source: "Radio" }, { area_id: "living_room" });
     this.add("sensor.outside_temperature", "8.8", { friendly_name: "Outside", device_class: "temperature", unit_of_measurement: "°C", icon: "mdi:thermometer" });
@@ -422,6 +436,7 @@ export class House {
         return;
       case "scene":
         this.set(id, new Date().toISOString());
+        for (const [light, pct] of this.scenes[id] ?? []) this.applyLight(light, pct ? "turn_on" : "turn_off", pct ? { brightness_pct: pct } : {});
         if (id === "scene.movie_night") this.applyLight("light.living_room", "turn_on", { effect: "Cinema" });
         return;
       case "button":

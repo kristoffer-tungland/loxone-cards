@@ -98,7 +98,11 @@ entity: light.living_room_lighting_controller
 layout: tile        # optional: tile, row or full
 controls: toggle    # optional: toggle, slider or both
 show_moods: true    # optional
+mood_source: effects   # optional: effects (the light's own moods) or scenes
+scenes: [scene.evening, scene.cinema]   # optional, with mood_source: scenes; default: the scenes in the light's area
 ```
+
+**Home Assistant scenes instead of the light's moods:** `mood_source: scenes` (also on the Light Overview). The menu then lists the scenes in the light's area, or those in `scenes`, and the card works with any light. A scene is shown as the active mood until the light changes by something else, because Home Assistant only knows when a scene was last activated.
 
 ### Light Overview (`loxone-light-overview-card`)
 
@@ -122,6 +126,8 @@ entity: light.all_rooms   # a light group
 layout: full              # optional: full, tile or row
 controls: none            # optional: none, toggle, slider or both
 show_moods: false         # optional
+mood_source: effects      # optional: effects or scenes (every room the scenes of its area)
+scenes: [scene.good_night]   # optional, with mood_source: scenes: for all rooms; default: the scenes without an area
 name: Lights              # optional, default: the group's name
 ```
 
@@ -168,6 +174,7 @@ controls: [plus_minus]         # optional; [] for none
 dropdown_entity: select.fan_speed      # optional
 dropdown_attribute: state      # optional
 dropdown_icon: mdi:fan         # optional
+dropdown_scenes: [scene.movie, scene.dinner]   # optional: scenes in the dropdown instead
 buttons:                       # optional
   - name: Day
     active_states: Day         # lit while the card's entity is in this state

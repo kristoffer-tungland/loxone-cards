@@ -3,6 +3,12 @@ import type { HomeAssistant } from "./types";
 const STRINGS = {
   en: {
     average_power: "Average power",
+    cc_editor_dropdown_scenes: "Scenes in the dropdown",
+    editor_scenes_all: "Scenes for all rooms (empty: those without an area)",
+    editor_scenes: "Scenes (empty: those in the light's area)",
+    editor_mood_scenes: "Home Assistant scenes",
+    editor_mood_effects: "The light's own (effects)",
+    editor_mood_source: "Moods",
     page_previous: "Previous page",
     page_next: "Next page",
     page_of: "Page {page} of {count}",
@@ -176,6 +182,12 @@ const STRINGS = {
   },
   nb: {
     average_power: "Snitteffekt",
+    cc_editor_dropdown_scenes: "Scener i nedtrekkslisten",
+    editor_scenes_all: "Scener for alle rom (tomt: de uten område)",
+    editor_scenes: "Scener (tomt: de i lysets område)",
+    editor_mood_scenes: "Home Assistant-scener",
+    editor_mood_effects: "Lysets egne (effekter)",
+    editor_mood_source: "Stemninger",
     page_previous: "Forrige side",
     page_next: "Neste side",
     page_of: "Side {page} av {count}",

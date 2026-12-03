@@ -27,6 +27,7 @@ import {
   pressCall,
   relativeTime,
   resolveControls,
+  sceneSpec,
   selectSpec,
   statusText,
   stepOption,
@@ -87,7 +88,9 @@ export interface ControlCardConfig extends LovelaceCardConfig {
   dropdown_entity?: string;
   /** What it sets: "state", "preset_mode", "fan_mode", "percentage" …; default: the first there is. */
   dropdown_attribute?: string;
-  /** Default: the three circles for lights, else a list. */
+  /** Home Assistant scenes in the dropdown, instead of an entity's choices. */
+  dropdown_scenes?: string[];
+  /** Default: the three circles for lights and scenes, else a list. */
   dropdown_icon?: string;
   buttons?: ButtonConfig[];
   tap_action?: ActionConfig;
@@ -185,7 +188,7 @@ export class LoxoneControlCard extends LitElement {
     const old = changed.get("hass") as HomeAssistant | undefined;
     if (!old || !this.hass || old.locale !== this.hass.locale || old.themes !== this.hass.themes) return true;
     if (old.formatEntityState !== this.hass.formatEntityState || old.connection !== this.hass.connection) return true;
-    const ids = [this._config?.entity, this._config?.dropdown_entity, ...(this._config?.buttons ?? []).map((button) => button.entity)];
+    const ids = [this._config?.entity, this._config?.dropdown_entity, ...(this._config?.dropdown_scenes ?? []), ...(this._config?.buttons ?? []).map((button) => button.entity)];
     return ids.some((id) => id && old.states[id] !== this.hass!.states[id]);
   }
 
@@ -305,6 +308,7 @@ export class LoxoneControlCard extends LitElement {
   }
 
   private _optionLabel(stateObj: HassEntityState, spec: SelectSpec, option: string): string {
+    if (spec.labels) return spec.labels.get(option) ?? option;
     if (spec.attribute === "percentage") return option === "0" ? this._t("lc_off") : `${option} %`;
     if (spec.attribute) return this.hass!.formatEntityAttributeValue?.(stateObj, spec.attribute, option) ?? option;
     return formatState(this.hass!, stateObj, option);
@@ -316,8 +320,12 @@ export class LoxoneControlCard extends LitElement {
   }
 
   private _dropdown(stateObj: HassEntityState | undefined, controls: ControlKind[]) {
-    const { layout, dropdown_entity, dropdown_attribute } = this._config!;
+    const { layout, dropdown_entity, dropdown_attribute, dropdown_scenes } = this._config!;
     if (layout === "button") return null;
+    if (dropdown_scenes?.length) {
+      const spec = sceneSpec(this.hass!, dropdown_scenes, stateObj);
+      return spec ? { stateObj: this.hass!.states[spec.options[0]], spec } : null;
+    }
     const source = dropdown_entity ? this.hass!.states[dropdown_entity] : controls.includes("select") ? stateObj : undefined;
     const spec = source ? selectSpec(source, dropdown_attribute || undefined) : null;
     return source && spec ? { stateObj: source, spec } : null;
@@ -337,7 +345,7 @@ export class LoxoneControlCard extends LitElement {
     const { dropdown_icon } = this._config!;
     const icon = dropdown_icon
       ? this._icon(dropdown_icon)
-      : domainOf(dropdown.stateObj.entity_id) === "light"
+      : ["light", "scene"].includes(domainOf(dropdown.stateObj.entity_id))
         ? MOODS_ICON
         : this._icon("mdi:format-list-bulleted");
     return renderMoodButton(
@@ -475,7 +483,8 @@ export class LoxoneControlCard extends LitElement {
               dropdown.spec.selected,
               (option) => {
                 closeMoodMenu(this.shadowRoot);
-                if (option !== dropdown.spec.selected) this._call(dropdown.spec.set(option));
+                // A scene can be set again.
+                if (option !== dropdown.spec.selected || dropdown.spec.labels) this._call(dropdown.spec.set(option));
               },
               (option) => this._optionLabel(dropdown.stateObj, dropdown.spec, option),
             )

@@ -3,6 +3,7 @@ import { LitElement, html, nothing } from "lit";
 import { localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
 import type { LightOverviewCardConfig } from "./card";
+import { dropScenes, sceneSchema } from "../light-controller/scene-editor";
 import { findLightGroups } from "./model";
 
 const LABELS: Record<string, StringKey> = {
@@ -12,6 +13,8 @@ const LABELS: Record<string, StringKey> = {
   layout: "editor_layout",
   controls: "editor_controls",
   show_moods: "editor_show_moods",
+  mood_source: "editor_mood_source",
+  scenes: "editor_scenes_all",
 };
 
 /** Visual editor, built on Home Assistant's own `ha-form` and pickers. */
@@ -65,6 +68,7 @@ export class LoxoneLightOverviewCardEditor extends LitElement {
         },
       },
       { name: "show_moods", selector: { boolean: {} } },
+      ...sceneSchema(this.hass, this._config!.mood_source),
     ];
   }
 
@@ -73,7 +77,7 @@ export class LoxoneLightOverviewCardEditor extends LitElement {
     return html`
       <ha-form
         .hass=${this.hass}
-        .data=${{ layout: "full", controls: "none", show_moods: false, ...this._config }}
+        .data=${{ layout: "full", controls: "none", show_moods: false, mood_source: "effects", ...this._config }}
         .schema=${this._schema()}
         .computeLabel=${(field: { name: string }) =>
           LABELS[field.name] ? localize(this.hass, LABELS[field.name]) : field.name}
@@ -86,6 +90,7 @@ export class LoxoneLightOverviewCardEditor extends LitElement {
     ev.stopPropagation();
     const config = { ...ev.detail.value };
     if (!config.name) delete config.name;
+    dropScenes(config);
     if (!config.entity) delete config.entity;
     if (!config.entities?.length) delete config.entities;
     this.dispatchEvent(
