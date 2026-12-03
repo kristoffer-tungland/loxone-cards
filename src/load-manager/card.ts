@@ -171,10 +171,9 @@ export class LoxoneLoadManagerCard extends LitElement {
         </div>
 
         <div class="gauge" role="img" aria-label=${`${powerLabel} ${formatKw(this.hass, view.power)}`}>
-          <div class="labels-left">
+          <div class="labels-left" style=${`--at: ${fill * 100}%`}>
             <div
               class="label power"
-              style=${`bottom: calc(${fill * 100}% - 18px)`}
               @click=${() => this._moreInfo(view.entities.currentPower)}
             >
               <span class="value">${formatKw(this.hass, view.power)}</span>
@@ -194,15 +193,14 @@ export class LoxoneLoadManagerCard extends LitElement {
                 ></div>`
               : nothing}
           </div>
-          <div class="labels-right">
+          <div class="labels-right" style=${`--at: ${instant * 100}%`}>
             <div class="label max" @click=${() => this._moreInfo(view.entities.maxPower)}>
               <span class="value">${formatKw(this.hass, view.maxPower)}</span>
               <span class="caption">${t("max_power")}</span>
             </div>
             ${view.instantPower !== null
-              ? html`<div
+              ? html`<div class="spacer"></div><div
                   class="label instant"
-                  style=${`bottom: calc(${instant * 100}% - 9px)`}
                   @click=${() => this._moreInfo(view.entities.peakOverloadPower)}
                 >
                   <span class="caption">${t("instant_power")} ${formatKw(this.hass, view.instantPower)}</span>
@@ -337,29 +335,39 @@ export class LoxoneLoadManagerCard extends LitElement {
       height: 180px;
       margin: 8px 0 4px;
     }
+    /* A spacer lowers each label to its level on the bar. It gives way to the
+       labels, so they never leave the gauge or cover each other. */
     .labels-left,
     .labels-right {
-      position: relative;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .labels-left::before,
+    .labels-right .spacer {
+      content: "";
+      flex: 0 1 calc(100% - var(--at) - var(--above));
+      min-height: 0;
+    }
+    .labels-left {
+      --above: 1.2em;
+      align-items: flex-end;
+    }
+    .labels-right {
+      /* The two lines of the maximum, and half of its own. */
+      --above: 3em;
     }
     .label {
-      position: absolute;
+      flex: none;
+      max-width: 100%;
       display: flex;
       flex-direction: column;
       line-height: 1.25;
       cursor: pointer;
     }
     .labels-left .label {
-      left: 0;
-      right: 0;
       text-align: right;
       align-items: flex-end;
-    }
-    .labels-right .label {
-      left: 0;
-      right: 0;
-    }
-    .label.max {
-      top: 0;
     }
     .label.instant .caption {
       font-size: 0.75em;
