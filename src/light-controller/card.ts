@@ -41,7 +41,7 @@ export interface LightControllerCardConfig extends LovelaceCardConfig, SceneConf
   name?: NameConfig;
   /**
    * `tile` (like the Loxone favourites), `row` (like a Loxone room list) or
-   * `full` (the controller's page: moods, and "More" with the light circuits).
+   * `full` (the controller's page: moods, and a page with the light circuits).
    */
   layout?: "tile" | "row" | "full";
   /** The switch, a dimmer slider, or both. The slider needs a dimmable light. */
@@ -68,7 +68,7 @@ export class LoxoneLightControllerCard extends LitElement {
   private _config?: LightControllerCardConfig;
   /** Brightness per light while its slider is dragged, before the light reports back. */
   private _drag: Record<string, number> = {};
-  /** The full layout's page: the moods, or "More" with the light circuits. */
+  /** The full layout's page: the moods, or the light circuits. */
   private _page: "moods" | "circuits" = "moods";
   /** The circuit whose colour picker is open. */
   private _colorFor: string | null = null;
@@ -86,8 +86,9 @@ export class LoxoneLightControllerCard extends LitElement {
     card: "ha-card.full",
     body: ".full-body",
     items: ".mood-row, .section-title, .section-sub, .circuit-row",
-    pinned: [".footer", ".big-status", ".big-light", ".room", ".master"],
+    pinned: [".big-status", ".big-light", ".room", ".master"],
     heading: ".section-title, .section-sub",
+    action: { part: ".footer", render: () => this._renderMore() },
   });
 
   static getConfigElement(): HTMLElement {
@@ -388,15 +389,19 @@ export class LoxoneLightControllerCard extends LitElement {
         : nothing}
       ${circuits.length
         ? html`<div class="footer">
-            <button class="more" @click=${() => (this._page = "circuits")}>
-              ${this._t("lc_more")}<ha-icon icon="mdi:chevron-right"></ha-icon>
-            </button>
+            ${this._renderMore()}
           </div>`
         : nothing}
     `;
   }
 
-  /** "More" page: the master brightness and every light circuit. */
+  private _renderMore() {
+    return html`<button class="more" @click=${() => (this._page = "circuits")}>
+      ${this._t("lc_circuits_open")}<ha-icon icon="mdi:chevron-right"></ha-icon>
+    </button>`;
+  }
+
+  /** Circuits page: the master brightness and every light circuit. */
   private _renderCircuitsPage(view: LightView) {
     const ids = findCircuits(this.hass!, view.entityId);
     const names = circuitNames(this.hass!, ids);
