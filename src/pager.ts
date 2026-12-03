@@ -122,6 +122,14 @@ export class Pager implements ReactiveController {
     this.host.setAttribute("paged", "");
     // The bar takes part of the card's own padding.
     const room = height - frame - BAR + Number.parseFloat(style.paddingBottom) / 2;
+    this.host.style.setProperty("--pager-room", `${room}px`);
+    if (body.offsetHeight <= height - frame) {
+      // Tighter, everything fits: no pages after all.
+      this.signature = "";
+      this.pages = [];
+      this.bar(card);
+      return;
+    }
     const signature = [height, this.host.offsetWidth, natural, ...this.query(this.options.items).map((item) => item.offsetHeight)].join();
     if (signature !== this.signature) {
       this.signature = signature;

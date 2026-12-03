@@ -618,6 +618,12 @@ export class LoxoneLightOverviewCard extends LitElement {
       color: var(--secondary-text-color);
       margin-bottom: 12px;
     }
+    :host([paged]) .all-buttons {
+      margin-bottom: 8px;
+    }
+    :host([paged]) .count {
+      margin-top: 10px;
+    }
     .count {
       font-weight: 600;
       margin: 16px 0 10px;

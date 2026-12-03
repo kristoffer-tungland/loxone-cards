@@ -58,7 +58,8 @@ export class LoxoneLoadManagerCard extends LitElement {
     card: "ha-card.lm",
     body: ".lm-body",
     items: ".load, .load-chip",
-    pinned: [".gauge", ".available", ".header"],
+    // The header stays on every page, so it never stands apart from the gauge.
+    pinned: [".meter"],
   });
 
   constructor() {
@@ -178,10 +179,11 @@ export class LoxoneLoadManagerCard extends LitElement {
             ? html`<div class="chip locked">${t("locked_loads", { count: view.lockedCount })}</div>`
             : nothing}
           ${view.maxPowerExceeded
-            ? html`<div class="chip critical">${t("exceeded")}</div>`
+            ? html`<div class="chip critical"><span class="long">${t("exceeded")}</span><span class="short">${t("exceeded_short")}</span></div>`
             : nothing}
         </div>
 
+        <div class="meter">
         <div class="gauge" role="img" aria-label=${`${powerLabel} ${formatKw(this.hass, view.power)}`}>
           <div class="labels-left" style=${`--at: ${fill * 100}%`}>
             <div
@@ -224,6 +226,7 @@ export class LoxoneLoadManagerCard extends LitElement {
         <div class="available" @click=${() => this._moreInfo(view.entities.availablePower)}>
           <span class="value">${formatKw(this.hass, view.availablePower)}</span>
           ${t("available")}
+        </div>
         </div>
 
         ${this._config.show_loads && view.loads.length
@@ -455,6 +458,71 @@ export class LoxoneLoadManagerCard extends LitElement {
       margin: 8px 0 12px;
       cursor: pointer;
     }
+    /* On pages: a lower gauge, so that it shares the page with the header. */
+    .chip .short,
+    :host([paged]) .chip .long {
+      display: none;
+    }
+    :host([paged]) .chip .short {
+      display: inline;
+    }
+    :host([paged]) .header {
+      flex-wrap: nowrap;
+      gap: 4px;
+      margin-bottom: 4px;
+    }
+    :host([paged]) .title {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    :host([paged]) .chip {
+      flex: none;
+      padding: 2px 8px;
+    }
+    :host([paged]) .gauge {
+      height: clamp(84px, calc(var(--pager-room) * 0.4), 180px);
+      margin-top: 4px;
+    }
+    :host([paged]) .available {
+      margin: 4px 0 8px;
+    }
+    /* On pages of a wide card: the loads beside the gauge. */
+    ha-card.lm {
+      container-type: inline-size;
+    }
+    @container (min-width: 360px) {
+      :host([paged]) .lm-body:has(.loads, .load-chips) {
+        display: grid;
+        grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+        column-gap: 16px;
+        align-items: center;
+      }
+      :host([paged]) .lm-body:has(.loads, .load-chips) .header {
+        grid-column: 1 / -1;
+      }
+      :host([paged]) .lm-body:has(.loads, .load-chips) .gauge {
+        height: clamp(84px, calc(var(--pager-room) - 84px), 180px);
+        grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr);
+        gap: 8px;
+      }
+      :host([paged]) .loads {
+        grid-template-columns: minmax(0, 1fr);
+        align-self: start;
+      }
+      :host([paged]) .load {
+        gap: 8px;
+        padding: 8px 10px;
+      }
+      :host([paged]) .status {
+        font-size: 0.85em;
+      }
+      /* The yellow dot says it. */
+      :host([paged]) .load-note {
+        display: none;
+      }
+    }
     .loads {
       display: grid;
       /* one column on a narrow card, more when the card is wide */
@@ -529,6 +597,9 @@ export class LoxoneLoadManagerCard extends LitElement {
       text-overflow: ellipsis;
     }
     .load-power {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
       font-size: 0.8em;
       color: var(--secondary-text-color);
     }

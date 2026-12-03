@@ -836,6 +836,9 @@ export class LoxoneRoomControllerCard extends LitElement {
       font-size: 88px;
       letter-spacing: -2px;
     }
+    :host([paged]) .full-body .room {
+      margin-bottom: 6px;
+    }
     /* On pages: room for the setpoint under it. */
     :host([paged]) .temp-hero .whole {
       font-size: 60px;

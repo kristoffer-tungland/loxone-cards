@@ -815,14 +815,36 @@ export class LoxoneLightControllerCard extends LitElement {
     .big-light .icon {
       --mdc-icon-size: 40px;
     }
-    /* On pages: room for the brightness beside it. */
+    /* On pages: the status beside the button, to leave room for the brightness. */
     :host([paged]) .big-light {
-      width: 64px;
-      height: 64px;
-      margin-top: 8px;
+      display: inline-flex;
+      width: var(--size);
+      height: var(--size);
+      margin: 6px 0;
+      vertical-align: top;
     }
     :host([paged]) .big-light .icon {
-      --mdc-icon-size: 32px;
+      --mdc-icon-size: calc(var(--size) / 2);
+    }
+    :host([paged]) .room {
+      margin-bottom: 4px;
+    }
+    :host([paged]) .full-body {
+      --size: clamp(44px, calc(var(--pager-room) * 0.22), 64px);
+      text-align: center;
+    }
+    :host([paged]) .full-body > * {
+      text-align: initial;
+    }
+    :host([paged]) .full-body > .room {
+      text-align: center;
+    }
+    :host([paged]) .big-status {
+      display: inline-flex;
+      align-items: center;
+      height: var(--size);
+      margin: 6px 0 6px 12px;
+      vertical-align: top;
     }
     .big-light:focus-visible,
     .mood-row:focus-visible,
@@ -1091,6 +1113,14 @@ export class LoxoneLightControllerCard extends LitElement {
       overflow: hidden;
       text-overflow: ellipsis;
       cursor: pointer;
+    }
+    :host([paged]) .master .circuit-head {
+      min-height: 20px;
+      margin-top: -2px;
+    }
+    :host([paged]) .circuit.master {
+      padding-top: 8px;
+      padding-bottom: 8px;
     }
     .master .circuit-name {
       cursor: default;
