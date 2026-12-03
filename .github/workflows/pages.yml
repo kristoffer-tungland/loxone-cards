@@ -1,10 +1,9 @@
 name: Demo page
 
-# Builds the demo (demo/) and publishes it on GitHub Pages, for every release
-# and on demand. Needs Settings → Pages → Source: GitHub Actions.
+# Builds the demo (demo/) and publishes it on GitHub Pages. Run by hand, or by
+# the release workflow: only main may deploy to Pages, not a release's tag.
+# Needs Settings → Pages → Source: GitHub Actions.
 on:
-  release:
-    types: [published]
   workflow_dispatch:
 
 permissions:
