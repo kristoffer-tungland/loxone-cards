@@ -1,0 +1,480 @@
+/** The demo page: every card live, its options, and the YAML. */
+
+import "./elements";
+import "../src/index";
+
+import { dump, load } from "js-yaml";
+import { html, nothing, render } from "lit";
+
+import type { HomeAssistant, LovelaceCardConfig } from "../src/types";
+import { HOUSE, PLAYGROUNDS, type Field, type Playground } from "./examples";
+import { House } from "./house";
+
+declare const __VERSION__: string;
+
+type Config = LovelaceCardConfig;
+type CardElement = HTMLElement & {
+  hass?: HomeAssistant;
+  layout?: string;
+  setConfig(config: Config): void;
+  getGridOptions?(): { columns?: number | "full"; rows?: number | "auto"; min_columns?: number };
+};
+
+const REPO = "https://github.com/kristoffer-tungland/loxone-cards";
+const house = new House();
+const root = document.documentElement;
+house.dark = root.dataset.theme === "dark";
+
+// --- Cards -----------------------------------------------------------------------
+
+const mounted = new Set<CardElement>();
+house.onChange(() => {
+  const { hass } = house;
+  for (const card of mounted) card.hass = hass;
+});
+
+function createCard(config: Config): CardElement {
+  const tag = String(config.type ?? "").replace(/^custom:/, "");
+  if (!customElements.get(tag)) throw new Error(`There is no card "${config.type}" here`);
+  const card = document.createElement(tag) as CardElement;
+  card.setConfig(structuredClone(config));
+  card.layout = "grid";
+  card.hass = house.hass;
+  return card;
+}
+
+/** A card in its cells of the sections grid. */
+function cell(card: CardElement, columns?: number): HTMLElement {
+  const options = card.getGridOptions?.() ?? {};
+  const wide = columns ?? (typeof options.columns === "number" ? options.columns : 12);
+  const element = document.createElement("div");
+  element.className = "cell";
+  element.style.gridColumn = `span ${wide}`;
+  if (typeof options.rows === "number") {
+    element.style.height = `calc(${options.rows} * (var(--row-height) + var(--row-gap)) - var(--row-gap))`;
+  }
+  element.append(card);
+  return element;
+}
+
+// --- A playground ------------------------------------------------------------------
+
+class Play {
+  private config: Config;
+  private example = 0;
+  private columns = 12;
+  private yaml = "";
+  private error = "";
+  private card?: CardElement;
+
+  constructor(
+    private readonly spec: Playground,
+    private readonly host: HTMLElement,
+  ) {
+    this.config = structuredClone(spec.examples[0].config);
+    this.writeYaml();
+    this.mount();
+    this.render();
+  }
+
+  private mount(resetColumns = true): void {
+    try {
+      const card = createCard(this.config);
+      const options = card.getGridOptions?.() ?? {};
+      const min = options.min_columns ?? 1;
+      if (resetColumns) this.columns = typeof options.columns === "number" ? options.columns : 12;
+      this.columns = Math.max(this.columns, min);
+      if (this.card) mounted.delete(this.card);
+      this.card = card;
+      mounted.add(card);
+      this.error = "";
+    } catch (error) {
+      this.error = error instanceof Error ? error.message : String(error);
+    }
+    queueMicrotask(() => this.place());
+  }
+
+  private place(): void {
+    const grid = this.host.querySelector(".stage .grid");
+    if (grid && this.card) grid.replaceChildren(cell(this.card, this.columns));
+  }
+
+  private writeYaml(): void {
+    this.yaml = dump(this.config, { lineWidth: -1, noRefs: true });
+  }
+
+  private choose(index: number): void {
+    this.example = index;
+    this.config = structuredClone(this.spec.examples[index].config);
+    this.writeYaml();
+    this.mount();
+    this.render();
+  }
+
+  private change(field: Field, value: unknown): void {
+    const config: Config = { ...this.config };
+    const empty = value === "" || value === undefined;
+    if (empty || (field.default !== undefined && value === field.default)) delete config[field.key];
+    else config[field.key] = value;
+    if (field.key === "entity") {
+      // The old entity's choices say nothing about the new one.
+      for (const key of ["state_content", "dropdown_attribute", "active_states"]) delete config[key];
+      if (this.spec.id === "control") delete config.controls;
+      for (const key of ["heating_power", "heating_energy"]) delete config[key];
+    }
+    if (field.key === "dropdown_entity") {
+      delete config.dropdown_attribute;
+      delete config.dropdown_icon;
+    }
+    this.example = -1;
+    this.config = config;
+    this.writeYaml();
+    this.mount(field.key === "layout");
+    this.render();
+  }
+
+  private edit(text: string): void {
+    this.yaml = text;
+    this.example = -1;
+    try {
+      const config = load(text);
+      if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("The YAML must be a list of settings");
+      const before = this.config.layout;
+      this.config = config as Config;
+      this.mount(before !== this.config.layout);
+    } catch (error) {
+      this.error = error instanceof Error ? error.message.split("\n")[0] : String(error);
+    }
+    this.render();
+  }
+
+  private renderField(field: Field) {
+    if (field.when && !field.when(this.config)) return nothing;
+    const value = this.config[field.key] ?? field.default;
+    const id = `${this.spec.id}-${field.key}`;
+    switch (field.type) {
+      case "boolean":
+        return html`<label class="check">
+          <input type="checkbox" .checked=${Boolean(value)} @change=${(ev: Event) => this.change(field, (ev.target as HTMLInputElement).checked)} />
+          ${field.label}
+        </label>`;
+      case "checks": {
+        // Without the setting the card chooses; the first tick takes over.
+        const list = Array.isArray(value) ? value.map(String) : [];
+        return html`<fieldset>
+          <legend>${field.label}${Array.isArray(value) ? nothing : " (chosen by the card until you tick one)"}</legend>
+          <div class="checks">
+            ${field.options!.map(
+              ([key, label]) => html`<label class="check">
+                <input
+                  type="checkbox"
+                  .checked=${list.includes(key)}
+                  @change=${(ev: Event) =>
+                    this.change(field, (ev.target as HTMLInputElement).checked ? [...list, key] : list.filter((item) => item !== key))}
+                />
+                ${label}
+              </label>`,
+            )}
+          </div>
+        </fieldset>`;
+      }
+      case "select": {
+        const text = String(value ?? "");
+        const known = field.options!.some(([key]) => key === text);
+        return html`<div class="field">
+          <label for=${id}>${field.label}</label>
+          <select id=${id} @change=${(ev: Event) => this.change(field, (ev.target as HTMLSelectElement).value)}>
+            ${known ? nothing : html`<option value=${text} selected>${text || "–"}</option>`}
+            ${field.options!.map(([key, label]) => html`<option value=${key} .selected=${key === text}>${label}</option>`)}
+          </select>
+        </div>`;
+      }
+      default:
+        return html`<div class="field">
+          <label for=${id}>${field.label}</label>
+          <input
+            id=${id}
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder=${field.placeholder ?? ""}
+            .value=${typeof value === "string" ? value : ""}
+            @change=${(ev: Event) => this.change(field, (ev.target as HTMLInputElement).value)}
+          />
+        </div>`;
+    }
+  }
+
+  private render(): void {
+    const { spec } = this;
+    const min = this.card?.getGridOptions?.().min_columns ?? 1;
+    render(
+      html`
+        <h2>${spec.title}</h2>
+        <p>${spec.text}</p>
+        <div class="chips" role="group" aria-label="Examples">
+          ${spec.examples.map(
+            (example, index) =>
+              html`<button class="chip" aria-pressed=${index === this.example ? "true" : "false"} @click=${() => this.choose(index)}>
+                ${example.label}
+              </button>`,
+          )}
+        </div>
+        <div class="play">
+          <div class="stage">
+            <div class="stage-inner"><div class="grid"></div></div>
+            ${spec.situations
+              ? html`<div class="chips" role="group" aria-label="Situation in the house" style="margin: 0; justify-content: center">
+                  ${spec.situations.map(
+                    (situation) =>
+                      html`<button class="chip" @click=${() => situation.run(house, this.config)}>${situation.label}</button>`,
+                  )}
+                </div>`
+              : nothing}
+            <div class="stage-tools">
+              <label>
+                Width
+                <input
+                  type="range"
+                  min=${min}
+                  max="12"
+                  .value=${String(this.columns)}
+                  aria-label="Width in columns"
+                  @input=${(ev: Event) => {
+                    this.columns = Number((ev.target as HTMLInputElement).value);
+                    const element = this.host.querySelector<HTMLElement>(".stage .cell");
+                    if (element) element.style.gridColumn = `span ${this.columns}`;
+                    this.render();
+                  }}
+                />
+                <output>${this.columns} columns</output>
+              </label>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="form">${spec.fields.map((field) => this.renderField(field))}</div>
+            <div class="yaml">
+              <div class="yaml-head">
+                <label for=${`${spec.id}-yaml`}>YAML, edit it here</label>
+                <button
+                  class="tool"
+                  @click=${async (ev: Event) => {
+                    const button = ev.currentTarget as HTMLElement;
+                    try {
+                      await navigator.clipboard.writeText(this.yaml);
+                      button.textContent = "Copied";
+                    } catch {
+                      this.host.querySelector("textarea")?.select();
+                      button.textContent = "Press Ctrl+C";
+                    }
+                    window.setTimeout(() => (button.textContent = "Copy"), 1600);
+                  }}
+                >Copy</button>
+              </div>
+              <textarea
+                id=${`${spec.id}-yaml`}
+                spellcheck="false"
+                autocapitalize="off"
+                .value=${this.yaml}
+                @input=${(ev: Event) => this.edit((ev.target as HTMLTextAreaElement).value)}
+              ></textarea>
+              ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+            </div>
+          </div>
+        </div>
+      `,
+      this.host,
+    );
+  }
+}
+
+// --- The page ----------------------------------------------------------------------
+
+function setTheme(theme: "dark" | "light"): void {
+  root.dataset.theme = theme;
+  try {
+    localStorage.setItem("theme", theme);
+  } catch {
+    // Private window: the choice lasts as long as the page.
+  }
+  house.setDark(theme === "dark");
+}
+
+render(
+  html`
+    <div class="top">
+      <div class="wrap">
+        <a class="logo" href="#top">Loxone cards <small>${__VERSION__}</small></a>
+        <nav aria-label="Cards">
+          ${PLAYGROUNDS.map((item) => html`<a href=${`#${item.id}`}>${item.title}</a>`)}
+          <a href="#install">Install</a>
+        </nav>
+        <button class="tool" aria-label="Switch between light and dark" @click=${() => setTheme(root.dataset.theme === "dark" ? "light" : "dark")}>
+          <ha-icon icon="mdi:theme-light-dark"></ha-icon>
+        </button>
+        <a class="tool" href=${REPO}><ha-icon icon="mdi:github"></ha-icon><span>GitHub</span></a>
+      </div>
+    </div>
+    <main class="wrap" id="top">
+      <header>
+        <h1>Home Assistant cards that work like Loxone</h1>
+        <p class="lead">
+          This is a simulated house, running in your browser. Switch, dim and drag: the cards are the real ones, only the house
+          is made up.
+        </p>
+      </header>
+      <div class="house"></div>
+      <div class="house-bar">
+        <span>Tap a card for its details. Every service call shows at the bottom of the screen.</span>
+        <button class="chip" @click=${() => house.reset()}>Reset the house</button>
+      </div>
+      ${PLAYGROUNDS.map((item) => html`<section id=${item.id}></section>`)}
+      <section id="install">
+        <h2>Install</h2>
+        <p>In Home Assistant, with HACS:</p>
+        <ol class="steps">
+          <li>Open HACS, choose <b>Custom repositories</b> in the menu and add <code>${REPO}</code> with the type <b>Dashboard</b>.</li>
+          <li>Install <b>Loxone cards</b> and reload the browser.</li>
+          <li>Add a card from the card picker, or paste YAML from this page and change the entities to your own.</li>
+        </ol>
+        <p>
+          The Loxone entities come from <a href="https://github.com/JoDehli/PyLoxone">PyLoxone</a>. Control and Light Overview
+          work with any entity. The <a href=${`${REPO}#readme`}>README</a> has every option.
+        </p>
+      </section>
+    </main>
+    <footer>
+      <div class="wrap">
+        <p>
+          A community project under the MIT license. It is not made, endorsed or supported by Loxone Electronics GmbH. “Loxone”
+          is a trademark of Loxone Electronics GmbH.
+        </p>
+        <p>Templates on this page understand <code>states()</code>, <code>state_attr()</code> and a one-line <code>if</code>; Home Assistant understands all of Jinja.</p>
+      </div>
+    </footer>
+    <div class="log" role="status" aria-live="polite"></div>
+    <dialog></dialog>
+  `,
+  document.querySelector<HTMLElement>("#app")!,
+);
+
+const houseElement = document.querySelector(".house")!;
+for (const configs of HOUSE) {
+  const grid = document.createElement("div");
+  grid.className = "grid";
+  for (const config of configs) {
+    const card = createCard(config);
+    mounted.add(card);
+    grid.append(cell(card));
+  }
+  houseElement.append(grid);
+}
+for (const item of PLAYGROUNDS) new Play(item, document.getElementById(item.id)!);
+// The sections have their height now: go to the one in the address.
+if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: "instant" });
+
+// --- What Home Assistant does around the cards ---------------------------------------
+
+const log = document.querySelector<HTMLElement>(".log")!;
+
+function note(title: string, detail: string): void {
+  const line = document.createElement("div");
+  const strong = document.createElement("b");
+  strong.textContent = title;
+  line.append(strong, ` ${detail}`);
+  log.append(line);
+  while (log.childElementCount > 3) log.firstElementChild!.remove();
+  window.setTimeout(() => line.remove(), 4500);
+}
+
+house.onCall(({ domain, service, data }) => {
+  const { entity_id, ...rest } = data;
+  const details = Object.entries(rest).map(([key, value]) => `${key}: ${Array.isArray(value) ? value.join(", ") : value}`);
+  note(`${domain}.${service}`, [([] as unknown[]).concat(entity_id ?? []).join(", "), ...details].filter(Boolean).join(" · "));
+});
+
+const dialog = document.querySelector("dialog")!;
+let shown: string | undefined;
+
+function renderMoreInfo(): void {
+  const stateObj = shown ? house.states[shown] : undefined;
+  if (!stateObj || !dialog.open) return;
+  const { hass } = house;
+  render(
+    html`
+      <h3>
+        ${stateObj.attributes.friendly_name ?? shown}
+        <button class="tool" aria-label="Close" @click=${() => dialog.close()}><ha-icon icon="mdi:close"></ha-icon></button>
+      </h3>
+      <div class="big">${hass.formatEntityState!(stateObj)}</div>
+      <dl>
+        <dt>entity</dt>
+        <dd>${shown}</dd>
+        ${Object.entries(stateObj.attributes)
+          .filter(([key, value]) => value !== null && !["friendly_name", "icon", "device_type", "platform"].includes(key))
+          .map(([key, value]) => html`<dt>${key}</dt><dd>${Array.isArray(value) ? value.join(", ") : String(value)}</dd>`)}
+      </dl>
+      <p>In Home Assistant this opens its own dialog, with history and settings.</p>
+    `,
+    dialog,
+  );
+}
+
+function moreInfo(entityId: string | undefined): void {
+  if (!entityId || !house.states[entityId]) return;
+  shown = entityId;
+  if (!dialog.open) dialog.showModal();
+  renderMoreInfo();
+}
+
+house.onChange(renderMoreInfo);
+dialog.addEventListener("click", (ev) => {
+  if (ev.target === dialog) dialog.close();
+});
+
+window.addEventListener("hass-more-info", (ev) => moreInfo((ev as CustomEvent<{ entityId: string }>).detail.entityId));
+
+interface Action {
+  action: string;
+  perform_action?: string;
+  service?: string;
+  data?: Record<string, unknown>;
+  target?: Record<string, unknown>;
+  navigation_path?: string;
+  url_path?: string;
+  entity?: string;
+  confirmation?: boolean | { text?: string };
+}
+
+window.addEventListener("hass-action", (ev) => {
+  const { config, action } = (ev as CustomEvent<{ config: Record<string, unknown>; action: "tap" | "hold" }>).detail;
+  const todo = config[`${action}_action`] as Action | undefined;
+  const entity = config.entity as string | undefined;
+  if (!todo) return;
+  if (todo.confirmation) {
+    const text = typeof todo.confirmation === "object" ? todo.confirmation.text : undefined;
+    if (!window.confirm(text ?? "Are you sure?")) return;
+  }
+  switch (todo.action) {
+    case "more-info":
+      moreInfo(todo.entity ?? entity);
+      break;
+    case "toggle":
+      if (entity) void house.hass.callService!("homeassistant", "toggle", { entity_id: entity });
+      break;
+    case "perform-action":
+    case "call-service": {
+      const [domain, service] = String(todo.perform_action ?? todo.service ?? "").split(".");
+      void house.hass.callService!(domain, service, { ...todo.target, ...todo.data });
+      break;
+    }
+    case "navigate":
+      note("navigate", String(todo.navigation_path));
+      break;
+    case "url":
+      note("open", String(todo.url_path));
+      break;
+    default:
+      note(todo.action, "is not part of the demo");
+  }
+});

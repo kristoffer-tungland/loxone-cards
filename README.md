@@ -6,6 +6,8 @@ The cards read the entities of the [PyLoxone](https://github.com/JoDehli/PyLoxon
 
 > This is a community project. It is not made, endorsed or supported by Loxone Electronics GmbH. "Loxone" is a trademark of Loxone Electronics GmbH.
 
+**[Try the cards in your browser](https://kristoffer-tungland.github.io/loxone-cards/)** with a simulated house.
+
 ## Cards
 
 ### Load Manager (`loxone-load-manager-card`)
@@ -231,7 +233,10 @@ See [docs/DESIGN.md](docs/DESIGN.md) for the design rules every card follows (Lo
 npm install
 npm run check   # typecheck, unit tests and build
 npm run watch   # rebuild dist/loxone-cards.js on change
+npm run demo    # the demo page (demo/), with a simulated house
 ```
+
+The **Demo page** workflow publishes the demo on GitHub Pages for every release, or when you run it by hand. It needs **Settings → Pages → Source: GitHub Actions** once. `npm run demo:build` writes the same static files to `site/`.
 
 Copy `dist/loxone-cards.js` to `config/www/` of a test instance and add it as a resource (with `?v=<n>` to bypass the browser cache).
 

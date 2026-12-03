@@ -1,0 +1,588 @@
+/**
+ * A make-believe house: entities shaped as Home Assistant and PyLoxone expose
+ * them, and the few services the cards call. Nothing leaves the browser.
+ */
+
+import type { HassEntityRegistryEntry, HassEntityState, HomeAssistant } from "../src/types";
+
+type Attributes = Record<string, unknown>;
+type Data = Record<string, unknown>;
+
+export interface ServiceCallEvent {
+  domain: string;
+  service: string;
+  data: Data;
+}
+
+const AREAS = {
+  kitchen: "Kitchen",
+  living_room: "Living room",
+  bathroom: "Bathroom",
+  bedroom: "Bedroom",
+  hallway: "Hallway",
+  garage: "Garage",
+  technical: "Technical room",
+};
+
+const MOODS = ["Morning", "Day", "Evening", "Night", "Off"];
+/** Brightness of a circuit in each mood. */
+const MOOD_LEVEL: Record<string, number> = { Morning: 60, Day: 100, Evening: 40, Night: 10, Cinema: 15 };
+const PRESETS = ["Comfort temperature", "Eco temperature", "Building protection"];
+const PRESET_TARGET: Record<string, number> = {
+  "Comfort temperature": 22,
+  "Eco temperature": 19,
+  "Building protection": 12,
+};
+
+export const LOAD_MANAGER_DEVICE = "demo-load-manager";
+
+const STATE_NAMES: Record<string, string> = {
+  on: "On",
+  off: "Off",
+  open: "Open",
+  closed: "Closed",
+  opening: "Opening",
+  closing: "Closing",
+  locked: "Locked",
+  unlocked: "Unlocked",
+  auto: "Auto",
+  heat: "Heat",
+  playing: "Playing",
+  unavailable: "Unavailable",
+  unknown: "Unknown",
+};
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+const domainOf = (id: string) => id.split(".")[0];
+
+export class House {
+  states: Record<string, HassEntityState> = {};
+  entities: Record<string, HassEntityRegistryEntry> = {};
+  devices: HomeAssistant["devices"] = {};
+  dark = false;
+
+  private listeners = new Set<() => void>();
+  private callListeners = new Set<(event: ServiceCallEvent) => void>();
+  private templates = new Set<() => void>();
+  private queued = false;
+  /** Circuits by their controller. */
+  private circuits: Record<string, string[]> = {};
+  /** Which load scenario runs. */
+  private scenario: "normal" | "locked" | "exceeded" = "normal";
+  private tick = 0;
+
+  constructor() {
+    this.build();
+    window.setInterval(() => this.simulate(), 2500);
+  }
+
+  // --- For the page ------------------------------------------------------------
+
+  onChange(listener: () => void): void {
+    this.listeners.add(listener);
+  }
+
+  onCall(listener: (event: ServiceCallEvent) => void): void {
+    this.callListeners.add(listener);
+  }
+
+  reset(): void {
+    this.states = {};
+    this.entities = {};
+    this.devices = {};
+    this.circuits = {};
+    this.scenario = "normal";
+    this.build();
+    this.changed();
+  }
+
+  setDark(dark: boolean): void {
+    this.dark = dark;
+    this.changed();
+  }
+
+  setLoadScenario(scenario: "normal" | "locked" | "exceeded"): void {
+    this.scenario = scenario;
+    this.updateLoads();
+  }
+
+  setRoomSituation(climate: string, reason: string): void {
+    this.set(climate.replace("climate.", "sensor.") + "_override_reason", reason);
+  }
+
+  setHeating(climate: string, heating: boolean): void {
+    const target = Number(this.states[climate].attributes.temperature ?? 22);
+    this.set(climate, "auto", { current_temperature: heating ? target - 1.8 : target + 0.2 });
+  }
+
+  get hass(): HomeAssistant {
+    return {
+      states: this.states,
+      entities: this.entities,
+      devices: this.devices,
+      areas: Object.fromEntries(Object.entries(AREAS).map(([area_id, name]) => [area_id, { area_id, name }])),
+      floors: {},
+      locale: LOCALE,
+      language: "en",
+      themes: this.dark ? DARK : LIGHT,
+      config: { unit_system: { temperature: "°C" } },
+      formatEntityState: this.formatState,
+      formatEntityAttributeValue: this.formatAttribute,
+      connection: this.connection,
+      callService: this.callService,
+      callWS: this.callWS as HomeAssistant["callWS"],
+    };
+  }
+
+  // --- Entities ----------------------------------------------------------------
+
+  private add(id: string, state: string, attributes: Attributes = {}, entry: Partial<HassEntityRegistryEntry> = {}): void {
+    const now = new Date(Date.now() - 12 * 60_000).toISOString();
+    this.states[id] = { entity_id: id, state, attributes, last_changed: now, last_updated: now };
+    this.entities[id] = {
+      entity_id: id,
+      name: String(attributes.friendly_name ?? ""),
+      platform: "loxone",
+      ...entry,
+    };
+  }
+
+  private device(id: string, name: string, model: string, area: string): void {
+    this.devices[id] = { id, name, model, manufacturer: "Loxone", area_id: area };
+  }
+
+  private build(): void {
+    this.room("kitchen", [["Ceiling", 1], ["Counter", 1], ["Island", 0]], "Day", 21.6);
+    this.room("living_room", [["Ceiling", 1], ["Wall", 1], ["LED strip", 2]], "Evening", 21.9, ["Cinema"]);
+    this.room("bathroom", [["Ceiling", 1], ["Mirror", 0]], "Off", 20.4);
+    this.room("bedroom", [["Ceiling", 1], ["Bedside", 1]], "Off", 18.8);
+    this.room("hallway", [["Ceiling", 1]], "Night", 20.7);
+
+    const rooms = ["kitchen", "living_room", "bathroom", "bedroom", "hallway"].map((room) => `light.${room}`);
+    this.add("light.all_rooms", "on", { friendly_name: "Lights", icon: "mdi:lightbulb-group", entity_id: rooms }, { platform: "group" });
+    this.updateGroup();
+
+    this.add("cover.garage_door", "closed", { friendly_name: "Garage door", device_class: "garage", supported_features: 15, current_position: 0 }, { area_id: "garage" });
+    this.add("cover.living_room_blinds", "open", { friendly_name: "Blinds", device_class: "blind", supported_features: 15, current_position: 70 }, { area_id: "living_room" });
+    this.add("switch.coffee_machine", "off", { friendly_name: "Coffee machine", icon: "mdi:coffee-maker" }, { area_id: "kitchen" });
+    this.add("switch.party_mode", "off", { friendly_name: "Party", icon: "mdi:glass-cocktail" }, { area_id: "living_room" });
+    this.add("switch.ventilation", "on", { friendly_name: "Ventilation", icon: "mdi:air-filter" }, { area_id: "technical" });
+    this.add("select.house_mode", "Day", { friendly_name: "House mode", options: ["Away", "Morning", "Day", "Evening", "Night"] }, { area_id: "technical" });
+    this.add("select.fan_speed", "Level 2", { friendly_name: "Fan speed", options: ["Off", "Level 1", "Level 2", "Level 3"] }, { area_id: "technical" });
+    this.add("fan.bathroom", "on", { friendly_name: "Bathroom fan", supported_features: 9, percentage: 67, percentage_step: 100 / 3, preset_modes: ["Auto", "Boost", "Quiet"], preset_mode: "Auto" }, { area_id: "bathroom" });
+    this.add("number.doorbell_volume", "40", { friendly_name: "Doorbell volume", min: 0, max: 100, step: 5, unit_of_measurement: "%", icon: "mdi:bell-ring" }, { area_id: "hallway" });
+    this.add("lock.front_door", "locked", { friendly_name: "Front door" }, { area_id: "hallway" });
+    this.add("scene.movie_night", "2026-01-01T20:00:00Z", { friendly_name: "Movie night", icon: "mdi:movie-open" }, { area_id: "living_room" });
+    this.add("button.doorbell", "unknown", { friendly_name: "Doorbell" }, { area_id: "hallway" });
+    this.add("media_player.living_room", "playing", { friendly_name: "Speaker", supported_features: 2052, volume_level: 0.35, source_list: ["Radio", "Streaming", "TV"], source: "Radio" }, { area_id: "living_room" });
+    this.add("sensor.outside_temperature", "8.8", { friendly_name: "Outside", device_class: "temperature", unit_of_measurement: "°C", icon: "mdi:thermometer" });
+    this.add("sensor.power_price", "1.72", { friendly_name: "Power price", unit_of_measurement: "kr/kWh", icon: "mdi:flash", level: "high" });
+    this.add("sensor.water_meter", "0.0", { friendly_name: "Water", unit_of_measurement: "m³/h", icon: "mdi:water", total: "542.24 m³" });
+    this.add("binary_sensor.water_alarm", "off", { friendly_name: "Water alarm", device_class: "moisture" });
+    this.add("sensor.bathroom_heating_power", "0.6", { friendly_name: "Heating power", device_class: "power", unit_of_measurement: "kW" });
+    this.add("sensor.bathroom_heating_energy", "412.6", { friendly_name: "Heating energy", device_class: "energy", unit_of_measurement: "kWh" });
+    this.buildLoads();
+  }
+
+  /** A light controller with circuits and a room controller. Circuit kinds: 0 switch, 1 dimmer, 2 colour. */
+  private room(room: keyof typeof AREAS, circuits: Array<[string, 0 | 1 | 2]>, mood: string, temperature: number, extraMoods: string[] = []): void {
+    const name = AREAS[room];
+    const id = `light.${room}`;
+    const device = `demo-light-${room}`;
+    this.device(device, "Lighting controller", "LightControllerV2", room);
+    const on = mood !== "Off";
+    const level = MOOD_LEVEL[mood] ?? 100;
+    this.add(
+      id,
+      on ? "on" : "off",
+      {
+        friendly_name: `${name} lights`,
+        supported_color_modes: ["brightness"],
+        color_mode: "brightness",
+        brightness: on ? Math.round(level * 2.55) : null,
+        effect_list: [...MOODS.slice(0, 4), ...extraMoods, "Off"],
+        effect: on ? mood : null,
+        selected_scene: mood,
+        supported_features: 4,
+        icon: "mdi:lightbulb",
+      },
+      { device_id: device, area_id: room, name: "Lighting controller" },
+    );
+    this.circuits[id] = circuits.map(([label, kind]) => {
+      const circuit = `${id}_${label.toLowerCase().replace(/ /g, "_")}`;
+      const modes = kind === 0 ? ["onoff"] : kind === 1 ? ["brightness"] : ["hs", "color_temp"];
+      this.add(
+        circuit,
+        on ? "on" : "off",
+        {
+          friendly_name: `${name} ${label}`,
+          supported_color_modes: modes,
+          color_mode: kind === 2 ? "hs" : modes[0],
+          ...(kind ? { brightness: on ? Math.round(level * 2.55) : null } : {}),
+          ...(kind === 2
+            ? { hs_color: [268, 70], rgb_color: hsToRgb(268, 70), min_color_temp_kelvin: 2700, max_color_temp_kelvin: 6500 }
+            : {}),
+          icon: kind === 2 ? "mdi:led-strip-variant" : "mdi:lightbulb",
+        },
+        { device_id: device, area_id: room, name: label },
+      );
+      return circuit;
+    });
+
+    const climate = `climate.${room}`;
+    const climateDevice = `demo-climate-${room}`;
+    this.device(climateDevice, "Room controller", "RoomControllerV2", room);
+    const entry = { device_id: climateDevice, area_id: room };
+    const target = 22;
+    this.add(
+      climate,
+      "auto",
+      {
+        friendly_name: `${name} heating`,
+        hvac_modes: ["auto", "off", "heat"],
+        min_temp: 5,
+        max_temp: 30,
+        target_temp_step: 0.5,
+        preset_modes: PRESETS,
+        preset_mode: PRESETS[0],
+        current_temperature: temperature,
+        temperature: target,
+        current_humidity: room === "bathroom" ? 48 : 36,
+        hvac_action: temperature < target ? "heating" : "idle",
+        is_overridden: false,
+        demand: 0,
+      },
+      { ...entry, name: "Room controller" },
+    );
+    this.add(`sensor.${room}_override_reason`, "None", { friendly_name: "Override reason", device_class: "enum", options: ["None", "Presence", "Window Open", "Comfort Override", "Load shedding"] }, entry);
+    this.add(`sensor.${room}_comfort_temperature`, String(target), { friendly_name: "Comfort temperature", device_class: "temperature", unit_of_measurement: "°C" }, entry);
+    this.add(`switch.${room}_comfort_override`, "off", { friendly_name: "Comfort override" }, entry);
+  }
+
+  private buildLoads(): void {
+    const device = LOAD_MANAGER_DEVICE;
+    this.device(device, "Load management", "LoadManager", "technical");
+    const add = (id: string, state: string, key: string, name: string, unit?: string, extra: Attributes = {}) =>
+      this.add(
+        id,
+        state,
+        { friendly_name: name, device_type: "LoadManager", state_key: key, ...(unit ? { unit_of_measurement: unit, device_class: "power", icon: "mdi:flash" } : {}), ...extra },
+        { device_id: device, area_id: "technical" },
+      );
+    add("sensor.load_average", "6.03", "currentPower", "Average power", "kW");
+    add("sensor.load_current", "5.90", "peakOverloadPower", "Current power", "kW");
+    add("sensor.load_available", "3.47", "availablePower", "Available power", "kW");
+    add("sensor.load_max", "9.5", "maxPower", "Maximum power", "kW");
+    add("sensor.load_locked", "0", "lockedLoads", "Locked loads");
+    add("binary_sensor.load_exceeded", "off", "maxPowerExceeded", "Maximum power exceeded");
+    const loads: Array<[string, string, number, boolean]> = [
+      ["car", "Car charger", 7.4, true],
+      ["water", "Water heater", 3, false],
+      ["floor", "Bathroom floor", 1.2, false],
+    ];
+    loads.forEach(([key, name, power, analog], index) => {
+      const load = { load_id: index, load_name: `Load lock ${name}`, load_power: power, load_analog: analog };
+      add(`binary_sensor.load_${key}_locked`, "off", "lockedLoads", `${name} locked`, undefined, load);
+      add(`binary_sensor.load_${key}_active`, key === "water" ? "on" : "off", "statusLoads", `${name} running`, undefined, load);
+      if (analog) add(`binary_sensor.load_${key}_reduced`, "off", "reducedLoads", `${name} reduced`, undefined, load);
+    });
+  }
+
+  // --- Simulation --------------------------------------------------------------
+
+  private simulate(): void {
+    this.tick++;
+    for (const id of Object.keys(this.states)) {
+      if (domainOf(id) === "climate") this.simulateClimate(id);
+      if (domainOf(id) === "cover") this.simulateCover(id);
+    }
+    if (this.tick % 2 === 0) this.updateLoads();
+  }
+
+  private simulateClimate(id: string): void {
+    const { state, attributes: a } = this.states[id];
+    const current = Number(a.current_temperature);
+    const target = Number(a.temperature);
+    const shedding = this.states[`${id.replace("climate.", "sensor.")}_override_reason`]?.state === "Load shedding";
+    const heating = state !== "off" && !shedding && current < target - 0.05;
+    // Slow enough to watch: a tenth of a degree every few seconds.
+    const step = this.tick % 4 ? 0 : heating ? 0.1 : current > target + 0.2 ? -0.1 : 0;
+    const action = state === "off" ? "off" : heating ? "heating" : "idle";
+    if (step || action !== a.hvac_action) {
+      this.set(id, state, { current_temperature: round1(current + step), hvac_action: action });
+    }
+    if (id === "climate.bathroom") this.set("sensor.bathroom_heating_power", heating ? "1.2" : "0.0");
+  }
+
+  private simulateCover(id: string): void {
+    const { state, attributes: a } = this.states[id];
+    if (state !== "opening" && state !== "closing") return;
+    const wanted = typeof a.target === "number" ? a.target : state === "opening" ? 100 : 0;
+    const position = Number(a.current_position);
+    const next = position + Math.sign(wanted - position) * Math.min(25, Math.abs(wanted - position));
+    const done = next === wanted;
+    this.set(id, done ? (next === 0 ? "closed" : "open") : state, { current_position: next, ...(done ? { target: null } : {}) });
+  }
+
+  private updateLoads(): void {
+    const wobble = Math.sin(this.tick / 3) * 0.3;
+    const { scenario } = this;
+    const power = scenario === "exceeded" ? 10.2 + wobble / 2 : scenario === "locked" ? 8.6 + wobble : 5.6 + wobble;
+    const set = (id: string, value: string) => this.set(id, value);
+    set("sensor.load_average", power.toFixed(2));
+    set("sensor.load_current", (power + wobble).toFixed(2));
+    set("sensor.load_available", Math.max(0, 9.5 - power).toFixed(2));
+    set("sensor.load_locked", scenario === "normal" ? "0" : scenario === "locked" ? "1" : "2");
+    set("binary_sensor.load_exceeded", scenario === "exceeded" ? "on" : "off");
+    set("binary_sensor.load_water_locked", scenario === "normal" ? "off" : "on");
+    set("binary_sensor.load_water_active", scenario === "normal" ? "on" : "off");
+    set("binary_sensor.load_floor_locked", scenario === "exceeded" ? "on" : "off");
+    set("binary_sensor.load_car_active", scenario === "normal" ? "off" : "on");
+    set("binary_sensor.load_car_reduced", scenario === "normal" ? "off" : "on");
+  }
+
+  private set(id: string, state: string, attributes?: Attributes): void {
+    const old = this.states[id];
+    if (!old || (!attributes && old.state === state)) return;
+    const now = new Date().toISOString();
+    this.states = {
+      ...this.states,
+      [id]: {
+        ...old,
+        state,
+        attributes: { ...old.attributes, ...attributes },
+        last_changed: old.state === state ? old.last_changed : now,
+        last_updated: now,
+      },
+    };
+    this.changed();
+  }
+
+  private changed(): void {
+    if (this.queued) return;
+    this.queued = true;
+    queueMicrotask(() => {
+      this.queued = false;
+      for (const listener of this.listeners) listener();
+      for (const render of this.templates) render();
+    });
+  }
+
+  // --- Services ----------------------------------------------------------------
+
+  private callService = async (domain: string, service: string, data: Data = {}): Promise<unknown> => {
+    for (const listener of this.callListeners) listener({ domain, service, data });
+    const ids = ([] as string[]).concat((data.entity_id as string | string[] | undefined) ?? []);
+    // A real house answers after a moment.
+    await new Promise((resolve) => window.setTimeout(resolve, 120));
+    for (const id of ids) if (this.states[id]) this.apply(domainOf(id), service, id, data);
+    return undefined;
+  };
+
+  private apply(domain: string, service: string, id: string, data: Data): void {
+    const { state, attributes: a } = this.states[id];
+    if (service === "toggle") service = state === "on" ? "turn_off" : "turn_on";
+    switch (domain) {
+      case "light":
+        this.applyLight(id, service, data);
+        return;
+      case "climate":
+        if (service === "set_temperature") this.set(id, state === "off" ? "auto" : state, { temperature: data.temperature, preset_mode: null });
+        if (service === "set_preset_mode")
+          this.set(id, state === "off" ? "auto" : state, { preset_mode: data.preset_mode, temperature: PRESET_TARGET[String(data.preset_mode)] });
+        if (service === "set_hvac_mode") this.set(id, String(data.hvac_mode), {});
+        if (service === "turn_on" || service === "turn_off") this.set(id, service === "turn_on" ? "auto" : "off", {});
+        this.simulateClimate(id);
+        return;
+      case "cover": {
+        const position = service === "set_cover_position" ? Number(data.position) : service === "open_cover" ? 100 : 0;
+        if (service === "stop_cover") this.set(id, Number(a.current_position) === 0 ? "closed" : "open", { target: null });
+        else if (position !== Number(a.current_position))
+          this.set(id, position > Number(a.current_position) ? "opening" : "closing", { target: position });
+        return;
+      }
+      case "lock":
+        this.set(id, service === "lock" ? "locked" : "unlocked");
+        return;
+      case "select":
+        this.set(id, String(data.option));
+        return;
+      case "number":
+        this.set(id, String(data.value));
+        return;
+      case "fan":
+        if (service === "set_percentage") this.set(id, Number(data.percentage) ? "on" : "off", { percentage: data.percentage });
+        else if (service === "set_preset_mode") this.set(id, "on", { preset_mode: data.preset_mode });
+        else this.set(id, service === "turn_on" ? "on" : "off", { percentage: service === "turn_on" ? 67 : 0 });
+        return;
+      case "media_player":
+        if (service === "volume_set") this.set(id, state, { volume_level: data.volume_level });
+        else if (service === "select_source") this.set(id, "playing", { source: data.source });
+        else this.set(id, service === "turn_on" ? "playing" : "off");
+        return;
+      case "scene":
+        this.set(id, new Date().toISOString());
+        if (id === "scene.movie_night") this.applyLight("light.living_room", "turn_on", { effect: "Cinema" });
+        return;
+      case "button":
+        this.set(id, new Date().toISOString());
+        return;
+      default:
+        if (service === "turn_on" || service === "turn_off") this.set(id, service === "turn_on" ? "on" : "off");
+    }
+  }
+
+  private applyLight(id: string, service: string, data: Data): void {
+    const { attributes: a, state } = this.states[id];
+    if (Array.isArray(a.entity_id)) {
+      for (const member of a.entity_id as string[]) this.applyLight(member, service, data);
+      return;
+    }
+    const pct = typeof data.brightness_pct === "number" ? data.brightness_pct : null;
+    const circuits = this.circuits[id];
+    if (circuits) {
+      // A controller: turning on starts its default mood, brightness is the master.
+      const mood = service === "turn_off" ? "Off" : typeof data.effect === "string" ? data.effect : state === "on" ? String(a.effect ?? "Day") : "Day";
+      const on = mood !== "Off";
+      const level = pct ?? (data.effect || state !== "on" ? (MOOD_LEVEL[mood] ?? 100) : Math.round(Number(a.brightness ?? 255) / 2.55));
+      this.set(id, on ? "on" : "off", { effect: on ? mood : null, selected_scene: mood, brightness: on ? Math.round(level * 2.55) : null });
+      for (const circuit of circuits) {
+        this.set(circuit, on ? "on" : "off", "brightness" in this.states[circuit].attributes ? { brightness: on ? Math.round(level * 2.55) : null } : {});
+      }
+    } else {
+      const on = service !== "turn_off";
+      const change: Attributes = {};
+      if ("brightness" in a) change.brightness = on ? (pct !== null ? Math.round(pct * 2.55) : (a.brightness ?? 255)) : null;
+      if (Array.isArray(data.hs_color)) {
+        const [h, s] = data.hs_color as number[];
+        Object.assign(change, { color_mode: "hs", hs_color: [h, s], rgb_color: hsToRgb(h, s), color_temp_kelvin: null });
+      }
+      if (typeof data.color_temp_kelvin === "number") {
+        Object.assign(change, { color_mode: "color_temp", color_temp_kelvin: data.color_temp_kelvin, hs_color: null, rgb_color: null });
+      }
+      this.set(id, on ? "on" : "off", change);
+      const controller = Object.keys(this.circuits).find((key) => this.circuits[key].includes(id));
+      if (controller) {
+        const members = this.circuits[controller].map((key) => this.states[key]).filter((item) => item.state === "on");
+        const levels = members.map((item) => Number(item.attributes.brightness ?? 255));
+        const old = this.states[controller].attributes;
+        const mood = members.length ? (old.effect ?? "Day") : "Off";
+        this.set(controller, members.length ? "on" : "off", {
+          effect: members.length ? mood : null,
+          selected_scene: mood,
+          brightness: members.length ? Math.max(...levels) : null,
+        });
+      }
+    }
+    this.updateGroup();
+  }
+
+  private updateGroup(): void {
+    const group = this.states["light.all_rooms"];
+    if (!group) return;
+    const on = (group.attributes.entity_id as string[]).map((id) => this.states[id]).filter((item) => item.state === "on");
+    const average = on.reduce((sum, item) => sum + Number(item.attributes.brightness ?? 255), 0) / (on.length || 1);
+    this.set("light.all_rooms", on.length ? "on" : "off", {
+      supported_color_modes: ["brightness"],
+      color_mode: "brightness",
+      brightness: on.length ? Math.round(average) : null,
+    });
+  }
+
+  // --- History and templates ---------------------------------------------------
+
+  private callWS = async (message: Data): Promise<unknown> => {
+    if (message.type === "history/history_during_period") {
+      const [id] = message.entity_ids as string[];
+      return { [id]: this.history(id, Date.parse(String(message.start_time))) };
+    }
+    if (message.type === "recorder/statistic_during_period") return { change: 4.8 };
+    throw new Error("Not part of the demo");
+  };
+
+  /** Eco at night, comfort from six, the room following slowly. */
+  private history(id: string, from: number): Array<{ s: string; a: Attributes; lu: number }> {
+    const now = this.states[id];
+    if (!now) return [];
+    const rows: Array<{ s: string; a: Attributes; lu: number }> = [];
+    let current = 20;
+    const end = Date.now();
+    for (let t = from; t < end; t += 10 * 60_000) {
+      const hour = new Date(t).getHours();
+      const comfort = hour >= 6 && hour < 23;
+      const target = comfort ? 22 : 19;
+      current += Math.max(-0.06, Math.min(0.16, (target - current) * 0.2));
+      rows.push({ s: "auto", a: { current_temperature: round1(current), temperature: target, preset_mode: PRESETS[comfort ? 0 : 1], hvac_action: current < target - 0.1 ? "heating" : "idle" }, lu: t / 1000 });
+    }
+    // The last hour leads up to the present temperature.
+    const last = Number(now.attributes.current_temperature);
+    for (const row of rows) {
+      const minutes = (end / 1000 - row.lu) / 60;
+      if (minutes < 90) row.a = { ...row.a, current_temperature: round1(last - (minutes / 90) * 0.9) };
+    }
+    return rows;
+  }
+
+  private connection = {
+    subscribeMessage: async <T>(callback: (message: T) => void, message: Data): Promise<() => void> => {
+      let previous: string | undefined;
+      const render = () => {
+        const result = this.renderTemplate(String(message.template), (message.variables ?? {}) as Data);
+        if (result === previous) return;
+        previous = result;
+        callback({ result } as T);
+      };
+      render();
+      this.templates.add(render);
+      return () => this.templates.delete(render);
+    },
+  };
+
+  /** The little bit of Jinja the examples need: states(), state_attr() and a one-line if. */
+  private renderTemplate(template: string, variables: Data): string {
+    const value = (text: string): string => {
+      const source = text.trim();
+      const choice = source.match(/^(.+?)\s+if\s+(.+?)\s*==\s*(.+?)\s+else\s+(.+)$/);
+      if (choice) return value(choice[2]) === value(choice[3]) ? value(choice[1]) : value(choice[4]);
+      const quoted = source.match(/^(['"])(.*)\1$/);
+      if (quoted) return quoted[2];
+      const argument = (arg: string) => (/^['"]/.test(arg) ? arg.slice(1, -1) : String(variables[arg] ?? ""));
+      const states = source.match(/^states\(\s*([^),]+?)\s*\)$/);
+      if (states) return this.states[argument(states[1])]?.state ?? "unknown";
+      const attribute = source.match(/^state_attr\(\s*([^),]+?)\s*,\s*([^),]+?)\s*\)$/);
+      if (attribute) return String(this.states[argument(attribute[1])]?.attributes[argument(attribute[2])] ?? "None");
+      return source in variables ? String(variables[source]) : "";
+    };
+    return template.replace(/\{\{(.+?)\}\}/gs, (_all, inner: string) => value(inner)).replace(/\{%.*?%\}/gs, "").trim();
+  }
+
+  // --- Formatting --------------------------------------------------------------
+
+  private formatState = (stateObj: HassEntityState, state = stateObj.state): string => {
+    const unit = stateObj.attributes.unit_of_measurement;
+    if (unit) return `${state} ${unit}`;
+    if (stateObj.attributes.device_class === "moisture") return state === "on" ? "Wet" : "Dry";
+    return STATE_NAMES[state] ?? state;
+  };
+
+  private formatAttribute = (stateObj: HassEntityState, attribute: string, value?: unknown): string => {
+    const raw = value ?? stateObj.attributes[attribute];
+    if (attribute === "brightness" && typeof raw === "number") return `${Math.round(raw / 2.55)} %`;
+    if (attribute === "current_position" || attribute === "percentage") return `${raw} %`;
+    if (attribute.endsWith("temperature")) return `${raw} °C`;
+    if (attribute === "current_humidity") return `${raw} %`;
+    return String(raw ?? "");
+  };
+}
+
+const LOCALE = { language: "en" };
+const DARK = { darkMode: true };
+const LIGHT = { darkMode: false };
+
+function hsToRgb(h: number, s: number): [number, number, number] {
+  const f = (n: number) => {
+    const k = (n + h / 60) % 6;
+    return Math.round(255 * (1 - (s / 100) * Math.max(0, Math.min(k, 4 - k, 1))));
+  };
+  return [f(5), f(3), f(1)];
+}

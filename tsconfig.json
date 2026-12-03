@@ -13,5 +13,6 @@
     "isolatedModules": true,
     "types": []
   },
-  "include": ["src", "test"]
+  "include": ["src", "test", "demo/*.ts"],
+  "exclude": ["demo/vite.config.ts"]
 }

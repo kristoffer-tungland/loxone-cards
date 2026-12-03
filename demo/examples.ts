@@ -1,0 +1,295 @@
+/** What the page shows: the cards, their options and the examples to start from. */
+
+import type { LovelaceCardConfig } from "../src/types";
+import { LOAD_MANAGER_DEVICE, type House } from "./house";
+
+type Config = LovelaceCardConfig;
+
+export interface Field {
+  key: string;
+  label: string;
+  type: "select" | "boolean" | "text" | "checks";
+  /** [value, label] */
+  options?: Array<[string, string]>;
+  /** Left out of the YAML at this value. */
+  default?: unknown;
+  placeholder?: string;
+  wide?: boolean;
+  when?: (config: Config) => boolean;
+}
+
+export interface Playground {
+  id: string;
+  title: string;
+  text: string;
+  fields: Field[];
+  examples: Array<{ label: string; config: Config }>;
+  /** Changes to the simulated house, offered beside the preview. */
+  situations?: Array<{ label: string; run: (house: House, config: Config) => void }>;
+}
+
+const layout = (...values: Array<[string, string]>): Field => ({
+  key: "layout",
+  label: "Layout",
+  type: "select",
+  options: values,
+});
+const FULL: [string, string] = ["full", "Full"];
+const TILE: [string, string] = ["tile", "Tile"];
+const ROW: [string, string] = ["row", "Row"];
+const isLayout = (...names: string[]) => (config: Config) => names.includes(String(config.layout));
+
+const NAME: Field = { key: "name", label: "Name", type: "text", placeholder: "Default" };
+const ROOMS: Array<[string, string]> = [
+  ["kitchen", "Kitchen"],
+  ["living_room", "Living room"],
+  ["bathroom", "Bathroom"],
+  ["bedroom", "Bedroom"],
+  ["hallway", "Hallway"],
+];
+const rooms = (domain: string): Array<[string, string]> => ROOMS.map(([id, label]) => [`${domain}.${id}`, label]);
+
+const COLORS: Array<[string, string]> = [
+  ["", "Default"],
+  ...["red", "pink", "purple", "indigo", "blue", "cyan", "teal", "green", "amber", "orange"].map(
+    (name): [string, string] => [name, name.charAt(0).toUpperCase() + name.slice(1)],
+  ),
+];
+
+const CONTROL_ENTITIES: Array<[string, string]> = [
+  ["", "None"],
+  ["cover.garage_door", "Garage door"],
+  ["cover.living_room_blinds", "Blinds"],
+  ["switch.coffee_machine", "Coffee machine"],
+  ["switch.ventilation", "Ventilation"],
+  ["select.house_mode", "House mode"],
+  ["select.fan_speed", "Fan speed"],
+  ["fan.bathroom", "Bathroom fan"],
+  ["light.living_room", "Living room lights"],
+  ["climate.bathroom", "Bathroom heating"],
+  ["media_player.living_room", "Speaker"],
+  ["number.doorbell_volume", "Doorbell volume"],
+  ["scene.movie_night", "Movie night"],
+  ["button.doorbell", "Doorbell"],
+  ["lock.front_door", "Front door"],
+  ["sensor.outside_temperature", "Outside temperature"],
+  ["sensor.power_price", "Power price"],
+  ["sensor.water_meter", "Water meter"],
+];
+
+const CONTROL = "custom:loxone-control-card";
+const LIGHT = "custom:loxone-light-controller-card";
+const OVERVIEW = "custom:loxone-light-overview-card";
+const ROOM = "custom:loxone-room-controller-card";
+const LOADS = "custom:loxone-load-manager-card";
+
+export const PLAYGROUNDS: Playground[] = [
+  {
+    id: "control",
+    title: "Control",
+    text: "The general-purpose card. Any entity, or none: an icon, a title, a status and the buttons you choose. Start from an example and change it.",
+    fields: [
+      { key: "entity", label: "Entity", type: "select", options: CONTROL_ENTITIES, default: "" },
+      layout(TILE, ROW, ["button", "Button"]),
+      NAME,
+      { key: "icon", label: "Icon", type: "text", placeholder: "mdi:…" },
+      { key: "color", label: "Color when active", type: "select", options: COLORS, default: "" },
+      { key: "label", label: "Label, top right", type: "text", when: isLayout("tile") },
+      {
+        key: "controls",
+        label: "Controls",
+        type: "checks",
+        options: [
+          ["toggle", "Switch"],
+          ["push", "Push button"],
+          ["slider", "Slider"],
+          ["plus_minus", "− / +"],
+          ["up_down", "Up / down"],
+          ["select", "Dropdown"],
+        ],
+        when: (config) => Boolean(config.entity) && config.layout !== "button",
+      },
+      {
+        key: "dropdown_entity",
+        label: "Dropdown for another entity",
+        type: "select",
+        options: [
+          ["", "None"],
+          ["select.fan_speed", "Fan speed"],
+          ["select.house_mode", "House mode"],
+          ["fan.bathroom", "Bathroom fan"],
+          ["light.living_room", "Living room moods"],
+          ["climate.bathroom", "Bathroom heating"],
+        ],
+        default: "",
+        when: isLayout("tile", "row"),
+      },
+      { key: "status", label: "Status text or template", type: "text", placeholder: "{{ states(entity) }}" },
+    ],
+    examples: [
+      { label: "Garage door", config: { type: CONTROL, entity: "cover.garage_door", layout: "tile" } },
+      { label: "House mode", config: { type: CONTROL, entity: "select.house_mode", layout: "tile", icon: "mdi:home", color: "green" } },
+      {
+        label: "Switch + fan speed",
+        config: { type: CONTROL, entity: "switch.ventilation", layout: "tile", color: "purple", dropdown_entity: "select.fan_speed", dropdown_icon: "mdi:fan" },
+      },
+      { label: "Dimmer and moods", config: { type: CONTROL, entity: "light.living_room", layout: "tile", controls: ["slider", "toggle", "select"] } },
+      {
+        label: "Thermostat",
+        config: { type: CONTROL, entity: "climate.bathroom", layout: "tile", name: "Heating", controls: ["plus_minus"], dropdown_entity: "climate.bathroom", dropdown_attribute: "preset_mode", dropdown_icon: "mdi:home-thermometer" },
+      },
+      {
+        label: "Own buttons",
+        config: {
+          type: CONTROL,
+          layout: "tile",
+          name: "Scenes",
+          icon: "mdi:party-popper",
+          color: "pink",
+          buttons: [
+            { entity: "scene.movie_night", color: "indigo" },
+            { entity: "switch.party_mode", color: "pink" },
+            { name: "Doorbell", icon: "mdi:bell", tap_action: { action: "perform-action", perform_action: "button.press", target: { entity_id: "button.doorbell" } } },
+          ],
+        },
+      },
+      {
+        label: "Mode buttons",
+        config: {
+          type: CONTROL,
+          entity: "select.house_mode",
+          layout: "tile",
+          controls: [],
+          icon: "mdi:home",
+          buttons: ["Day", "Night"].map((option) => ({
+            name: option,
+            active_states: option,
+            tap_action: { action: "perform-action", perform_action: "select.select_option", target: { entity_id: "select.house_mode" }, data: { option } },
+          })),
+        },
+      },
+      {
+        label: "Sensor",
+        config: { type: CONTROL, entity: "sensor.water_meter", layout: "row", color: "blue", state_content: ["state", "total"] },
+      },
+      {
+        label: "Template",
+        config: { type: CONTROL, entity: "sensor.power_price", layout: "row", color: "{{ 'red' if state_attr(entity, 'level') == 'high' else 'green' }}", status: "{{ states(entity) }} kr • {{ states('sensor.outside_temperature') }}°" },
+      },
+      { label: "Navigation", config: { type: CONTROL, layout: "button", name: "Living room", icon: "mdi:sofa", tap_action: { action: "navigate", navigation_path: "/lovelace/living-room" } } },
+    ],
+  },
+  {
+    id: "lights",
+    title: "Light Controller",
+    text: "A Loxone lighting controller with its moods and circuits. Open the full layout and choose More to reach the circuits; the living room has an LED strip with a color picker.",
+    fields: [
+      { key: "entity", label: "Room", type: "select", options: rooms("light") },
+      layout(TILE, ROW, FULL),
+      {
+        key: "controls",
+        label: "Controls",
+        type: "select",
+        options: [["toggle", "Switch"], ["slider", "Slider"], ["both", "Both"]],
+        default: "toggle",
+        when: isLayout("tile", "row"),
+      },
+      NAME,
+      { key: "show_moods", label: "Show the mood button", type: "boolean", default: true, when: isLayout("tile", "row") },
+    ],
+    examples: [
+      { label: "Full", config: { type: LIGHT, entity: "light.living_room", layout: "full" } },
+      { label: "Tile", config: { type: LIGHT, entity: "light.living_room", layout: "tile", controls: "both" } },
+      { label: "Row", config: { type: LIGHT, entity: "light.kitchen", layout: "row", controls: "slider" } },
+    ],
+  },
+  {
+    id: "overview",
+    title: "Light Overview",
+    text: "A light group, room by room: all on, all off, and the mood of every room. The chevron opens a room inside the card.",
+    fields: [
+      layout(FULL, TILE, ROW),
+      {
+        key: "controls",
+        label: "Controls",
+        type: "select",
+        options: [["none", "None"], ["toggle", "Switch"], ["slider", "Slider"], ["both", "Both"]],
+        default: "none",
+      },
+      NAME,
+      { key: "show_moods", label: "Show the mood buttons", type: "boolean", default: false },
+    ],
+    examples: [
+      { label: "Rooms", config: { type: OVERVIEW, entity: "light.all_rooms", layout: "full" } },
+      { label: "With moods", config: { type: OVERVIEW, entity: "light.all_rooms", layout: "full", show_moods: true } },
+      { label: "With sliders", config: { type: OVERVIEW, entity: "light.all_rooms", layout: "full", controls: "slider" } },
+      { label: "Tile", config: { type: OVERVIEW, entity: "light.all_rooms", layout: "tile", show_moods: true } },
+    ],
+  },
+  {
+    id: "room",
+    title: "Room Controller",
+    text: "The intelligent room controller: temperature, operating and timer modes, and insights from history such as the time to target. The rooms warm up while you watch.",
+    fields: [
+      { key: "entity", label: "Room", type: "select", options: rooms("climate") },
+      layout(FULL, TILE, ROW),
+      NAME,
+      { key: "show_insights", label: "Show insights", type: "boolean", default: true, when: isLayout("full") },
+    ],
+    examples: [
+      {
+        label: "Full",
+        config: { type: ROOM, entity: "climate.bathroom", layout: "full", heating_power: "sensor.bathroom_heating_power", heating_energy: "sensor.bathroom_heating_energy" },
+      },
+      { label: "Tile", config: { type: ROOM, entity: "climate.bathroom", layout: "tile" } },
+      { label: "Row", config: { type: ROOM, entity: "climate.bathroom", layout: "row" } },
+    ],
+    situations: [
+      { label: "Heating", run: (house, config) => { house.setRoomSituation(String(config.entity), "None"); house.setHeating(String(config.entity), true); } },
+      { label: "At target", run: (house, config) => { house.setRoomSituation(String(config.entity), "None"); house.setHeating(String(config.entity), false); } },
+      { label: "Window open", run: (house, config) => house.setRoomSituation(String(config.entity), "Window Open") },
+      { label: "Locked by load management", run: (house, config) => house.setRoomSituation(String(config.entity), "Load shedding") },
+    ],
+  },
+  {
+    id: "loads",
+    title: "Load Manager",
+    text: "The power drawn against the limit, what is still available, and the state of every load.",
+    fields: [
+      layout(FULL, TILE, ROW),
+      { key: "title", label: "Title", type: "text", placeholder: "Default" },
+      { key: "show_loads", label: "Show loads", type: "boolean", default: true, when: isLayout("full") },
+      { key: "shorten_names", label: "Shorten load names", type: "boolean", default: true, when: isLayout("full") },
+    ],
+    examples: [
+      { label: "Full", config: { type: LOADS, device: LOAD_MANAGER_DEVICE, layout: "full" } },
+      { label: "Tile", config: { type: LOADS, device: LOAD_MANAGER_DEVICE, layout: "tile" } },
+      { label: "Row", config: { type: LOADS, device: LOAD_MANAGER_DEVICE, layout: "row" } },
+    ],
+    situations: [
+      { label: "Normal", run: (house) => house.setLoadScenario("normal") },
+      { label: "A load locked", run: (house) => house.setLoadScenario("locked") },
+      { label: "Over the limit", run: (house) => house.setLoadScenario("exceeded") },
+    ],
+  },
+];
+
+/** The house at the top of the page: three sections of a dashboard. */
+export const HOUSE: Config[][] = [
+  [
+    { type: OVERVIEW, entity: "light.all_rooms", layout: "full", show_moods: true },
+    { type: LIGHT, entity: "light.living_room", layout: "row", controls: "slider" },
+  ],
+  [{ type: ROOM, entity: "climate.bathroom", layout: "full", heating_power: "sensor.bathroom_heating_power" }],
+  [
+    { type: CONTROL, entity: "cover.garage_door", layout: "tile" },
+    { type: CONTROL, entity: "select.house_mode", layout: "tile", icon: "mdi:home", color: "green" },
+    { type: CONTROL, entity: "switch.ventilation", layout: "tile", color: "purple", dropdown_entity: "select.fan_speed", dropdown_icon: "mdi:fan" },
+    { type: LOADS, device: LOAD_MANAGER_DEVICE, layout: "tile" },
+    { type: ROOM, entity: "climate.bedroom", layout: "tile" },
+    { type: LIGHT, entity: "light.kitchen", layout: "tile", controls: "both" },
+    { type: CONTROL, entity: "sensor.water_meter", layout: "row", color: "blue", state_content: ["state", "total"] },
+    { type: CONTROL, entity: "switch.coffee_machine", layout: "row", color: "orange" },
+    { type: CONTROL, entity: "media_player.living_room", layout: "row", color: "pink", controls: ["slider", "select"] },
+  ],
+];

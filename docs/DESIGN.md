@@ -130,6 +130,7 @@ src/
   <card>/model.ts     pure logic: view model, parsing, analysis — no Lit, unit tested
   <card>/card.ts      Lit element: render + styles
   <card>/editor.ts    ha-form schema
+demo/                 the demo page: house.ts (entities and services), examples.ts (cards and options)
 test/<card>.test.ts   vitest on the model, with entities shaped like the real PyLoxone ones
 ```
 
@@ -154,4 +155,5 @@ Never give a lock, an alarm or a moving part a control or a tap that nobody conf
 - [ ] Theme colours, Loxone colour meanings (§2), dark and light checked.
 - [ ] Taps open more-info; choices open menus/popovers; − / + debounced.
 - [ ] Editor with HA pickers, `name` via `entity_name`, `getStubConfig`.
+- [ ] In the demo page (`demo/examples.ts`), with its entities in `demo/house.ts`.
 - [ ] en + nb strings, README section with a screenshot, release.
