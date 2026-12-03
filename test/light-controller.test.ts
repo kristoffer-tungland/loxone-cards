@@ -9,6 +9,7 @@ import {
   kelvinFromY,
   kelvinToRgb,
   pointFromHs,
+  stepBrightness,
   yFromKelvin,
 } from "../src/light-controller/model";
 import type { HassEntityState, HomeAssistant } from "../src/types";
@@ -199,5 +200,20 @@ describe("colour", () => {
     expect(b).toBeLessThan(200); // warm
     const cool = kelvinToRgb(6500);
     expect(cool[2]).toBeGreaterThan(240);
+  });
+});
+
+describe("stepBrightness", () => {
+  it("goes to the next five percent", () => {
+    expect(stepBrightness(40, 1)).toBe(45);
+    expect(stepBrightness(40, -1)).toBe(35);
+    expect(stepBrightness(38, 1)).toBe(40);
+    expect(stepBrightness(38, -1)).toBe(35);
+  });
+  it("stays between 1 and 100 percent", () => {
+    expect(stepBrightness(100, 1)).toBe(100);
+    expect(stepBrightness(5, -1)).toBe(1);
+    expect(stepBrightness(1, 1)).toBe(5);
+    expect(stepBrightness(0, 1)).toBe(5);
   });
 });

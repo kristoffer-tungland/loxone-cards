@@ -15,6 +15,7 @@ import {
   kelvinFromY,
   kelvinToRgb,
   pointFromHs,
+  stepBrightness,
   yFromKelvin,
   type LightView,
 } from "./model";
@@ -24,6 +25,11 @@ import { renderSwitch, switchStyles } from "./switch";
 
 export const LC_CARD_TAG = "loxone-light-controller-card";
 export const LC_EDITOR_TAG = "loxone-light-controller-card-editor";
+
+/** Several presses on a sun make one change. */
+const STEP_MS = 400;
+/** Then the new value stands until the light has had time to report back. */
+const SETTLE_MS = 1500;
 
 export type LightControls = "toggle" | "slider" | "both";
 
@@ -73,6 +79,7 @@ export class LoxoneLightControllerCard extends LitElement {
   private _grid = new GridSnapper(this);
   private _rowSize = new RowSize(this);
   private _press = new TapHold();
+  private _stepTimer?: number;
 
   static getConfigElement(): HTMLElement {
     return document.createElement(LC_EDITOR_TAG);
@@ -118,6 +125,8 @@ export class LoxoneLightControllerCard extends LitElement {
     super.disconnectedCallback();
     this._grid.disconnect();
     this._press.cancel();
+    window.clearTimeout(this._stepTimer);
+    this._drag = {};
   }
 
   protected updated(): void {
@@ -159,6 +168,7 @@ export class LoxoneLightControllerCard extends LitElement {
   }
 
   private _toggle(view: LightView): void {
+    this._dropStep(view.entityId);
     // Off switches the controller to its "Off" mood; on starts its default mood.
     this._call(view.on ? "turn_off" : "turn_on");
   }
@@ -172,6 +182,7 @@ export class LoxoneLightControllerCard extends LitElement {
   private _selectMood(view: LightView, mood: string): void {
     closeMoodMenu(this.shadowRoot);
     if (mood === view.mood) return;
+    this._dropStep(view.entityId);
     this._call("turn_on", { effect: mood });
   }
 
@@ -282,10 +293,13 @@ export class LoxoneLightControllerCard extends LitElement {
       on,
       available,
       label: this._t("lc_brightness"),
-      drag: (pct) => (this._drag = { ...this._drag, [entityId]: pct }),
+      drag: (pct) => {
+        // The slider takes over from a step not sent yet.
+        if (entityId === this._config?.entity) window.clearTimeout(this._stepTimer);
+        this._drag = { ...this._drag, [entityId]: pct };
+      },
       release: (service, data) => {
-        const { [entityId]: _released, ...rest } = this._drag;
-        this._drag = rest;
+        this._endDrag(entityId);
         this._call(service, data, entityId);
       },
     });
@@ -373,18 +387,50 @@ export class LoxoneLightControllerCard extends LitElement {
     `;
   }
 
-  /** Master brightness: the controller's own brightness, between two suns. */
+  /** A press on a sun: a small step, sent after a short pause. */
+  private _stepMaster(view: LightView, direction: 1 | -1): void {
+    const id = view.entityId;
+    const pct = stepBrightness(this._drag[id] ?? view.brightness ?? 0, direction);
+    this._drag = { ...this._drag, [id]: pct };
+    window.clearTimeout(this._stepTimer);
+    this._stepTimer = window.setTimeout(() => {
+      this._call("turn_on", { brightness_pct: pct }, id);
+      this._stepTimer = window.setTimeout(() => this._endDrag(id), SETTLE_MS);
+    }, STEP_MS);
+  }
+
+  /** A mood or the switch replaces a step that is not sent yet. */
+  private _dropStep(entityId: string): void {
+    window.clearTimeout(this._stepTimer);
+    this._endDrag(entityId);
+  }
+
+  /** Back to the brightness the light reports. */
+  private _endDrag(entityId: string): void {
+    const { [entityId]: _released, ...rest } = this._drag;
+    this._drag = rest;
+  }
+
+  /** Master brightness: the controller's own brightness, between two suns that step it. */
   private _renderMaster(view: LightView) {
-    const value = this._drag[view.entityId] ?? view.brightness;
+    const pending = this._drag[view.entityId];
+    const value = pending ?? view.brightness;
+    const on = view.on || pending > 0;
+    const sun = (direction: 1 | -1) => html`<button
+      class="sun ${direction > 0 ? "big" : ""}"
+      aria-label=${this._t(direction > 0 ? "lc_brighter" : "lc_dimmer")}
+      ?disabled=${!view.available || (direction > 0 ? on && value === 100 : !on || (value ?? 0) <= 1)}
+      @click=${() => this._stepMaster(view, direction)}
+    >
+      <ha-icon icon="mdi:white-balance-sunny"></ha-icon>
+    </button>`;
     return html`<div class="circuit master">
       <div class="circuit-head">
         <span class="circuit-name">${this._t("lc_master")}</span>
-        <span class="circuit-value">${view.on && value !== null ? `${value} %` : this._t("lc_off")}</span>
+        <span class="circuit-value">${on && value !== null ? `${value} %` : this._t("lc_off")}</span>
       </div>
       <div class="sun-slider">
-        <ha-icon class="sun" icon="mdi:white-balance-sunny"></ha-icon>
-        ${this._sliderFor(view.entityId, view.brightness, view.on, view.available)}
-        <ha-icon class="sun big" icon="mdi:white-balance-sunny"></ha-icon>
+        ${sun(-1)}${this._sliderFor(view.entityId, view.brightness, on, view.available)}${sun(1)}
       </div>
     </div>`;
   }
@@ -1035,8 +1081,32 @@ export class LoxoneLightControllerCard extends LitElement {
       color: var(--secondary-text-color);
     }
     .sun-slider .sun {
+      all: unset;
+      box-sizing: border-box;
       flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      /* Room for a finger, without moving the icon. */
+      width: 36px;
+      height: 40px;
+      margin: 0 -9px;
+      border-radius: 10px;
+      cursor: pointer;
       --mdc-icon-size: 18px;
+    }
+    .sun-slider .sun.big {
+      margin: 0 -5px;
+    }
+    .sun-slider .sun:active:not(:disabled) {
+      color: var(--lx-light);
+    }
+    .sun-slider .sun:focus-visible {
+      outline: 2px solid var(--primary-color);
+    }
+    .sun-slider .sun:disabled {
+      opacity: 0.4;
+      cursor: default;
     }
     .sun-slider .sun.big {
       --mdc-icon-size: 26px;

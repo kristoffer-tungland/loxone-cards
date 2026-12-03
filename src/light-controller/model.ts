@@ -131,6 +131,15 @@ export function brightnessPct(value: number): number {
 }
 
 /**
+ * The brightness after one press on a sun: to the next multiple of `step`.
+ * Dimming ends at 1 % rather than off.
+ */
+export function stepBrightness(value: number, direction: 1 | -1, step = 5): number {
+  const next = direction > 0 ? (Math.floor(value / step) + 1) * step : (Math.ceil(value / step) - 1) * step;
+  return brightnessPct(next);
+}
+
+/**
  * The light circuits of a controller: the other lights of the same
  * integration on its device that have no moods themselves, in registry order.
  */
