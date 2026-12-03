@@ -17,7 +17,7 @@ type CardElement = HTMLElement & {
   hass?: HomeAssistant;
   layout?: string;
   setConfig(config: Config): void;
-  getGridOptions?(): { columns?: number | "full"; rows?: number | "auto"; min_columns?: number };
+  getGridOptions?(): { columns?: number | "full"; rows?: number | "auto"; min_columns?: number; min_rows?: number };
 };
 
 const REPO = "https://github.com/kristoffer-tungland/loxone-cards";
@@ -44,14 +44,15 @@ function createCard(config: Config): CardElement {
 }
 
 /** A card in its cells of the sections grid. */
-function cell(card: CardElement, columns?: number): HTMLElement {
+function cell(card: CardElement, columns?: number, rows?: number): HTMLElement {
   const options = card.getGridOptions?.() ?? {};
   const wide = columns ?? (typeof options.columns === "number" ? options.columns : 12);
   const element = document.createElement("div");
   element.className = "cell";
   element.style.gridColumn = `span ${wide}`;
-  if (typeof options.rows === "number") {
-    element.style.height = `calc(${options.rows} * (var(--row-height) + var(--row-gap)) - var(--row-gap))`;
+  const high = rows ?? options.rows;
+  if (typeof high === "number") {
+    element.style.height = `calc(${high} * (var(--row-height) + var(--row-gap)) - var(--row-gap))`;
   }
   element.append(card);
   return element;
@@ -63,6 +64,8 @@ class Play {
   private config: Config;
   private example = 0;
   private columns = 12;
+  /** Rows of a card that follows its content; undefined = automatic. */
+  private rows?: number;
   private yaml = "";
   private error = "";
   private card?: CardElement;
@@ -82,6 +85,7 @@ class Play {
       const card = createCard(this.config);
       const options = card.getGridOptions?.() ?? {};
       const min = options.min_columns ?? 1;
+      if (resetColumns) this.rows = undefined;
       if (resetColumns) this.columns = typeof options.columns === "number" ? options.columns : 12;
       this.columns = Math.max(this.columns, min);
       if (this.card) mounted.delete(this.card);
@@ -96,7 +100,7 @@ class Play {
 
   private place(): void {
     const grid = this.host.querySelector(".stage .grid");
-    if (grid && this.card) grid.replaceChildren(cell(this.card, this.columns));
+    if (grid && this.card) grid.replaceChildren(cell(this.card, this.columns, this.rows));
   }
 
   private writeYaml(): void {
@@ -207,7 +211,8 @@ class Play {
 
   private render(): void {
     const { spec } = this;
-    const min = this.card?.getGridOptions?.().min_columns ?? 1;
+    const options = this.card?.getGridOptions?.() ?? {};
+    const min = options.min_columns ?? 1;
     render(
       html`
         <h2>${spec.title}</h2>
@@ -249,6 +254,25 @@ class Play {
                 />
                 <output>${this.columns} columns</output>
               </label>
+              ${options.rows === "auto"
+                ? html`<label>
+                    Height
+                    <input
+                      type="range"
+                      min=${options.min_rows ?? 1}
+                      max="13"
+                      .value=${String(this.rows ?? 13)}
+                      aria-label="Height in rows"
+                      @input=${(ev: Event) => {
+                        const rows = Number((ev.target as HTMLInputElement).value);
+                        this.rows = rows < 13 ? rows : undefined;
+                        this.place();
+                        this.render();
+                      }}
+                    />
+                    <output>${this.rows ? `${this.rows} rows` : "Automatic"}</output>
+                  </label>`
+                : nothing}
             </div>
           </div>
           <div class="panel">

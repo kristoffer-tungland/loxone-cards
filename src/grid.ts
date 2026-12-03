@@ -22,7 +22,8 @@ export function rowsFor(height: number, rowHeight = 56, rowGap = 8): number {
  * Outside a sections view the min-height is removed.
  */
 export function snapToGrid(host: HTMLElement, card: HTMLElement, body: HTMLElement, layout?: string): void {
-  if (layout !== "grid") {
+  // A card on pages has the height the user gave it.
+  if (layout !== "grid" || host.hasAttribute("paged") || host.hasAttribute("fixed-height")) {
     card.style.minHeight = "";
     return;
   }

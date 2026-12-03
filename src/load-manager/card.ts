@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { formatKw, formatNumber, localize } from "../localize";
 import { GridSnapper } from "../grid";
+import { Pager, pagerStyles } from "../pager";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 import {
@@ -50,6 +51,13 @@ export class LoxoneLoadManagerCard extends LitElement {
   private _config?: LoadManagerCardConfig;
   private _grid = new GridSnapper(this);
 
+  private _pager = new Pager(this, {
+    card: "ha-card.lm",
+    body: ".lm-body",
+    items: ".load",
+    pinned: [".gauge", ".available", ".header"],
+  });
+
   constructor() {
     super();
     new RowSize(this);
@@ -96,7 +104,7 @@ export class LoxoneLoadManagerCard extends LitElement {
     // The same cells as the built-in tile card: full width, or 6 x 2 with a feature.
     if (this._config?.layout === "row") return { columns: 12, rows: 1, min_columns: 3, min_rows: 1 };
     if (this._config?.layout === "tile") return { columns: 6, rows: 2, min_columns: 3, min_rows: 2 };
-    return { columns: 12, rows: "auto", min_columns: 6 };
+    return { columns: 12, rows: "auto", min_columns: 6, min_rows: 4 };
   }
 
   protected shouldUpdate(changed: PropertyValues): boolean {
@@ -158,7 +166,7 @@ export class LoxoneLoadManagerCard extends LitElement {
     const instant = barFill(view.instantPower, view.maxPower);
 
     return html`
-      <ha-card class="lm">
+      <ha-card class="lm" @pointerdown=${this._pager.pointerdown} @pointerup=${this._pager.pointerup} @click=${this._pager.click}>
         <div class="lm-body">
         <div class="header">
           <div class="title">${title}</div>
@@ -218,6 +226,7 @@ export class LoxoneLoadManagerCard extends LitElement {
           ? html`<div class="loads">${this._renderLoads(view.loads)}</div>`
           : nothing}
         </div>
+        ${this._pager.template()}
       </ha-card>
     `;
   }
@@ -284,6 +293,7 @@ export class LoxoneLoadManagerCard extends LitElement {
   }
 
   static styles = [
+    pagerStyles,
     css`
     :host {
       --lox-green: var(--success-color, #69c350);

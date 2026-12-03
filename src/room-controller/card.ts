@@ -11,6 +11,7 @@ import {
   type StringKey,
 } from "../localize";
 import { GridSnapper } from "../grid";
+import { Pager, pagerStyles } from "../pager";
 import { closedByButton, showFrom } from "../popover";
 import { RowSize } from "../row-size";
 import { composeName, type NameConfig } from "../name";
@@ -113,6 +114,14 @@ export class LoxoneRoomControllerCard extends LitElement {
   layout?: string;
   private _grid = new GridSnapper(this);
 
+  private _pager = new Pager(this, {
+    card: "ha-card.full",
+    body: ".full-body",
+    items: ".hero, .pills, .alert, .reason, .control, .section-title, .tile",
+    pinned: [".room"],
+    heading: ".section-title",
+  });
+
   constructor() {
     super();
     new RowSize(this);
@@ -167,7 +176,7 @@ export class LoxoneRoomControllerCard extends LitElement {
     // (56 px), two rows (120 px) with a feature; a thermostat card is 12 wide.
     if (layout === "row") return { columns: 12, rows: 1, min_columns: 3, min_rows: 1 };
     if (layout === "tile") return { columns: 6, rows: 2, min_columns: 3, min_rows: 2 };
-    return { columns: 12, rows: "auto", min_columns: 6 };
+    return { columns: 12, rows: "auto", min_columns: 6, min_rows: 4 };
   }
 
   connectedCallback(): void {
@@ -514,7 +523,7 @@ export class LoxoneRoomControllerCard extends LitElement {
 
   private _renderFull(view: RoomView, name: string) {
     return html`
-      <ha-card class="full ${view.activity}">
+      <ha-card class="full ${view.activity}" @pointerdown=${this._pager.pointerdown} @pointerup=${this._pager.pointerup} @click=${this._pager.click}>
         <div class="full-body">
           <div class="room" @click=${() => this._moreInfo(view.entityId)}>${name}</div>
           <div class="hero ${view.activity}" @click=${() => this._moreInfo(view.entityId)}>${this._bigTemp(view.current, "temp-hero")}</div>
@@ -522,6 +531,7 @@ export class LoxoneRoomControllerCard extends LitElement {
           ${this._renderControl(view)}
           ${this._config!.show_insights ? this._renderConditions(view) : nothing}
         </div>
+        ${this._pager.template()}
       </ha-card>
     `;
   }
@@ -772,7 +782,9 @@ export class LoxoneRoomControllerCard extends LitElement {
     `;
   }
 
-  static styles = css`
+  static styles = [
+    pagerStyles,
+    css`
     :host {
       display: block;
       height: 100%;
@@ -823,6 +835,17 @@ export class LoxoneRoomControllerCard extends LitElement {
     .temp-hero .whole {
       font-size: 88px;
       letter-spacing: -2px;
+    }
+    /* On pages: room for the setpoint under it. */
+    :host([paged]) .temp-hero .whole {
+      font-size: 60px;
+    }
+    :host([paged]) .temp-hero .deg {
+      font-size: 36px;
+    }
+    :host([paged]) .temp-hero .decimal {
+      font-size: 25px;
+      margin: 0 0 6px -16px;
     }
     .temp-hero .deg {
       font-size: 52px;
@@ -1368,5 +1391,6 @@ export class LoxoneRoomControllerCard extends LitElement {
     .missing {
       color: var(--secondary-text-color);
     }
-  `;
+  `,
+  ];
 }

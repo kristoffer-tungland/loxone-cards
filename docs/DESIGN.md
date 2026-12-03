@@ -71,6 +71,7 @@ HA's sections grid: 12 columns per section, rows of `--row-height` (56 px) with 
 | `tile` | `columns: 6, rows: 2` (120 px) | tile card with one feature |
 | `row` | `columns: 12, rows: 1` (56 px) | full-width tile card |
 
+- **A full card made lower** than its content (`min_rows: 4`) shows pages, never a scrollbar inside the dashboard (`src/pager.ts`): ‹ dots › at the bottom, or a swipe. The card renders everything and only names its parts: `items` are spread over the pages, `pinned` parts stay on every page while they leave room (least important first), a `heading` stays with what follows. A room opened inside the light overview pages itself.
 - **A row made narrower** in the layout menu (`min_columns: 3`) steps down by its own width (`src/row-size.ts`, `row-size` on the host; shared styles for icon + text + controls):
   - `m` (< 300 px): 36 px controls, the mood button without its chevron; the load manager's bar moves to the bottom edge.
   - `s` (≤ 200 px, half): the text keeps its room. One control with the icon, or two buttons without it; a slider gives way to its switch, the mood button to both, the room controller's − / + to the mode.
@@ -121,6 +122,7 @@ HA's sections grid: 12 columns per section, rows of `--row-height` (56 px) with 
 src/
   index.ts            registers all cards (customElements + window.customCards)
   localize.ts         en + nb strings and number/time formatters (one file for all cards)
+  pager.ts            pages for a full card of limited height
   popover.ts          a button that opens and closes its popover
   row-size.ts         the row layout at reduced widths; tap and hold
   grid.ts             sections-grid sizes and GridSnapper

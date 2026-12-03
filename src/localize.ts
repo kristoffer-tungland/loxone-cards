@@ -3,6 +3,9 @@ import type { HomeAssistant } from "./types";
 const STRINGS = {
   en: {
     average_power: "Average power",
+    page_previous: "Previous page",
+    page_next: "Next page",
+    page_of: "Page {page} of {count}",
     current_power: "Current power",
     instant_power: "now",
     max_power: "Max power",
@@ -169,6 +172,9 @@ const STRINGS = {
   },
   nb: {
     average_power: "Snitteffekt",
+    page_previous: "Forrige side",
+    page_next: "Neste side",
+    page_of: "Side {page} av {count}",
     current_power: "Nåværende effekt",
     instant_power: "nå",
     max_power: "Maks effekt",

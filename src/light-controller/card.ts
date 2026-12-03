@@ -3,6 +3,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { localize, type StringKey } from "../localize";
 import { GridSnapper } from "../grid";
 import { composeName, type NameConfig } from "../name";
+import { Pager, pagerStyles } from "../pager";
 import { closedByButton, showFrom } from "../popover";
 import { RowSize, TapHold, rowSizeStyles } from "../row-size";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
@@ -80,6 +81,13 @@ export class LoxoneLightControllerCard extends LitElement {
   private _rowSize = new RowSize(this);
   private _press = new TapHold();
   private _stepTimer?: number;
+  private _pager = new Pager(this, {
+    card: "ha-card.full",
+    body: ".full-body",
+    items: ".mood-row, .section-title, .section-sub, .circuit-row",
+    pinned: [".footer", ".big-status", ".big-light", ".room", ".master"],
+    heading: ".section-title, .section-sub",
+  });
 
   static getConfigElement(): HTMLElement {
     return document.createElement(LC_EDITOR_TAG);
@@ -115,7 +123,7 @@ export class LoxoneLightControllerCard extends LitElement {
   getGridOptions() {
     // The same cells as the built-in cards: a tile card is one row full width
     // or 6 x 2 with a feature; the full page is 12 wide and follows its content.
-    if (this._config?.layout === "full") return { columns: 12, rows: "auto", min_columns: 6 };
+    if (this._config?.layout === "full") return { columns: 12, rows: "auto", min_columns: 6, min_rows: 4 };
     return this._config?.layout === "row"
       ? { columns: 12, rows: 1, min_columns: 3, min_rows: 1 }
       : { columns: 6, rows: 2, min_columns: 3, min_rows: 2 };
@@ -127,6 +135,10 @@ export class LoxoneLightControllerCard extends LitElement {
     this._press.cancel();
     window.clearTimeout(this._stepTimer);
     this._drag = {};
+  }
+
+  protected willUpdate(): void {
+    this._pager.show(this._page);
   }
 
   protected updated(): void {
@@ -313,11 +325,12 @@ export class LoxoneLightControllerCard extends LitElement {
 
   private _renderFull(view: LightView, name: string) {
     return html`
-      <ha-card class="full ${view.on ? "on" : ""}">
+      <ha-card class="full ${view.on ? "on" : ""}" @pointerdown=${this._pager.pointerdown} @pointerup=${this._pager.pointerup} @click=${this._pager.click}>
         <div class="full-body">
           ${this._page === "circuits" ? this._renderCircuitsPage(view) : this._renderMoodsPage(view, name)}
         </div>
         ${this._renderColorPopover()}
+        ${this._pager.template()}
       </ha-card>
     `;
   }
@@ -624,6 +637,7 @@ export class LoxoneLightControllerCard extends LitElement {
   }
 
   static styles = [
+    pagerStyles,
     sliderStyles,
     switchStyles,
     moodStyles,
@@ -783,6 +797,15 @@ export class LoxoneLightControllerCard extends LitElement {
     }
     .big-light .icon {
       --mdc-icon-size: 40px;
+    }
+    /* On pages: room for the brightness beside it. */
+    :host([paged]) .big-light {
+      width: 64px;
+      height: 64px;
+      margin-top: 8px;
+    }
+    :host([paged]) .big-light .icon {
+      --mdc-icon-size: 32px;
     }
     .big-light:focus-visible,
     .mood-row:focus-visible,

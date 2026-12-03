@@ -8,6 +8,7 @@ import { renderSlider, sliderStyles } from "../light-controller/slider";
 import { renderSwitch, switchStyles } from "../light-controller/switch";
 import { localize, type StringKey } from "../localize";
 import { composeName, type NameConfig } from "../name";
+import { Pager, pagerStyles } from "../pager";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import {
@@ -64,9 +65,23 @@ export class LoxoneLightOverviewCard extends LitElement {
   private _menu: { moods: string[]; selected: string | null; pick: (mood: string) => void } | null = null;
   private _grid = new GridSnapper(this);
 
+  private _pager = new Pager(this, {
+    card: "ha-card.full",
+    body: ".full-body:not(.detail)",
+    items: ".member",
+    pinned: [".count", ".title", ".all-buttons"],
+  });
+  /** The opened room fills a card of fixed height, and pages itself. */
+  private _detailSize = new ResizeObserver(() => this._fitDetail());
+
   constructor() {
     super();
     new RowSize(this);
+  }
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    this._detailSize.observe(this);
   }
 
   static getConfigElement(): HTMLElement {
@@ -100,19 +115,44 @@ export class LoxoneLightOverviewCard extends LitElement {
     // The same cells as the built-in tile card; the full page follows its content.
     if (this._config?.layout === "row") return { columns: 12, rows: 1, min_columns: 3, min_rows: 1 };
     if (this._config?.layout === "tile") return { columns: 6, rows: 2, min_columns: 3, min_rows: 2 };
-    return { columns: 12, rows: "auto", min_columns: 6 };
+    return { columns: 12, rows: "auto", min_columns: 6, min_rows: 4 };
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
     this._grid.disconnect();
+    this._detailSize.disconnect();
   }
 
   protected willUpdate(changed: PropertyValues): void {
     if (changed.has("hass") && this._detail) this._detail.hass = this.hass;
   }
 
-  protected updated(): void {
+  /** Give the opened room's card the height left, when this card's height is fixed. */
+  private _fitDetail(): void {
+    const detail = this._detail;
+    const card = this.shadowRoot?.querySelector<HTMLElement>("ha-card.full");
+    if (!detail || !card || !detail.isConnected) return;
+    const { minHeight } = card.style;
+    card.style.minHeight = "";
+    detail.style.display = "none";
+    // Without the room the host only keeps its height when that is fixed.
+    const fixed = this.offsetHeight > card.scrollHeight + 8 || this.offsetHeight > (card.firstElementChild as HTMLElement).offsetHeight + 60;
+    detail.style.display = "";
+    if (fixed) {
+      detail.style.height = `${Math.floor(this.getBoundingClientRect().bottom - detail.getBoundingClientRect().top - 1)}px`;
+    } else {
+      detail.style.height = "";
+      card.style.minHeight = minHeight;
+    }
+    this.toggleAttribute("fixed-height", fixed);
+  }
+
+  protected updated(changed: PropertyValues): void {
+    if (changed.has("_detail")) {
+      this.removeAttribute("fixed-height");
+      this._fitDetail();
+    }
     this.toggleAttribute("light-theme", this.hass?.themes?.darkMode === false);
     this._grid.update(
       this.shadowRoot?.querySelector<HTMLElement>("ha-card.full"),
@@ -271,11 +311,12 @@ export class LoxoneLightOverviewCard extends LitElement {
       String(this.hass!.states[main]?.attributes.friendly_name ?? this._t("lo_title")),
     );
     if (config.layout === "tile" || config.layout === "row") return this._renderSmall(view, name, config.layout);
-    return html`<ha-card class="full">
+    return html`<ha-card class="full" @pointerdown=${this._pager.pointerdown} @pointerup=${this._pager.pointerup} @click=${this._pager.click}>
       <div class="full-body ${this._detail ? "detail" : ""}">
         ${this._detail ? this._renderDetail(this._detail) : this._renderOverview(view, name)}
       </div>
       ${this._renderMenu()}
+      ${this._pager.template()}
     </ha-card>`;
   }
 
@@ -372,6 +413,7 @@ export class LoxoneLightOverviewCard extends LitElement {
   }
 
   static styles = [
+    pagerStyles,
     sliderStyles,
     switchStyles,
     moodStyles,
