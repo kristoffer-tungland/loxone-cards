@@ -1,16 +1,22 @@
 # Loxone cards for Home Assistant
 
+## [▶ Try the live demo](https://kristoffer-tungland.github.io/loxone-cards/)
+
+All the cards in your browser, with a simulated house: press the buttons, change the options and the size, and copy the YAML. Nothing to install.
+
+## About
+
 Dashboard cards for [Home Assistant](https://www.home-assistant.io/) that show Loxone controls the way the Loxone app does, adapted to Home Assistant: theme colours, the visual card editor, the sections layout and tap-for-history.
 
 The cards read the entities of the [PyLoxone](https://github.com/JoDehli/PyLoxone) integration.
 
 > This is a community project. It is not made, endorsed or supported by Loxone Electronics GmbH. "Loxone" is a trademark of Loxone Electronics GmbH.
 
-**[Try the cards in your browser](https://kristoffer-tungland.github.io/loxone-cards/)** with a simulated house.
-
 ## Cards
 
 ### Load Manager (`loxone-load-manager-card`)
+
+[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#loads)
 
 | Wide card, dark theme | Narrow card, light theme |
 |---|---|
@@ -30,6 +36,8 @@ Requires the PyLoxone `LoadManager` entities ([JoDehli/PyLoxone#580](https://git
 ![Load Manager tiles and rows next to the built-in tile card, dark theme; the tile and row named Power show example alerts](docs/images/load-manager-small-dark.png)
 
 ### Room Controller (`loxone-room-controller-card`)
+
+[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#room)
 
 ![Room Controller cards: two full cards, tiles and rows, dark theme](docs/images/room-controller-view-dark.png)
 
@@ -73,6 +81,8 @@ name:
 
 ### Light Controller (`loxone-light-controller-card`)
 
+[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#lights)
+
 ![Light Controller tiles and rows next to the built-in tile card, dark theme](docs/images/light-controller-dark.png)
 
 For the Loxone Lighting Controller (PyLoxone `LightControllerV2`) and its circuits, as the Loxone favourites and room lists show them:
@@ -106,6 +116,8 @@ scenes: [scene.evening, scene.cinema]   # optional, with mood_source: scenes; de
 
 ### Light Overview (`loxone-light-overview-card`)
 
+[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#overview)
+
 | Overview, tile and row | A room opened from its row |
 |---|---|
 | ![Light Overview: full, tile and row, dark theme](docs/images/light-overview-dark.png) | ![Light Overview with a room opened](docs/images/light-overview-detail.png) |
@@ -132,6 +144,8 @@ name: Lights              # optional, default: the group's name
 ```
 
 ### Control (`loxone-control-card`)
+
+[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#control)
 
 | Tiles and buttons | Rows |
 |---|---|
