@@ -1,6 +1,13 @@
 import { LitElement, css, html, nothing, svg, type PropertyValues } from "lit";
 
-import { closeMoodMenu, moodStyles, openMoodMenu, renderMoodMenu } from "../light-controller/moods";
+import {
+  MOODS_ICON,
+  closeMoodMenu,
+  moodStyles,
+  openMoodMenu,
+  renderMoodButton,
+  renderMoodMenu,
+} from "../light-controller/moods";
 import { renderSlider, sliderStyles } from "../light-controller/slider";
 import { renderSwitch, switchStyles } from "../light-controller/switch";
 import { localize, type StringKey } from "../localize";
@@ -76,6 +83,12 @@ export interface ControlCardConfig extends LovelaceCardConfig {
   layout?: "tile" | "row" | "button";
   /** Default: what fits the entity. An empty list shows none. */
   controls?: ControlKind[];
+  /** The dropdown's entity (default: the card's); shows the dropdown without `select` in `controls`. */
+  dropdown_entity?: string;
+  /** What it sets: "state", "preset_mode", "fan_mode", "percentage" …; default: the first there is. */
+  dropdown_attribute?: string;
+  /** Default: the three circles for lights, else a list. */
+  dropdown_icon?: string;
   buttons?: ButtonConfig[];
   tap_action?: ActionConfig;
   hold_action?: ActionConfig;
@@ -172,7 +185,7 @@ export class LoxoneControlCard extends LitElement {
     const old = changed.get("hass") as HomeAssistant | undefined;
     if (!old || !this.hass || old.locale !== this.hass.locale || old.themes !== this.hass.themes) return true;
     if (old.formatEntityState !== this.hass.formatEntityState || old.connection !== this.hass.connection) return true;
-    const ids = [this._config?.entity, ...(this._config?.buttons ?? []).map((button) => button.entity)];
+    const ids = [this._config?.entity, this._config?.dropdown_entity, ...(this._config?.buttons ?? []).map((button) => button.entity)];
     return ids.some((id) => id && old.states[id] !== this.hass!.states[id]);
   }
 
@@ -292,6 +305,7 @@ export class LoxoneControlCard extends LitElement {
   }
 
   private _optionLabel(stateObj: HassEntityState, spec: SelectSpec, option: string): string {
+    if (spec.attribute === "percentage") return option === "0" ? this._t("lc_off") : `${option} %`;
     if (spec.attribute) return this.hass!.formatEntityAttributeValue?.(stateObj, spec.attribute, option) ?? option;
     return formatState(this.hass!, stateObj, option);
   }
@@ -299,6 +313,43 @@ export class LoxoneControlCard extends LitElement {
   private _formatValue(spec: ValueSpec, value: number): string {
     const space = spec.unit === "°" || !spec.unit ? "" : " ";
     return `${value.toLocaleString(this._language, { maximumFractionDigits: 3 })}${space}${spec.unit}`;
+  }
+
+  private _dropdown(stateObj: HassEntityState | undefined, controls: ControlKind[]) {
+    const { layout, dropdown_entity, dropdown_attribute } = this._config!;
+    if (layout === "button") return null;
+    const source = dropdown_entity ? this.hass!.states[dropdown_entity] : controls.includes("select") ? stateObj : undefined;
+    const spec = source ? selectSpec(source, dropdown_attribute || undefined) : null;
+    return source && spec ? { stateObj: source, spec } : null;
+  }
+
+  /** The dropdown's choice, where the card's own status does not say it. */
+  private _choice(stateObj: HassEntityState | undefined, controls: ControlKind[]): string {
+    const dropdown = this._dropdown(stateObj, controls);
+    if (!dropdown || dropdown.spec.selected === null) return "";
+    if (dropdown.stateObj === stateObj && !dropdown.spec.attribute) return "";
+    // A fan's own speed is its status already.
+    if (dropdown.stateObj === stateObj && dropdown.spec.attribute === "percentage") return "";
+    return this._optionLabel(dropdown.stateObj, dropdown.spec, dropdown.spec.selected);
+  }
+
+  private _renderDropdown(dropdown: { stateObj: HassEntityState; spec: SelectSpec }) {
+    const { dropdown_icon } = this._config!;
+    const icon = dropdown_icon
+      ? this._icon(dropdown_icon)
+      : domainOf(dropdown.stateObj.entity_id) === "light"
+        ? MOODS_ICON
+        : this._icon("mdi:format-list-bulleted");
+    return renderMoodButton(
+      this._t("cc_choose"),
+      !isAvailable(dropdown.stateObj),
+      (ev) => {
+        ev.stopPropagation();
+        openMoodMenu(ev.currentTarget as HTMLElement, this.shadowRoot);
+      },
+      false,
+      html`<span class="choice-icon">${icon}</span>`,
+    );
   }
 
   private _status(stateObj: HassEntityState | undefined, controls: ControlKind[]): string {
@@ -314,7 +365,13 @@ export class LoxoneControlCard extends LitElement {
     if (config.show_status === false) return "";
     if (config.status) return this._text(config.status);
     const show = config.show_status ?? (config.state_content !== undefined || defaultShowStatus(stateObj, controls));
-    if (!stateObj || !show) return "";
+    const choice = config.state_content === undefined ? this._choice(stateObj, controls) : "";
+    if (!stateObj || !show) return choice;
+    return [choice, this._ownStatus(stateObj, value)].filter(Boolean).join(" • ");
+  }
+
+  private _ownStatus(stateObj: HassEntityState, value: ValueSpec | null): string {
+    const config = this._config!;
     // A dimmed light shows its brightness, a thermostat its target beside the state.
     if (config.state_content === undefined && isActive(stateObj) && value && value.value !== null) {
       const text = this._formatValue(value, value.value);
@@ -359,15 +416,20 @@ export class LoxoneControlCard extends LitElement {
       : stateObj
         ? html`<ha-state-icon class="icon ${lit ? "on" : ""}" .hass=${this.hass} .stateObj=${stateObj}></ha-state-icon>`
         : html`<span></span>`;
-    const hasControls = controls.length + buttons.length > 0;
-    const controlRow = hasControls
+    const dropdown = this._dropdown(stateObj, controls);
+    const dropdownButton = dropdown ? this._renderDropdown(dropdown) : nothing;
+    const squares = controls.filter((kind) => kind !== "select");
+    const hasControls = squares.length + buttons.length > 0;
+    // A row's dropdown stands last among its controls, a tile's beside the status.
+    const inRow = layout === "row";
+    const controlRow = hasControls || (inRow && dropdown)
       ? html`<div class="controls">
-          ${controls.map((kind) => this._renderControl(kind, stateObj!, name, available))}
-          ${buttons.map((button) => this._renderButton(button, stateObj))}
+          ${squares.map((kind) => this._renderControl(kind, stateObj!, name, available))}${buttons.map((button) =>
+            this._renderButton(button, stateObj),
+          )}${inRow ? dropdownButton : nothing}
         </div>`
       : nothing;
     const tappable = config.tap_action ? config.tap_action.action !== "none" : !!config.entity;
-    const select = controls.includes("select") && stateObj ? selectSpec(stateObj) : null;
 
     // The smallest row shows the name when the icon's colour tells the state, else the value.
     const byName = !!stateObj && hasActiveState(stateObj) && !config.status && config.state_content === undefined;
@@ -393,7 +455,9 @@ export class LoxoneControlCard extends LitElement {
           ? html`
               <div class="head">${icon}<span class="small">${corner === name && !status ? "" : corner}</span></div>
               ${label && status && !hasControls ? html`<span class="small">${name}</span>` : nothing}
-              <span class="main">${status || name}</span>
+              ${dropdown
+                ? html`<div class="line"><span class="main">${status || name}</span>${dropdownButton}</div>`
+                : html`<span class="main">${status || name}</span>`}
               ${controlRow}
             `
           : html`
@@ -404,16 +468,16 @@ export class LoxoneControlCard extends LitElement {
               </div>
               ${controlRow}
             `}
-        ${select
+        ${dropdown
           ? renderMoodMenu(
               name,
-              select.options,
-              select.selected,
+              dropdown.spec.options,
+              dropdown.spec.selected,
               (option) => {
                 closeMoodMenu(this.shadowRoot);
-                if (option !== select.selected) this._call(select.set(option));
+                if (option !== dropdown.spec.selected) this._call(dropdown.spec.set(option));
               },
-              (option) => this._optionLabel(stateObj!, select, option),
+              (option) => this._optionLabel(dropdown.stateObj, dropdown.spec, option),
             )
           : nothing}
       </ha-card>
@@ -437,9 +501,7 @@ export class LoxoneControlCard extends LitElement {
           this._step(stateObj, -1),
         )}${this._square(this._icon("mdi:plus"), this._t("cc_more"), available, () => this._step(stateObj, 1))}`;
       case "select":
-        return this._square(this._icon("mdi:menu-down"), this._t("cc_choose"), available, (ev) =>
-          openMoodMenu(ev.currentTarget as HTMLElement, this.shadowRoot),
-        );
+        return nothing; // The dropdown has its own place.
       case "slider": {
         const spec = valueSpec(stateObj)!;
         const value = this._drag ?? spec.value ?? spec.min;
@@ -658,6 +720,24 @@ export class LoxoneControlCard extends LitElement {
         gap: 8px;
         min-height: 26px;
         flex: none;
+      }
+      /* The dropdown beside the status, as the light card's mood button. */
+      .line {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        min-width: 0;
+      }
+      .line .main {
+        flex: 1;
+      }
+      .tile .line .moods {
+        height: 30px;
+      }
+      .choice-icon {
+        display: flex;
+        --mdc-icon-size: 22px;
       }
       .tile .controls {
         margin-top: auto;

@@ -9,6 +9,7 @@ import {
   pressCall,
   relativeTime,
   resolveControls,
+  selectAttributes,
   selectSpec,
   statusText,
   stepOption,
@@ -106,6 +107,40 @@ describe("values and options", () => {
     expect(stepOption(spec, "Night", 1)).toBe("Night");
     expect(stepOption(spec, null, -1)).toBe("Away");
     expect(spec.set("Night").data).toEqual({ entity_id: "select.a", option: "Night" });
+  });
+});
+
+describe("dropdown", () => {
+  const climate = entity("climate.a", "heat", {
+    hvac_modes: ["off", "heat"],
+    preset_modes: ["Comfort", "Eco"],
+    preset_mode: "Eco",
+    fan_modes: ["low", "high"],
+    fan_mode: "low",
+  });
+  it("offers every choice of the entity, the state first", () => {
+    expect(selectAttributes(climate)).toEqual(["state", "preset_mode", "fan_mode"]);
+    expect(selectSpec(climate)!.selected).toBe("heat");
+    expect(selectSpec(climate)!.set("off").data).toEqual({ entity_id: "climate.a", hvac_mode: "off" });
+    expect(selectAttributes(entity("sensor.a", "1"))).toEqual([]);
+  });
+  it("sets the chosen attribute", () => {
+    const spec = selectSpec(climate, "fan_mode")!;
+    expect(spec.selected).toBe("low");
+    expect(spec.set("high")).toEqual({
+      domain: "climate",
+      service: "set_fan_mode",
+      data: { entity_id: "climate.a", fan_mode: "high" },
+    });
+    expect(selectSpec(climate, "swing_mode")).toBeNull();
+  });
+  it("lists a fan's few speeds", () => {
+    const fan = entity("fan.a", "on", { supported_features: 1, percentage: 67, percentage_step: 100 / 3 });
+    const spec = selectSpec(fan)!;
+    expect(spec.options).toEqual(["0", "33", "67", "100"]);
+    expect(spec.selected).toBe("67");
+    expect(spec.set("33").data).toEqual({ entity_id: "fan.a", percentage: 33 });
+    expect(selectSpec(entity("fan.a", "on", { supported_features: 1, percentage_step: 1 }))).toBeNull();
   });
 });
 

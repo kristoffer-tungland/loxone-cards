@@ -140,8 +140,9 @@ The general-purpose card, for everything that needs no card of its own. It shows
   | `up_down` | ∨ ∧ (either stops it while it moves) | covers, valves |
   | `plus_minus` | − + | numbers, target temperature, fan speed, brightness, volume; steps through a select's options |
   | `slider` | a slider | brightness, position, fan speed, volume, humidity, numbers, target temperature |
-  | `select` | a dropdown | selects, light effects, thermostat and fan modes, sources |
+  | `select` | a dropdown where the light card has its mood button | selects, light effects, thermostat, fan and humidifier modes, fan speeds, sources |
 
+- **Dropdown for something else:** `dropdown_entity` puts another entity's choice on the card, for example a switch with the fan speed beside it. `dropdown_attribute` picks what it sets (`state`, `preset_mode`, `fan_mode`, `swing_mode`, `percentage`, `source` …) and `dropdown_icon` its icon. The choice joins the status ("Level 2 • On").
 - **Own buttons** (`buttons`) with an icon or a name, a colour, and any Home Assistant action. A button with an `entity` presses or switches it and lights up while it is active; with `active_states` it lights up in those states.
 - **Layouts:** `tile` (6 × 2), `row` (12 × 1) and `button` (3 × 2): a centred icon and name where the whole card is the button, for example to open a room's page.
 - A plain switch, button, scene or script shows only its name, as in the Loxone app. `show_status: true` adds the status.
@@ -161,6 +162,9 @@ show_status: true              # optional
 active_states: Party           # optional, default: what counts as on
 label: Central                 # optional, top right of a tile
 controls: [plus_minus]         # optional; [] for none
+dropdown_entity: select.fan_speed      # optional
+dropdown_attribute: state      # optional
+dropdown_icon: mdi:fan         # optional
 buttons:                       # optional
   - name: Day
     active_states: Day         # lit while the card's entity is in this state

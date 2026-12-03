@@ -106,7 +106,7 @@ export const rowSizeStyles = css`
     padding: 0;
     justify-content: center;
   }
-  :host([row-size]) .row .moods ha-icon {
+  :host([row-size]) .row .moods > ha-icon {
     display: none;
   }
   :host([row-size]) .row .controls .slider {
@@ -116,7 +116,8 @@ export const rowSizeStyles = css`
   }
   /* A slider with two neighbours leaves no room for the text: keep the slider
      and the switch, the mood stands in the text. */
-  :host([row-size="m"]) .row .slider ~ .switch ~ .moods {
+  :host([row-size="m"]) .row .slider ~ .switch ~ .moods,
+  :host([row-size="m"]) .row .square:nth-child(3) ~ .moods {
     display: none;
   }
   /* Three buttons at most, and then they take the icon's place. */
@@ -140,6 +141,7 @@ export const rowSizeStyles = css`
   :host([row-size="s"]) .row .slider:not(:only-child) + .switch ~ *,
   :host([row-size="s"]) .row .slider:has(+ .switch),
   :host([row-size="s"]) .row .switch + .moods,
+  :host([row-size="s"]) .row .square + .square ~ .moods,
   :host([row-size="s"]) .row .slider + .moods,
   :host([row-size="s"]) .row .all-buttons > :nth-child(n + 3),
   :host([row-size="s"]) .row .controls > .square:nth-child(n + 3) {
@@ -149,6 +151,7 @@ export const rowSizeStyles = css`
     width: 60px;
   }
   :host([row-size="s"]) .row:has(.square + .square) > .icon,
+  :host([row-size="s"]) .row:has(.square + .moods) > .icon,
   :host([row-size="s"]) .row:has(.all + .all) > .icon,
   :host([row-size="s"]) .row:has(.slider:only-child) > .icon,
   :host([row-size]:not([row-size="xs"])) .row:has(.slider + .moods) > .icon {

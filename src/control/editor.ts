@@ -3,7 +3,7 @@ import { LitElement, html, nothing } from "lit";
 import { localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
 import type { ControlCardConfig } from "./card";
-import { defaultShowStatus, isTemplate, resolveControls, supportedControls, type ControlKind } from "./model";
+import { defaultShowStatus, isTemplate, resolveControls, selectAttributes, supportedControls, type ControlKind } from "./model";
 
 const LABELS: Record<string, StringKey> = {
   entity: "cc_editor_entity",
@@ -18,6 +18,9 @@ const LABELS: Record<string, StringKey> = {
   active_states: "cc_editor_active_states",
   controls: "editor_controls",
   buttons: "cc_editor_buttons",
+  dropdown_entity: "cc_editor_dropdown_entity",
+  dropdown_attribute: "cc_editor_dropdown_attribute",
+  dropdown_icon: "cc_editor_dropdown_icon",
   tap_action: "cc_editor_tap",
   hold_action: "cc_editor_hold",
 };
@@ -45,6 +48,10 @@ export class LoxoneControlCardEditor extends LitElement {
     const config = this._config!;
     const stateObj = this._stateObj();
     const kinds = stateObj ? supportedControls(stateObj) : [];
+    const source = config.dropdown_entity ? this.hass?.states[config.dropdown_entity] : stateObj;
+    const choices = source ? selectAttributes(source) : [];
+    const choiceLabel = (choice: string) =>
+      choice === "state" ? t("cc_choice_state") : choice === "percentage" ? t("cc_choice_speed") : attributeName(choice);
     const field = (key: StringKey, selector: Record<string, unknown>) => ({ label: t(key), selector });
     return [
       { name: "entity", selector: { entity: {} } },
@@ -107,6 +114,42 @@ export class LoxoneControlCardEditor extends LitElement {
                   },
                 },
               },
+            },
+          ]
+        : []),
+      ...(config.layout !== "button"
+        ? [
+            {
+              name: "dropdown",
+              type: "expandable",
+              flatten: true,
+              title: t("cc_editor_dropdown"),
+              schema: [
+                {
+                  name: "dropdown_entity",
+                  selector: {
+                    entity: {
+                      include_entities: Object.values(this.hass!.states)
+                        .filter((item) => selectAttributes(item).length)
+                        .map((item) => item.entity_id),
+                    },
+                  },
+                },
+                ...(choices.length > 1
+                  ? [
+                      {
+                        name: "dropdown_attribute",
+                        selector: {
+                          select: {
+                            mode: "dropdown",
+                            options: choices.map((value) => ({ value, label: choiceLabel(value) })),
+                          },
+                        },
+                      },
+                    ]
+                  : []),
+                { name: "dropdown_icon", selector: { icon: {} } },
+              ],
             },
           ]
         : []),
@@ -185,7 +228,9 @@ export class LoxoneControlCardEditor extends LitElement {
       delete config.active_states;
       delete config.show_status;
     }
-    for (const key of ["entity", "name", "icon", "color", "label", "status", "active_states"]) {
+    const source = config.dropdown_entity ?? config.entity;
+    if (source !== (old.dropdown_entity ?? old.entity)) delete config.dropdown_attribute;
+    for (const key of ["dropdown_entity", "dropdown_attribute", "dropdown_icon", "entity", "name", "icon", "color", "label", "status", "active_states"]) {
       if (!config[key]) delete config[key];
     }
     if (!config.buttons?.length) delete config.buttons;
@@ -194,6 +239,12 @@ export class LoxoneControlCardEditor extends LitElement {
       new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }),
     );
   }
+}
+
+/** "fan_mode" → "Fan mode". */
+function attributeName(attribute: string): string {
+  const text = attribute.replace(/_/g, " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function same(a: ControlKind[] | undefined, b: ControlKind[]): boolean {

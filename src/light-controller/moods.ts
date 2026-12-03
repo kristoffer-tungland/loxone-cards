@@ -34,15 +34,16 @@ export function closeMoodMenu(root: ParentNode | null): void {
   root?.querySelector<HTMLElement>(".mood-popover")?.hidePopover?.();
 }
 
-export function renderMoodButton(label: string, disabled: boolean, open: (ev: Event) => void, compact = false) {
+export function renderMoodButton(label: string, disabled: boolean, open: (ev: Event) => void, compact = false, icon: unknown = MOODS_ICON) {
   return html`<button
     class="moods ${compact ? "compact" : ""}"
     aria-haspopup="listbox"
     aria-label=${label}
     ?disabled=${disabled}
+    @pointerdown=${(ev: Event) => ev.stopPropagation()}
     @click=${open}
   >
-    ${MOODS_ICON}${compact ? nothing : html`<ha-icon icon="mdi:chevron-down"></ha-icon>`}
+    ${icon}${compact ? nothing : html`<ha-icon icon="mdi:chevron-down"></ha-icon>`}
   </button>`;
 }
 

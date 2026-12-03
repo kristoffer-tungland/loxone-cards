@@ -5,7 +5,7 @@ import type { HassEntityState, HomeAssistant } from "../types";
 export type ControlKind = "toggle" | "push" | "slider" | "up_down" | "plus_minus" | "select";
 
 /** In the order the card shows them. */
-export const CONTROL_KINDS: ControlKind[] = ["slider", "plus_minus", "up_down", "select", "push", "toggle"];
+export const CONTROL_KINDS: ControlKind[] = ["slider", "plus_minus", "up_down", "push", "toggle", "select"];
 
 export interface ServiceCall {
   domain: string;
@@ -195,36 +195,68 @@ export function valueSpec(stateObj: HassEntityState): ValueSpec | null {
   }
 }
 
-export function selectSpec(stateObj: HassEntityState): SelectSpec | null {
+/** Per domain, what can be chosen: the list, the attribute with the choice (none = the state), the service and its key. */
+const CHOICES: Record<string, Array<{ list: string; attribute?: string; service: string }>> = {
+  select: [{ list: "options", service: "select_option" }],
+  input_select: [{ list: "options", service: "select_option" }],
+  light: [{ list: "effect_list", attribute: "effect", service: "turn_on" }],
+  climate: [
+    { list: "hvac_modes", service: "set_hvac_mode" },
+    { list: "preset_modes", attribute: "preset_mode", service: "set_preset_mode" },
+    { list: "fan_modes", attribute: "fan_mode", service: "set_fan_mode" },
+    { list: "swing_modes", attribute: "swing_mode", service: "set_swing_mode" },
+  ],
+  fan: [{ list: "preset_modes", attribute: "preset_mode", service: "set_preset_mode" }],
+  humidifier: [{ list: "available_modes", attribute: "mode", service: "set_mode" }],
+  media_player: [
+    { list: "source_list", attribute: "source", service: "select_source" },
+    { list: "sound_mode_list", attribute: "sound_mode", service: "select_sound_mode" },
+  ],
+  water_heater: [{ list: "operation_list", attribute: "operation_mode", service: "set_operation_mode" }],
+};
+/** The service's key where it is not the attribute's name. */
+const STATE_KEYS: Record<string, string> = { select: "option", input_select: "option", climate: "hvac_mode" };
+
+/** A fan with a few speeds, as a list: "0" is off. */
+function fanSpeeds(stateObj: HassEntityState): SelectSpec | null {
+  const { entity_id: id, attributes: a, state } = stateObj;
+  const step = num(a.percentage_step);
+  if (domainOf(id) !== "fan" || !supports(stateObj, 1) || !step || step < 10) return null;
+  const options = ["0"];
+  for (let n = 1; n <= Math.round(100 / step); n++) options.push(String(Math.round(n * step)));
+  const now = state === "off" ? 0 : num(a.percentage);
+  return {
+    options,
+    selected: now === null ? null : String(now),
+    attribute: "percentage",
+    set: (option) => call("fan", "set_percentage", id, { percentage: Number(option) }),
+  };
+}
+
+/** What can be chosen on the entity: "state" or attribute names. */
+export function selectAttributes(stateObj: HassEntityState): string[] {
+  const list = (CHOICES[domainOf(stateObj.entity_id)] ?? [])
+    .filter((choice) => strings(stateObj.attributes[choice.list]).length)
+    .map((choice) => choice.attribute ?? "state");
+  return fanSpeeds(stateObj) ? [...list, "percentage"] : list;
+}
+
+/** The choice of the entity, or of one of its attributes. */
+export function selectSpec(stateObj: HassEntityState, attribute = selectAttributes(stateObj)[0]): SelectSpec | null {
   const { entity_id: id, attributes: a, state } = stateObj;
   const domain = domainOf(id);
-  const spec = (list: unknown, selected: unknown, service: string, key: string, attribute?: string): SelectSpec | null => {
-    const options = strings(list);
-    if (!options.length) return null;
-    return {
-      options,
-      selected: typeof selected === "string" ? selected : null,
-      attribute,
-      set: (option) => call(domain, service, id, { [key]: option }),
-    };
+  if (attribute === "percentage") return fanSpeeds(stateObj);
+  const choice = (CHOICES[domain] ?? []).find((item) => (item.attribute ?? "state") === attribute);
+  const options = choice ? strings(a[choice.list]) : [];
+  if (!choice || !options.length) return null;
+  const selected = choice.attribute ? a[choice.attribute] : state;
+  const key = choice.attribute ?? STATE_KEYS[domain];
+  return {
+    options,
+    selected: typeof selected === "string" ? selected : null,
+    attribute: choice.attribute,
+    set: (option) => call(domain, choice.service, id, { [key]: option }),
   };
-  switch (domain) {
-    case "select":
-    case "input_select":
-      return spec(a.options, state, "select_option", "option");
-    case "light":
-      return spec(a.effect_list, a.effect, "turn_on", "effect", "effect");
-    case "climate":
-      return spec(a.hvac_modes, state, "set_hvac_mode", "hvac_mode");
-    case "fan":
-      return spec(a.preset_modes, a.preset_mode, "set_preset_mode", "preset_mode", "preset_mode");
-    case "humidifier":
-      return spec(a.available_modes, a.mode, "set_mode", "mode", "mode");
-    case "media_player":
-      return spec(a.source_list, a.source, "select_source", "source", "source");
-    default:
-      return null;
-  }
 }
 
 /** Switch on or off. Null for entities without on and off. */
