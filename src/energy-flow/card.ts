@@ -1,4 +1,4 @@
-﻿import { LitElement, css, html, nothing, svg, type PropertyValues } from "lit";
+import { LitElement, css, html, nothing, svg, type PropertyValues } from "lit";
 
 import { formatNumber, localize, type StringKey } from "../localize";
 import { GridSnapper } from "../grid";
@@ -141,7 +141,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
 
   /** As Loxone: watts below 1 kW, kilowatts above. */
   private _power(kw: number | null): string {
-    if (kw === null) return "â€“ W";
+    if (kw === null) return "– W";
     const value = Math.abs(kw);
     return value < 1 ? `${formatNumber(this.hass, value * 1000, 0)} W` : `${formatNumber(this.hass, value, 2)} kW`;
   }
@@ -322,7 +322,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
     const icon = html`<ha-icon class="icon" icon="mdi:graph-outline"></ha-icon>`;
     const name = html`<span class="small-name">${title}</span>`;
     const power = html`<span class="small-power">${arrow}${this._power(lead)}</span>`;
-    const more = html`<span class="small-sources">${sub.join(" Â· ")}</span>`;
+    const more = html`<span class="small-sources">${sub.join(" · ")}</span>`;
     return html`<ha-card class="small ${layout}" @click=${() => this._moreInfo(view.gridEntities[0] ?? view.homeEntity)}>
       ${layout === "tile"
         ? html`<div class="head">${icon}</div>
