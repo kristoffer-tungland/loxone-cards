@@ -1,6 +1,6 @@
-import { LitElement, css, html, nothing, type PropertyValues } from "lit";
+import { LitElement, css, html, nothing, svg, type PropertyValues } from "lit";
 
-import { formatKw, formatNumber, localize, type StringKey } from "../localize";
+import { formatNumber, localize, type StringKey } from "../localize";
 import { GridSnapper } from "../grid";
 import { Pager, pagerStyles } from "../pager";
 import { RowSize, rowSizeStyles } from "../row-size";
@@ -25,13 +25,27 @@ export interface EnergyFlowCardConfig extends LovelaceCardConfig, EnergyFlowConf
   layout?: "full" | "tile" | "row";
 }
 
-type Direction = "in" | "out" | "idle";
+/** One circle of the star. */
+interface StarPoint {
+  key: string;
+  name: string;
+  icon?: string;
+  stateObj?: HassEntityState;
+  power: number | null;
+  /** Power comes from it to the hub (grid, solar, a discharging battery). */
+  source: boolean;
+  group: boolean;
+  onClick: () => void;
+}
 
-/** Seconds for one step of the dots: faster with more power. */
-const speed = (kw: number | null) => `${Math.max(0.35, 1.6 / (1 + Math.abs(kw ?? 0))).toFixed(2)}s`;
+/** The star's drawing, in units of its own width (100). */
+const CENTER = { x: 50, y: 52 };
+const RADIUS = 33;
 
-const direction = (kw: number | null, positiveIsIn: boolean): Direction =>
-  kw === null || Math.abs(kw) < IDLE_KW ? "idle" : kw > 0 === positiveIsIn ? "in" : "out";
+/** Seconds for a dot from one end of a line to the other: faster with more power. */
+const duration = (kw: number) => `${Math.max(0.6, 2.4 / (1 + Math.abs(kw))).toFixed(2)}s`;
+
+const active = (kw: number | null) => kw !== null && Math.abs(kw) >= IDLE_KW;
 
 export class LoxoneEnergyFlowCard extends LitElement {
   static properties = {
@@ -44,16 +58,15 @@ export class LoxoneEnergyFlowCard extends LitElement {
   hass?: HomeAssistant;
   layout?: string;
   private _config?: EnergyFlowCardConfig;
-  /** The id of the group opened in the card; null on the overview. */
+  /** The id of the group opened in the card; null on the star. */
   private _group: string | null = null;
   private _grid = new GridSnapper(this);
 
   private _pager = new Pager(this, {
     card: "ha-card.full",
     body: ".ef-body",
-    items: ".section-title, .node-row",
-    heading: ".section-title",
-    pinned: [".title", ".flow", ".detail-bar"],
+    items: ".tree-row",
+    pinned: [".title", ".star", ".detail-bar"],
   });
 
   constructor() {
@@ -86,7 +99,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
   getCardSize(): number {
     if (this._config?.layout === "row") return 1;
     if (this._config?.layout === "tile") return 2;
-    return 4 + (this._config?.nodes?.length ?? 0);
+    return 7;
   }
 
   getGridOptions() {
@@ -126,8 +139,11 @@ export class LoxoneEnergyFlowCard extends LitElement {
     this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
   }
 
-  private _kw(value: number | null): string {
-    return formatKw(this.hass, value === null ? null : Math.abs(value));
+  /** As Loxone: watts below 1 kW, kilowatts above. */
+  private _power(kw: number | null): string {
+    if (kw === null) return "– W";
+    const value = Math.abs(kw);
+    return value < 1 ? `${formatNumber(this.hass, value * 1000, 0)} W` : `${formatNumber(this.hass, value, 2)} kW`;
   }
 
   protected render() {
@@ -149,81 +165,142 @@ export class LoxoneEnergyFlowCard extends LitElement {
     >
       <div class="ef-body">
         ${group
-          ? this._renderGroupBar(group)
+          ? this._renderGroup(group)
           : html`<div class="title">${title}</div>
-              ${this._renderFlow(view)}`}
-        ${(group ? group.children : view.nodes).length
-          ? html`<div class="section-title">${this._t("ef_consumers")}</div>
-              <div class="list">${(group ? group.children : view.nodes).map((node) => this._renderNode(node))}</div>`
-          : nothing}
+              ${this._renderStar(view)}`}
       </div>
       ${this._pager.template()}
     </ha-card>`;
   }
 
-  /** Grid — home — solar, the battery under the home, as Loxone's Energy Flow Monitor draws them. */
-  private _renderFlow(view: EnergyFlowView) {
-    const hasGrid = view.gridEntities.length > 0;
-    const hasSolar = Boolean(this._config!.production);
-    const hasBattery = Boolean(this._config!.storage);
-    const gridOut = view.grid !== null && view.grid < -IDLE_KW;
-    const soc = view.soc === null ? "" : ` · ${formatNumber(this.hass, view.soc, 0)} %`;
-    return html`<div class="flow">
-      ${hasGrid
-        ? html`${this._renderPoint(
-              gridOut ? "grid export" : "grid",
-              gridOut ? "mdi:transmission-tower-import" : "mdi:transmission-tower",
-              gridOut ? this._t("ef_export") : this._t("ef_grid"),
-              this._kw(view.grid),
-              view.gridEntities[0],
-            )}
-            <div
-              class="line h grid ${gridOut ? "export" : ""} ${direction(view.grid, true)}"
-              style=${`--speed: ${speed(view.grid)}`}
-            ></div>`
-        : nothing}
-      ${this._renderPoint("home", "mdi:home-outline", this._t("ef_home"), this._kw(view.home), view.homeEntity ?? view.gridEntities[0])}
-      ${hasSolar
-        ? html`<div
-              class="line h solar ${direction(view.production, false)}"
-              style=${`--speed: ${speed(view.production)}`}
-            ></div>
-            ${this._renderPoint("solar", "mdi:solar-power-variant", this._t("ef_production"), this._kw(view.production), this._config!.production)}`
-        : nothing}
-      ${hasBattery
-        ? html`<div
-              class="line v battery ${direction(view.storage, false)}"
-              style=${`--speed: ${speed(view.storage)}`}
-            ></div>
-            ${this._renderPoint(
-              "battery",
-              view.soc === null ? "mdi:battery-outline" : `mdi:battery-${Math.max(1, Math.min(10, Math.round(view.soc / 10))) * 10}`.replace("battery-100", "battery"),
-              this._t(direction(view.storage, true) === "in" ? "ef_discharging" : direction(view.storage, true) === "out" ? "ef_charging" : "ef_storage"),
-              `${this._kw(view.storage)}${soc}`,
-              this._config!.storage,
-            )}`
-        : nothing}
+  /** The circles around the hub, from the grid at the top clockwise, in the configured order. */
+  private _points(view: EnergyFlowView): StarPoint[] {
+    const config = this._config!;
+    const points: StarPoint[] = [];
+    if (view.gridEntities.length) {
+      points.push({
+        key: "grid",
+        name: view.grid !== null && view.grid < -IDLE_KW ? this._t("ef_export") : this._t("ef_grid"),
+        icon: "mdi:transmission-tower",
+        power: view.grid,
+        source: (view.grid ?? 0) >= 0,
+        group: false,
+        onClick: () => this._moreInfo(view.gridEntities[0]),
+      });
+    }
+    if (config.production) {
+      points.push({
+        key: "solar",
+        name: this._t("ef_production"),
+        icon: "mdi:solar-power-variant",
+        power: view.production,
+        source: true,
+        group: false,
+        onClick: () => this._moreInfo(config.production),
+      });
+    }
+    if (config.storage) {
+      const soc = view.soc === null ? null : Math.max(1, Math.min(10, Math.round(view.soc / 10))) * 10;
+      points.push({
+        key: "battery",
+        name: view.soc === null ? this._t("ef_storage") : `${this._t("ef_storage")} ${formatNumber(this.hass, view.soc, 0)} %`,
+        icon: soc === null ? "mdi:battery-outline" : soc === 100 ? "mdi:battery" : `mdi:battery-${soc}`,
+        power: view.storage,
+        source: (view.storage ?? 0) >= 0,
+        group: false,
+        onClick: () => this._moreInfo(config.storage),
+      });
+    }
+    for (const node of view.nodes) {
+      const group = node.children.some((child) => !child.other);
+      points.push({
+        key: node.id,
+        name: node.other ? this._t("ef_other") : node.name,
+        icon: node.icon ?? (node.other ? "mdi:home-lightning-bolt-outline" : group && !node.stateObj ? "mdi:format-list-bulleted" : undefined),
+        stateObj: node.stateObj,
+        power: node.power,
+        source: false,
+        group,
+        onClick: () => (group ? (this._group = node.id) : this._moreInfo(node.entityId)),
+      });
+    }
+    return points;
+  }
+
+  /** Loxone's Energy Flow Monitor: a hub, a line to every circle, a dot running along the lines with power. */
+  private _renderStar(view: EnergyFlowView) {
+    const points = this._points(view);
+    const placed = points.map((point, index) => {
+      const angle = -Math.PI / 2 + (index * 2 * Math.PI) / points.length;
+      return { point, x: CENTER.x + RADIUS * Math.cos(angle), y: CENTER.y + RADIUS * Math.sin(angle) };
+    });
+    // Room between two neighbours, so that circles and labels never meet.
+    const chord = 2 * RADIUS * Math.sin(Math.PI / Math.max(points.length, 5));
+    const size = Math.min(17, chord * 0.58);
+    const label = Math.min(30, chord - 1);
+    return html`<div class="star" style=${`--size: ${size.toFixed(2)}cqw; --label: ${label.toFixed(2)}cqw`}>
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        ${placed.map(({ point, x, y }) => {
+          const on = active(point.power);
+          const [from, to] = point.source ? [{ x, y }, CENTER] : [CENTER, { x, y }];
+          return svg`<line class="link" x1=${CENTER.x} y1=${CENTER.y} x2=${x} y2=${y}></line>
+            ${on
+              ? svg`<circle class="dot" r="1.2">
+                  <animateMotion dur=${duration(point.power!)} repeatCount="indefinite"
+                    path=${`M${from.x},${from.y} L${to.x},${to.y}`}></animateMotion>
+                </circle>`
+              : nothing}`;
+        })}
+        <circle class="hub" cx=${CENTER.x} cy=${CENTER.y} r="1.9"></circle>
+      </svg>
+      ${placed.map(({ point, x, y }) => this._renderPoint(point, x, y))}
     </div>`;
   }
 
-  private _renderPoint(kind: string, icon: string, label: string, value: string, entityId: string | undefined) {
-    return html`<button class="point ${kind}" @click=${() => this._moreInfo(entityId)}>
-      <span class="circle"><ha-icon .icon=${icon}></ha-icon></span>
-      <span class="point-label">${label}</span>
-      <span class="point-value">${value}</span>
+  private _icon(icon: string | undefined, stateObj: HassEntityState | undefined) {
+    return icon || !stateObj
+      ? html`<ha-icon .icon=${icon ?? "mdi:flash"}></ha-icon>`
+      : html`<ha-state-icon .hass=${this.hass} .stateObj=${stateObj}></ha-state-icon>`;
+  }
+
+  private _renderPoint(point: StarPoint, x: number, y: number) {
+    const upper = y < CENTER.y - 1;
+    return html`<button
+      class="point ${active(point.power) ? "on" : ""} ${point.group ? "group" : ""} ${upper ? "upper" : "lower"}"
+      style=${`left: ${x}%; top: ${y}%`}
+      aria-label=${`${point.name} ${this._power(point.power)}`}
+      @click=${point.onClick}
+    >
+      <span class="circle">${this._icon(point.icon, point.stateObj)}</span>
+      <span class="label"><span class="value">${this._power(point.power)}</span><span class="name">${point.name}</span></span>
     </button>`;
   }
 
-  private _renderGroupBar(group: FlowNode) {
+  /** A group as Loxone shows it: the group, and its members indented under it. */
+  private _renderGroup(group: FlowNode) {
     return html`<div class="detail-bar">
-      <button class="back" aria-label=${this._t("lc_back")} @click=${() => (this._group = this._parentOf(group.id))}>
-        <ha-icon icon="mdi:chevron-left"></ha-icon>
-      </button>
-      <span class="group-name">${group.name}</span>
-      <button class="group-power" @click=${() => this._moreInfo(group.entityId)} ?disabled=${!group.entityId}>
-        ${this._kw(group.power)}
-      </button>
-    </div>`;
+        <button class="back" aria-label=${this._t("lc_back")} @click=${() => (this._group = this._parentOf(group.id))}>
+          <ha-icon icon="mdi:chevron-left"></ha-icon>
+        </button>
+        <span class="group-name">${group.name}</span>
+      </div>
+      ${this._renderTreeRow(group, false)}
+      ${group.children.map((child) => this._renderTreeRow(child, true))}`;
+  }
+
+  private _renderTreeRow(node: FlowNode, child: boolean) {
+    const group = child && node.children.some((inner) => !inner.other);
+    const icon = node.icon ?? (node.other ? "mdi:home-lightning-bolt-outline" : node.children.length && !node.stateObj ? "mdi:format-list-bulleted" : undefined);
+    return html`<button
+      class="tree-row ${child ? "child" : ""} ${active(node.power) ? "on" : ""} ${group || (!child && node.children.length) ? "group" : ""}"
+      @click=${() => (group ? (this._group = node.id) : this._moreInfo(node.entityId))}
+    >
+      <span class="circle">${this._icon(icon, node.stateObj)}</span>
+      <span class="tree-text">
+        <span class="value">${this._power(node.power)}</span>
+        <span class="name">${node.other ? this._t("ef_other") : node.name}</span>
+      </span>
+    </button>`;
   }
 
   private _parentOf(id: string): string | null {
@@ -231,61 +308,28 @@ export class LoxoneEnergyFlowCard extends LitElement {
     return at < 0 ? null : id.slice(0, at);
   }
 
-  private _icon(node: FlowNode, active: boolean) {
-    const cls = `node-icon ${active ? "on" : ""}`;
-    if (node.icon) return html`<ha-icon class=${cls} .icon=${node.icon}></ha-icon>`;
-    if (node.other) return html`<ha-icon class=${cls} icon="mdi:dots-horizontal-circle-outline"></ha-icon>`;
-    if (node.children.length && !node.stateObj) return html`<ha-icon class=${cls} icon="mdi:select-group"></ha-icon>`;
-    return html`<ha-state-icon class=${cls} .hass=${this.hass} .stateObj=${node.stateObj as HassEntityState}></ha-state-icon>`;
-  }
-
-  private _renderNode(node: FlowNode) {
-    const group = node.children.some((child) => !child.other);
-    const active = (node.power ?? 0) >= IDLE_KW;
-    const percent = Math.round(node.share * 100);
-    const sub = group
-      ? `${this._t("ef_consumer_count", { count: node.children.filter((child) => !child.other).length })} · ${percent} %`
-      : `${percent} %`;
-    return html`<div
-      class="node-row ${group ? "group" : ""} ${active ? "" : "idle"}"
-      role="button"
-      tabindex="0"
-      @click=${() => (group ? (this._group = node.id) : this._moreInfo(node.entityId))}
-      @keydown=${(ev: KeyboardEvent) => {
-        if (ev.key === "Enter" || ev.key === " ") (ev.currentTarget as HTMLElement).click();
-      }}
-    >
-      ${this._icon(node, active)}
-      <span class="text">
-        <span class="node-name">${node.other ? this._t("ef_other") : node.name}</span>
-        <span class="node-sub">${sub}</span>
-      </span>
-      <span class="node-power">${this._kw(node.power)}</span>
-      ${group ? html`<ha-icon class="chevron" icon="mdi:chevron-right"></ha-icon>` : nothing}
-      <span class="share" style=${`width: ${node.share * 100}%`}></span>
-    </div>`;
-  }
-
-  /** Tile and row: the home's consumption, and where it comes from. */
+  /** Tile and row as Loxone's favourite: the grid's power, with an arrow for import or export. */
   private _renderSmall(view: EnergyFlowView, title: string, layout: "tile" | "row") {
-    const sources: string[] = [];
-    if (view.gridEntities.length) {
-      const out = view.grid !== null && view.grid < -IDLE_KW;
-      sources.push(`${out ? this._t("ef_export") : this._t("ef_grid")} ${this._kw(view.grid)}`);
-    }
-    if (this._config!.production) sources.push(`${this._t("ef_production")} ${this._kw(view.production)}`);
-    if (this._config!.storage) sources.push(`${this._t("ef_storage")} ${this._kw(view.storage)}`);
-    const icon = html`<ha-icon class="icon" icon="mdi:home-lightning-bolt-outline"></ha-icon>`;
+    const exporting = view.grid !== null && view.grid < -IDLE_KW;
+    const lead = view.gridEntities.length ? view.grid : view.home;
+    const arrow = view.gridEntities.length
+      ? html`<ha-icon class="arrow" icon=${exporting ? "mdi:arrow-up" : "mdi:arrow-down"}></ha-icon>`
+      : nothing;
+    const sub: string[] = [];
+    if (view.gridEntities.length && view.home !== null) sub.push(`${this._t("ef_home")} ${this._power(view.home)}`);
+    if (this._config!.production) sub.push(`${this._t("ef_production")} ${this._power(view.production)}`);
+    if (this._config!.storage) sub.push(`${this._t("ef_storage")} ${this._power(view.storage)}`);
+    const icon = html`<ha-icon class="icon" icon="mdi:graph-outline"></ha-icon>`;
     const name = html`<span class="small-name">${title}</span>`;
-    const power = html`<span class="small-power">${this._kw(view.home)}</span>`;
-    const from = html`<span class="small-sources">${sources.join(" · ")}</span>`;
-    return html`<ha-card class="small ${layout}" @click=${() => this._moreInfo(view.homeEntity ?? view.gridEntities[0])}>
+    const power = html`<span class="small-power">${arrow}${this._power(lead)}</span>`;
+    const more = html`<span class="small-sources">${sub.join(" · ")}</span>`;
+    return html`<ha-card class="small ${layout}" @click=${() => this._moreInfo(view.gridEntities[0] ?? view.homeEntity)}>
       ${layout === "tile"
-        ? html`<div class="head">${icon}${name}</div>
-            ${power}${from}`
+        ? html`<div class="head">${icon}</div>
+            ${name}${power}${more}`
         : html`${icon}
             <div class="text">${name}${power}</div>
-            <div class="side">${from}</div>`}
+            <div class="side">${more}</div>`}
     </ha-card>`;
   }
 
@@ -295,13 +339,13 @@ export class LoxoneEnergyFlowCard extends LitElement {
       :host {
         display: block;
         height: 100%;
-        --ef-home: #69c350;
-        --ef-grid: var(--energy-grid-consumption-color, #488fc2);
-        --ef-return: var(--energy-grid-return-color, #8353d1);
-        --ef-solar: var(--energy-solar-color, #ff9800);
-        --ef-battery: var(--energy-battery-out-color, #4db6ac);
+        /* Loxone's energy flow orange, and its grey for what is idle. */
+        --ef-on: #f5862b;
+        --ef-off: color-mix(in srgb, var(--primary-text-color) 45%, transparent);
+        --ef-line: color-mix(in srgb, var(--primary-text-color) 35%, transparent);
+        --lx-green: #69c350;
         --lx-surface: var(--secondary-background-color, rgba(127, 127, 127, 0.18));
-        --lx-surface-2: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
+        --ef-bg: var(--ha-card-background, var(--card-background-color, #1c1c1c));
       }
       ha-card {
         box-sizing: border-box;
@@ -314,12 +358,9 @@ export class LoxoneEnergyFlowCard extends LitElement {
         cursor: pointer;
         color: var(--primary-text-color);
       }
-      button:focus-visible,
-      .node-row:focus-visible {
+      button:focus-visible {
         outline: 2px solid var(--primary-color);
-      }
-      button:disabled {
-        cursor: default;
+        border-radius: 8px;
       }
       .full {
         padding: 16px;
@@ -327,240 +368,114 @@ export class LoxoneEnergyFlowCard extends LitElement {
       .title {
         text-align: center;
         color: var(--secondary-text-color);
-        margin-bottom: 12px;
+        margin-bottom: 4px;
       }
 
-      /* The flow: five columns, so the home stays in the middle. */
-      .flow {
-        display: grid;
-        grid-template-columns: 76px minmax(20px, 1fr) 84px minmax(20px, 1fr) 76px;
-        grid-template-areas:
-          "grid lgrid home lsolar solar"
-          ". . lbattery . ."
-          ". . battery . .";
-        align-items: start;
-        max-width: 420px;
-        margin: 0 auto 8px;
+      /* The star: square, its drawing in % of its width. */
+      .star {
+        position: relative;
+        container-type: inline-size;
+        width: min(100%, 368px);
+        aspect-ratio: 1;
+        margin: 0 auto;
       }
-      .point {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 2px;
-        min-width: 0;
-        text-align: center;
+      .star svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
       }
-      .point.grid {
-        grid-area: grid;
+      .link {
+        stroke: var(--ef-line);
+        stroke-width: 0.45;
       }
-      .point.home {
-        grid-area: home;
+      .hub {
+        fill: var(--ef-off);
       }
-      .point.solar {
-        grid-area: solar;
+      .dot {
+        fill: var(--ef-on);
       }
-      .point.battery {
-        grid-area: battery;
-      }
-      .circle {
-        --size: 56px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: var(--size);
-        height: var(--size);
-        border-radius: 50%;
-        border: 2px solid var(--color);
-        color: var(--color);
-        background: color-mix(in srgb, var(--color) 12%, transparent);
-        box-sizing: border-box;
-        --mdc-icon-size: 28px;
-      }
-      .grid {
-        --color: var(--ef-grid);
-      }
-      .grid.export {
-        --color: var(--ef-return);
-      }
-      .home {
-        --color: var(--ef-home);
-      }
-      .home .circle {
-        --size: 68px;
-        --mdc-icon-size: 34px;
-      }
-      .solar {
-        --color: var(--ef-solar);
-      }
-      .battery {
-        --color: var(--ef-battery);
-      }
-      .point-label {
-        font-size: 0.8em;
-        color: var(--secondary-text-color);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        max-width: 100%;
-      }
-      .point-value {
-        font-weight: 600;
-        white-space: nowrap;
-      }
-      .home .point-value {
-        font-size: 1.15em;
-      }
-      /* Dots that move towards where the power goes. */
-      .line {
-        --dot: radial-gradient(circle, var(--color) 2px, transparent 2.5px);
-        align-self: center;
-        justify-self: stretch;
-        opacity: 0.9;
-      }
-      .line.h {
-        height: 6px;
-        /* Level with the middle of the circles. */
-        margin-top: calc(34px - 3px);
-        align-self: start;
-        background: var(--dot) 0 50% / 12px 6px repeat-x;
-      }
-      .line.v {
-        grid-area: lbattery;
-        justify-self: center;
-        width: 6px;
-        height: 28px;
-        margin: 4px 0;
-        background: var(--dot) 50% 0 / 6px 12px repeat-y;
-      }
-      .line.h.grid {
-        grid-area: lgrid;
-      }
-      .line.h.solar {
-        grid-area: lsolar;
-      }
-      .line.idle {
-        --dot: radial-gradient(circle, var(--divider-color, rgba(127, 127, 127, 0.4)) 1.5px, transparent 2px);
-      }
-      .line.h.in {
-        animation: right var(--speed) linear infinite;
-      }
-      .line.h.out {
-        animation: left var(--speed) linear infinite;
-      }
-      .line.v.in {
-        animation: up var(--speed) linear infinite;
-      }
-      .line.v.out {
-        animation: down var(--speed) linear infinite;
-      }
-      @keyframes right {
-        to {
-          background-position-x: 12px;
-        }
-      }
-      @keyframes left {
-        to {
-          background-position-x: -12px;
-        }
-      }
-      @keyframes up {
-        to {
-          background-position-y: -12px;
-        }
-      }
-      @keyframes down {
-        to {
-          background-position-y: 12px;
+      /* A small star keeps the values, not the names. */
+      @container (max-width: 200px) {
+        .point .name {
+          display: none;
         }
       }
       @media (prefers-reduced-motion: reduce) {
-        .line {
-          animation: none !important;
+        .dot {
+          display: none;
         }
       }
-
-      /* Consumers: one row each, a thin bar for its share. */
-      .section-title {
-        font-size: 0.9em;
-        font-weight: 600;
-        color: var(--secondary-text-color);
-        margin: 12px 0 8px;
-      }
-      .list {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-      }
-      .node-row {
+      .circle {
         position: relative;
         display: flex;
         align-items: center;
-        gap: 12px;
-        height: 56px;
+        justify-content: center;
         box-sizing: border-box;
-        padding: 0 14px;
-        border-radius: 10px;
-        background: var(--lx-surface-2);
-        overflow: hidden;
-        cursor: pointer;
+        width: var(--size);
+        height: var(--size);
+        border-radius: 50%;
+        border: 2px solid var(--ef-off);
+        background: var(--ef-bg);
+        color: var(--ef-off);
+        --mdc-icon-size: calc(var(--size) * 0.46);
       }
-      .node-row.group {
-        padding-right: 8px;
+      .on > .circle {
+        border-color: var(--ef-on);
+        color: var(--ef-on);
       }
-      .node-icon {
-        flex: none;
-        --mdc-icon-size: 24px;
-        color: var(--secondary-text-color);
+      /* A group: a second circle behind it, as in Loxone. */
+      .group > .circle {
+        --shift: calc(var(--size) * 0.14);
+        box-shadow:
+          var(--shift) 0 0 -2px var(--ef-bg),
+          var(--shift) 0 0 0 var(--ef-off);
       }
-      .node-icon.on {
-        color: var(--ef-home);
+      .point {
+        position: absolute;
+        width: var(--size);
+        height: var(--size);
+        transform: translate(-50%, -50%);
+        border-radius: 50%;
       }
-      .text {
-        flex: 1;
-        min-width: 0;
+      .label {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
         display: flex;
         flex-direction: column;
+        align-items: center;
+        width: var(--label);
+        line-height: 1.25;
+        font-size: clamp(9px, 3.5cqw, 13px);
+        text-align: center;
       }
-      .node-name,
-      .node-sub {
+      .upper .label {
+        bottom: calc(100% + 4px);
+      }
+      .lower .label {
+        top: calc(100% + 4px);
+        flex-direction: column-reverse;
+      }
+      .value {
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .name {
+        max-width: 100%;
+        color: var(--secondary-text-color);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      .node-name {
-        font-weight: 500;
-      }
-      .node-sub {
-        font-size: 0.85em;
-        color: var(--secondary-text-color);
-      }
-      .node-power {
-        flex: none;
-        font-weight: 600;
-      }
-      .node-row.idle .node-power {
-        font-weight: 400;
-        color: var(--secondary-text-color);
-      }
-      .chevron {
-        flex: none;
-        color: var(--secondary-text-color);
-      }
-      .share {
-        position: absolute;
-        left: 0;
-        bottom: 0;
-        height: 3px;
-        background: var(--ef-home);
-        transition: width 0.6s ease;
-      }
 
-      /* A group opened in the card. */
+      /* A group opened in the card: the group, its members indented. */
       .detail-bar {
         display: flex;
         align-items: center;
         gap: 10px;
-        margin-bottom: 4px;
+        margin-bottom: 12px;
       }
       .back {
         flex: none;
@@ -581,66 +496,52 @@ export class LoxoneEnergyFlowCard extends LitElement {
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      .group-power {
+      .tree-row {
+        --size: 52px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        padding: 6px 0;
+      }
+      .tree-row.child {
+        padding-left: 36px;
+      }
+      .tree-row .circle {
         flex: none;
-        font-weight: 600;
+      }
+      .tree-text {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        line-height: 1.3;
       }
 
-      /* On pages: smaller circles, so the flow shares a page with consumers. */
-      :host([paged]) .title {
+      /* On pages: the star as large as the page allows. */
+      :host([paged]) .star {
+        width: min(100%, 368px, calc(var(--pager-room) - 28px));
+      }
+      :host([paged]) .tree-row {
+        --size: 44px;
+        padding: 3px 0;
+      }
+      :host([paged]) .detail-bar {
         margin-bottom: 4px;
       }
-      :host([paged]) .circle {
-        --size: 40px;
-        --mdc-icon-size: 22px;
-      }
-      :host([paged]) .home .circle {
-        --size: 48px;
-        --mdc-icon-size: 26px;
-      }
-      :host([paged]) .line.h {
-        margin-top: calc(24px - 3px);
-      }
-      :host([paged]) .line.v {
-        height: 12px;
-        margin: 2px 0;
-      }
-      /* The icons say what they are; the battery's value goes beside it. */
-      :host([paged]) .point-label {
-        display: none;
-      }
-      :host([paged]) .point.battery {
-        flex-direction: row;
-        gap: 6px;
-      }
-      :host([paged]) .point.battery .point-value {
-        position: absolute;
-        margin-left: 46px;
-      }
-      :host([paged]) .point.battery {
-        position: relative;
-        width: 40px;
-        justify-self: center;
-      }
-      :host([paged]) .section-title {
-        margin: 6px 0 6px;
-      }
 
-      /* Small layouts. */
+      /* Small layouts, as Loxone's favourite. */
       .small {
         display: flex;
         cursor: pointer;
       }
       .tile {
         flex-direction: column;
-        gap: 2px;
+        gap: 0;
         padding: 10px 12px;
       }
       .head {
         display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 8px;
+        margin-bottom: auto;
       }
       .row {
         flex-direction: row;
@@ -650,6 +551,9 @@ export class LoxoneEnergyFlowCard extends LitElement {
       }
       .row .text {
         flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
       }
       .row .side {
         flex: 0 1000 auto;
@@ -659,7 +563,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
       .icon {
         flex: none;
         --mdc-icon-size: 26px;
-        color: var(--ef-home);
+        color: var(--lx-green);
       }
       .small-name,
       .small-power,
@@ -675,11 +579,13 @@ export class LoxoneEnergyFlowCard extends LitElement {
         color: var(--secondary-text-color);
       }
       .small-power {
+        display: flex;
+        align-items: center;
         font-weight: 700;
       }
-      .tile .small-power {
-        margin-top: auto;
-        font-size: 1.1em;
+      .arrow {
+        --mdc-icon-size: 18px;
+        margin-right: 2px;
       }
       .missing {
         padding: 16px;

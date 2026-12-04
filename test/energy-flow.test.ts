@@ -58,22 +58,21 @@ describe("energy flow", () => {
     expect(view.home).toBeCloseTo(1.99);
   });
 
-  it("names consumers by their device, without the prefix they share, highest first, with the rest as Other", () => {
+  it("names consumers by their device, without the prefix they share, in order, with the rest as Other", () => {
     const view = buildEnergyFlowView(hass(), {
       grid: GRID,
       nodes: ["sensor.strommaler_tv_effekt", "sensor.strommaler_vaskemaskin_effekt", "sensor.strommaler_varmekabel_bad_effekt"],
     });
-    expect(view.nodes.map((node) => node.name)).toEqual(["Varmekabel Bad", "Vaskemaskin", "TV", ""]);
+    expect(view.nodes.map((node) => node.name)).toEqual(["TV", "Vaskemaskin", "Varmekabel Bad", ""]);
     const other = view.nodes[3];
     expect(other.other).toBe(true);
     expect(other.power).toBeCloseTo(1.66 - 0.6 - 0.303 - 0.000332);
-    expect(view.nodes[0].share).toBeCloseTo(0.6 / 1.66);
+    expect(view.nodes[2].share).toBeCloseTo(0.6 / 1.66);
   });
 
-  it("keeps the configured order and leaves Other out when asked", () => {
+  it("leaves Other out when asked", () => {
     const view = buildEnergyFlowView(hass(), {
       grid: GRID,
-      sort: "config",
       show_other: false,
       nodes: ["sensor.strommaler_tv_effekt", "sensor.strommaler_varmekabel_bad_effekt"],
     });

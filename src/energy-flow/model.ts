@@ -36,8 +36,6 @@ export interface EnergyFlowConfig {
   nodes?: FlowNodeEntry[];
   /** The part of a total its consumers do not explain, as "Other" (default true). */
   show_other?: boolean;
-  /** `power` (default): highest first; `config`: in the configured order. */
-  sort?: "power" | "config";
 }
 
 export interface FlowNode {
@@ -145,7 +143,6 @@ function buildNodes(
   unnamed.forEach((node, index) => (node.name = short[index]));
 
   const nodes: FlowNode[] = built.map(({ fallback: _, ...node }) => ({ ...node, share: share(node.power, total) }));
-  if (config.sort !== "config") nodes.sort((a, b) => (b.power ?? -Infinity) - (a.power ?? -Infinity));
 
   const rest = total === null ? null : total - (sum(nodes.map((node) => node.power)) ?? 0);
   if (config.show_other !== false && nodes.length && rest !== null && rest >= IDLE_KW) {

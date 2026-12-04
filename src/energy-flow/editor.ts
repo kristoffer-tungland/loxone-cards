@@ -29,18 +29,6 @@ const schema = (t: (key: StringKey) => string, flat: boolean) => [
   // Groups need YAML; a plain list of consumers fits the entity picker.
   ...(flat ? [{ name: "nodes", selector: { entity: { ...power.entity, multiple: true } } }] : []),
   { name: "show_other", selector: { boolean: {} } },
-  {
-    name: "sort",
-    selector: {
-      select: {
-        mode: "dropdown",
-        options: [
-          { value: "power", label: t("ef_editor_sort_power") },
-          { value: "config", label: t("ef_editor_sort_config") },
-        ],
-      },
-    },
-  },
 ];
 
 const LABELS: Record<string, StringKey> = {
@@ -53,7 +41,6 @@ const LABELS: Record<string, StringKey> = {
   home: "ef_editor_home",
   nodes: "ef_editor_nodes",
   show_other: "ef_editor_show_other",
-  sort: "ef_editor_sort",
 };
 
 /** Visual editor, built on Home Assistant's own `ha-form`. */
@@ -77,7 +64,6 @@ export class LoxoneEnergyFlowCardEditor extends LitElement {
     const data = {
       layout: "full",
       show_other: true,
-      sort: "power",
       ...this._config,
       grid: grid === undefined ? [] : Array.isArray(grid) ? grid : [grid],
     };

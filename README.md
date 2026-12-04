@@ -213,14 +213,13 @@ hold_action: { action: none }       # optional
 |---|---|
 | ![Energy Flow card, dark theme](docs/images/energy-flow-card-dark.png) | ![Energy Flow card, light theme, the Heating group opened](docs/images/energy-flow-card-light-group.png) |
 
-In the style of Loxone's Energy Flow Monitor:
+As Loxone's Energy Flow Monitor draws it:
 
-- The grid, solar and battery around the home, with moving dots that show which way the power goes. The grid turns purple when you export.
-- The consumers below, highest first, each with its power and its share of the home. A thin bar shows the share.
-- Groups of consumers ("Heating") open inside the card, with a back button. A group without a sensor of its own is the sum of its consumers.
-- Whatever the consumers don't account for is shown as **Other**.
-- Tile and row layouts with the home's consumption and where it comes from.
-- Tap a value or a consumer for Home Assistant's history dialog.
+- A star: the grid at the top, then solar, battery and the consumers clockwise, each a circle on a line to the hub. A circle with power is orange, and a dot runs along its line the way the power goes; an idle one is grey. Watts below 1 kW, as in Loxone.
+- A group of consumers ("Heating") has a second circle behind it. It opens inside the card as a tree: the group, and its members indented under it. A group without a sensor of its own is the sum of its members.
+- Whatever the consumers don't account for is shown as **Other** (Loxone's "Others").
+- Tile and row layouts as Loxone's favourite: the grid's power with an arrow for import or export, then the home, solar and battery.
+- Tap a circle for Home Assistant's history dialog.
 
 PyLoxone doesn't expose the Energy Flow Monitor itself, so the card is built from power sensors: Loxone meters, or any other sensor in W or kW. Consumers are named after their device ("Meter TV" → "TV", without the prefix they share).
 
@@ -236,8 +235,7 @@ storage: sensor.battery_power       # optional: + discharging, − charging
 storage_soc: sensor.battery_level   # optional
 home: sensor.home_power             # optional; default: grid + solar + battery
 show_other: true                    # optional
-sort: power                         # optional: power (highest first), or config
-nodes:
+nodes:                              # clockwise after the grid, solar and battery
   - sensor.meter_car_charger_power
   - sensor.meter_water_heater_power
   - name: Heating                   # a group: the sum of its consumers,

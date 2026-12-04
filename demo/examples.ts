@@ -92,11 +92,10 @@ const HEATING = {
   nodes: ["sensor.meter_bathroom_floor_power", "sensor.meter_hallway_floor_power", "sensor.meter_living_heater_power"],
 };
 const CONSUMERS = [
-  "sensor.meter_car_power",
   "sensor.meter_water_heater_power",
   HEATING,
-  "sensor.meter_dishwasher_power",
-  "sensor.meter_tv_power",
+  "sensor.meter_car_power",
+  { name: "Appliances", icon: "mdi:washing-machine", nodes: ["sensor.meter_dishwasher_power", "sensor.meter_tv_power"] },
 ];
 const FLOW_FULL = {
   type: FLOW,
@@ -318,7 +317,6 @@ export const PLAYGROUNDS: Playground[] = [
       layout(FULL, TILE, ROW),
       { key: "title", label: "Title", type: "text", placeholder: "Default" },
       { key: "show_other", label: "Show the rest as Other", type: "boolean", default: true, when: isLayout("full") },
-      { key: "sort", label: "Order", type: "select", options: [["power", "Highest first"], ["config", "As configured"]], default: "power", when: isLayout("full") },
     ],
     examples: [
       { label: "Full", config: { ...FLOW_FULL, layout: "full" } },
