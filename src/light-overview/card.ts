@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { GridSnapper } from "../grid";
 import { LC_CARD_TAG, type LightControls } from "../light-controller/card";
-import { buildLightView, type LightView } from "../light-controller/model";
+import { buildLightView, findCircuits, type LightView } from "../light-controller/model";
 import { closeMoodMenu, moodStyles, openMoodMenu, renderMoodButton, renderMoodMenu } from "../light-controller/moods";
 import { activeScene, findScenes, sceneNames, type SceneConfig } from "../light-controller/scenes";
 import { renderSlider, sliderStyles } from "../light-controller/slider";
@@ -316,7 +316,9 @@ export class LoxoneLightOverviewCard extends LitElement {
     }
     const tag = member.opens === "controller" ? LC_CARD_TAG : LO_CARD_TAG;
     const card = document.createElement(tag) as EmbeddedCard;
-    card.setConfig({ type: `custom:${tag}`, entity, layout: "full", name: member.name, ...(this._config!.mood_source ? { mood_source: this._config!.mood_source } : {}) });
+    // The overview sets the mood already: a controller opens on its individual lights.
+    const individual = member.opens === "controller" && findCircuits(this.hass!, entity).length > 0;
+    card.setConfig({ type: `custom:${tag}`, entity, layout: "full", name: member.name, ...(individual ? { page: "individual" } : {}), ...(this._config!.mood_source ? { mood_source: this._config!.mood_source } : {}) });
     card.hass = this.hass;
     this._detail = card;
   }

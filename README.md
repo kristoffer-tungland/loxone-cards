@@ -95,12 +95,12 @@ For the Loxone Lighting Controller (PyLoxone `LightControllerV2`) and its circui
 
 **Full layout** (`layout: full`), the controller's own page with two views:
 
-| Moods | More: light circuits |
+| Moods | Individual: light circuits |
 |---|---|
 | ![Light Controller full layout, moods](docs/images/light-controller-full-moods.png) | ![Light Controller full layout, light circuits](docs/images/light-controller-full-circuits.png) |
 
 - **Moods:** a large round light button (switches the controller), the active mood, the **master brightness** (drag it, or press the small or big sun for steps of 5 %) and the moods as a list with the active one ticked.
-- **Circuits ›** (in the page bar when the card is low): the master brightness again and every **light circuit** of the controller, laid out like the row card (icon, name, brightness or on/off, slider and switch) and as high as the mood rows. RGBW circuits (such as an LED strip) show a colour button in place of their icon; it opens one circle that is either a colour wheel or a white circle (cold to warm), with a button to switch between them, as in the Loxone app. The circuits are the controller's other Loxone lights on the same device.
+- **Individual ›** (in the page bar when the card is low): the master brightness again and every **light circuit** of the controller, laid out like the row card (icon, name, brightness or on/off, slider and switch) and as high as the mood rows. RGBW circuits (such as an LED strip) show a colour button in place of their icon; it opens one circle that is either a colour wheel or a white circle (cold to warm), with a button to switch between them, as in the Loxone app. The circuits are the controller's other Loxone lights on the same device.
 
 ```yaml
 type: custom:loxone-light-controller-card
@@ -108,6 +108,7 @@ entity: light.living_room_lighting_controller
 layout: tile        # optional: tile, row or full
 controls: toggle    # optional: toggle, slider or both
 show_moods: true    # optional
+page: moods         # optional, full layout: moods, or individual for only the individual lights
 mood_source: effects   # optional: effects (the light's own moods) or scenes
 scenes: [scene.evening, scene.cinema]   # optional, with mood_source: scenes; default: the scenes in the light's area
 ```
@@ -126,7 +127,7 @@ A Home Assistant **light group** in the style of the Loxone app's central light 
 
 - **All on** and **all off**, and how many rooms or lights are on ("On in 5 rooms").
 - A row per member with its icon, name (its room when every member has its own) and mood, brightness or on/off.
-- The chevron opens the light: a Loxone light controller opens its full page inside the card, a nested group its own overview, any other light Home Assistant's dialog.
+- The chevron opens the light: a Loxone light controller opens its individual lights inside the card (the mood is set from the row), a nested group its own overview, any other light Home Assistant's dialog.
 - `controls: toggle | slider | both` adds a switch, a dimmer slider or both to every row (tap the row to open the light when the slider takes the chevron's place).
 - `show_moods: true` adds the mood button (three circles) to every Loxone room, and one for all rooms beside all on / all off. That menu lists the moods at least two rooms have, and a mood is only sent to the rooms that have it.
 - `tile` (6 × 2) and `row` (12 × 1) layouts with all on / all off, or with `controls` for the whole group.

@@ -47,6 +47,8 @@ export interface LightControllerCardConfig extends LovelaceCardConfig, SceneConf
   /** The switch, a dimmer slider, or both. The slider needs a dimmable light. */
   controls?: LightControls;
   show_moods?: boolean;
+  /** Full layout: `individual` shows only the page of the individual lights. */
+  page?: "moods" | "individual";
 }
 
 export class LoxoneLightControllerCard extends LitElement {
@@ -115,6 +117,7 @@ export class LoxoneLightControllerCard extends LitElement {
       throw new Error("'entity' must be a light entity");
     }
     this._config = { layout: "tile", controls: "toggle", show_moods: true, ...config };
+    this._page = config.page === "individual" ? "circuits" : "moods";
   }
 
   getCardSize(): number {
@@ -345,7 +348,7 @@ export class LoxoneLightControllerCard extends LitElement {
     return html`
       <ha-card class="full ${view.on ? "on" : ""}" @pointerdown=${this._pager.pointerdown} @pointerup=${this._pager.pointerup} @click=${this._pager.click}>
         <div class="full-body">
-          ${this._page === "circuits" ? this._renderCircuitsPage(view) : this._renderMoodsPage(view, name)}
+          ${this._page === "circuits" ? this._renderCircuitsPage(view, name) : this._renderMoodsPage(view, name)}
         </div>
         ${this._renderColorPopover()}
         ${this._pager.template()}
@@ -402,16 +405,24 @@ export class LoxoneLightControllerCard extends LitElement {
   }
 
   /** Circuits page: the master brightness and every light circuit. */
-  private _renderCircuitsPage(view: LightView) {
+  private _renderCircuitsPage(view: LightView, name: string) {
     const ids = findCircuits(this.hass!, view.entityId);
     const names = circuitNames(this.hass!, ids);
     const mood = view.mood ?? (view.on ? this._t("lc_on") : this._t("lc_off"));
     return html`
       <div class="page-head">
-        <button class="back" aria-label=${this._t("lc_back")} @click=${() => (this._page = "moods")}>
-          <ha-icon icon="mdi:chevron-left"></ha-icon>
-        </button>
-        <span class="page-title">${view.mood ? localize(this.hass, "lc_mood_title", { mood }) : mood}</span>
+        ${this._config!.page === "individual"
+          ? nothing
+          : html`<button class="back" aria-label=${this._t("lc_back")} @click=${() => (this._page = "moods")}>
+              <ha-icon icon="mdi:chevron-left"></ha-icon>
+            </button>`}
+        <span class="page-title"
+          >${this._config!.page === "individual"
+            ? name
+            : view.mood
+              ? localize(this.hass, "lc_mood_title", { mood })
+              : mood}</span
+        >
       </div>
       ${view.dimmable ? this._renderMaster(view) : nothing}
       ${ids.length
