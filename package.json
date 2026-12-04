@@ -1,6 +1,6 @@
 {
   "name": "loxone-cards",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Home Assistant dashboard cards in the style of the Loxone app, for controls exposed by PyLoxone",
   "type": "module",
   "license": "MIT",
