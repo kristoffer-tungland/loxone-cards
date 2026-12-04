@@ -84,6 +84,28 @@ const LIGHT = "custom:loxone-light-controller-card";
 const OVERVIEW = "custom:loxone-light-overview-card";
 const ROOM = "custom:loxone-room-controller-card";
 const LOADS = "custom:loxone-load-manager-card";
+const FLOW = "custom:loxone-energy-flow-card";
+
+const HEATING = {
+  name: "Heating",
+  icon: "mdi:radiator",
+  nodes: ["sensor.meter_bathroom_floor_power", "sensor.meter_hallway_floor_power", "sensor.meter_living_heater_power"],
+};
+const CONSUMERS = [
+  "sensor.meter_car_power",
+  "sensor.meter_water_heater_power",
+  HEATING,
+  "sensor.meter_dishwasher_power",
+  "sensor.meter_tv_power",
+];
+const FLOW_FULL = {
+  type: FLOW,
+  grid: "sensor.meter_grid_power",
+  production: "sensor.meter_solar_power",
+  storage: "sensor.meter_battery_power",
+  storage_soc: "sensor.meter_battery_level",
+  nodes: CONSUMERS,
+};
 
 export const PLAYGROUNDS: Playground[] = [
   {
@@ -286,6 +308,26 @@ export const PLAYGROUNDS: Playground[] = [
       { label: "Normal", run: (house) => house.setLoadScenario("normal") },
       { label: "A load locked", run: (house) => house.setLoadScenario("locked") },
       { label: "Over the limit", run: (house) => house.setLoadScenario("exceeded") },
+    ],
+  },
+  {
+    id: "energy",
+    title: "Energy Flow",
+    text: "Grid, solar and battery to the home, and the home split into consumers and groups of them, from power sensors such as Loxone meters.",
+    fields: [
+      layout(FULL, TILE, ROW),
+      { key: "title", label: "Title", type: "text", placeholder: "Default" },
+      { key: "show_other", label: "Show the rest as Other", type: "boolean", default: true, when: isLayout("full") },
+      { key: "sort", label: "Order", type: "select", options: [["power", "Highest first"], ["config", "As configured"]], default: "power", when: isLayout("full") },
+    ],
+    examples: [
+      { label: "Full", config: { ...FLOW_FULL, layout: "full" } },
+      { label: "Tile", config: { ...FLOW_FULL, layout: "tile" } },
+      { label: "Row", config: { ...FLOW_FULL, layout: "row" } },
+    ],
+    situations: [
+      { label: "Car not charging", run: (house) => house.setLoadScenario("normal") },
+      { label: "Car charging", run: (house) => house.setLoadScenario("locked") },
     ],
   },
 ];

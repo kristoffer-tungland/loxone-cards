@@ -205,6 +205,50 @@ tap_action: { action: more-info }   # optional
 hold_action: { action: none }       # optional
 ```
 
+### Energy Flow (`loxone-energy-flow-card`)
+
+[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#energy)
+
+| Dark theme | Light theme, a group opened |
+|---|---|
+| ![Energy Flow card, dark theme](docs/images/energy-flow-card-dark.png) | ![Energy Flow card, light theme, the Heating group opened](docs/images/energy-flow-card-light-group.png) |
+
+In the style of Loxone's Energy Flow Monitor:
+
+- The grid, solar and battery around the home, with moving dots that show which way the power goes. The grid turns purple when you export.
+- The consumers below, highest first, each with its power and its share of the home. A thin bar shows the share.
+- Groups of consumers ("Heating") open inside the card, with a back button. A group without a sensor of its own is the sum of its consumers.
+- Whatever the consumers don't account for is shown as **Other**.
+- Tile and row layouts with the home's consumption and where it comes from.
+- Tap a value or a consumer for Home Assistant's history dialog.
+
+PyLoxone doesn't expose the Energy Flow Monitor itself, so the card is built from power sensors: Loxone meters, or any other sensor in W or kW. Consumers are named after their device ("Meter TV" → "TV", without the prefix they share).
+
+```yaml
+type: custom:loxone-energy-flow-card
+title: Energy flow                  # optional
+layout: full                        # optional: full, tile or row
+grid:                               # + import, − export; several are added up
+  - sensor.meter_grid_1st_floor_power
+  - sensor.meter_grid_2nd_floor_power
+production: sensor.solar_power      # optional
+storage: sensor.battery_power       # optional: + discharging, − charging
+storage_soc: sensor.battery_level   # optional
+home: sensor.home_power             # optional; default: grid + solar + battery
+show_other: true                    # optional
+sort: power                         # optional: power (highest first), or config
+nodes:
+  - sensor.meter_car_charger_power
+  - sensor.meter_water_heater_power
+  - name: Heating                   # a group: the sum of its consumers,
+    icon: mdi:radiator              # or give it a sensor of its own with entity:
+    nodes:
+      - sensor.meter_bathroom_floor_power
+      - sensor.meter_hallway_floor_power
+```
+
+A plain list of consumers can be picked in the visual editor; groups are edited in YAML.
+
 ## Sizes in the sections grid
 
 The cards take the same cells as the built-in cards: the room controller **tile** is 6 columns × 2 rows (120 px, like a tile card with a feature), the **row** 12 columns × 1 row (56 px, like a full-width tile card). The full room controller and the Load Manager card are 12 columns wide; their height follows the content and is rounded up to whole grid rows, so they end on a grid line like the built-in cards. All sizes can be changed in the card's layout settings.

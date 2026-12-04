@@ -9,6 +9,8 @@ import { LO_CARD_TAG, LO_EDITOR_TAG, LoxoneLightOverviewCard } from "./light-ove
 import { LoxoneLightOverviewCardEditor } from "./light-overview/editor";
 import { CC_CARD_TAG, CC_EDITOR_TAG, LoxoneControlCard } from "./control/card";
 import { LoxoneControlCardEditor } from "./control/editor";
+import { EF_CARD_TAG, EF_EDITOR_TAG, LoxoneEnergyFlowCard } from "./energy-flow/card";
+import { LoxoneEnergyFlowCardEditor } from "./energy-flow/editor";
 
 declare const __VERSION__: string;
 
@@ -32,6 +34,8 @@ define(LO_CARD_TAG, LoxoneLightOverviewCard);
 define(LO_EDITOR_TAG, LoxoneLightOverviewCardEditor);
 define(CC_CARD_TAG, LoxoneControlCard);
 define(CC_EDITOR_TAG, LoxoneControlCardEditor);
+define(EF_CARD_TAG, LoxoneEnergyFlowCard);
+define(EF_EDITOR_TAG, LoxoneEnergyFlowCardEditor);
 
 const hass = (document.querySelector("home-assistant") as unknown as { hass?: never } | null)?.hass;
 const cards: Array<[string, StringKey, StringKey]> = [
@@ -40,6 +44,7 @@ const cards: Array<[string, StringKey, StringKey]> = [
   [LC_CARD_TAG, "lc_card_name", "lc_card_description"],
   [LO_CARD_TAG, "lo_card_name", "lo_card_description"],
   [CC_CARD_TAG, "cc_card_name", "cc_card_description"],
+  [EF_CARD_TAG, "ef_card_name", "ef_card_description"],
 ];
 window.customCards = window.customCards || [];
 for (const [type, name, description] of cards) {

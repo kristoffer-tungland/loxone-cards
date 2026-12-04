@@ -196,6 +196,7 @@ export class House {
     this.add("sensor.bathroom_heating_power", "0.6", { friendly_name: "Heating power", device_class: "power", unit_of_measurement: "kW" });
     this.add("sensor.bathroom_heating_energy", "412.6", { friendly_name: "Heating energy", device_class: "energy", unit_of_measurement: "kWh" });
     this.buildLoads();
+    this.buildMeters();
   }
 
   /** A light controller with circuits and a room controller. Circuit kinds: 0 switch, 1 dimmer, 2 colour. */
@@ -302,6 +303,49 @@ export class House {
     });
   }
 
+  /** Loxone meters, one device each, for the energy flow. */
+  private buildMeters(): void {
+    const meter = (key: string, name: string, area: string, unit = "kW", extra: Attributes = {}) => {
+      this.device(`meter-${key}`, `Meter ${name}`, "Meter", area);
+      this.add(`sensor.meter_${key}_power`, "0", { friendly_name: `Meter ${name} Power`, device_class: "power", unit_of_measurement: unit, ...extra }, { device_id: `meter-${key}`, name: "Power" });
+    };
+    meter("grid", "Grid", "technical");
+    meter("solar", "Solar", "technical", "W");
+    meter("battery", "Battery", "technical");
+    this.add("sensor.meter_battery_level", "64", { friendly_name: "Meter Battery Level", device_class: "battery", unit_of_measurement: "%" }, { device_id: "meter-battery", name: "Level" });
+    meter("car", "Car charger", "garage");
+    meter("water_heater", "Water heater", "technical");
+    meter("bathroom_floor", "Bathroom floor", "bathroom");
+    meter("hallway_floor", "Hallway floor", "hallway");
+    meter("living_heater", "Living room heater", "living_room");
+    meter("dishwasher", "Dishwasher", "kitchen");
+    meter("tv", "TV", "living_room", "W");
+    this.updateMeters();
+  }
+
+  private updateMeters(): void {
+    const wobble = Math.sin(this.tick / 4);
+    const on = (id: string) => this.states[id]?.state === "on";
+    const consumers: Record<string, number> = {
+      car: on("binary_sensor.load_car_active") ? (on("binary_sensor.load_car_reduced") ? 3.7 : 7.4) : 0,
+      water_heater: on("binary_sensor.load_water_active") ? 3 : 0,
+      bathroom_floor: Number(this.states["sensor.bathroom_heating_power"]?.state ?? 0) || 0.6,
+      hallway_floor: 0.4 + wobble * 0.05,
+      living_heater: this.tick % 40 < 25 ? 1 : 0,
+      dishwasher: this.tick % 30 < 12 ? 1.8 : 0.002,
+    };
+    const tv = 120 + wobble * 8;
+    const home = Object.values(consumers).reduce((a, b) => a + b, 0) + tv / 1000 + 0.35;
+    const solar = 2.4 + wobble * 0.3;
+    const battery = -0.8;
+    const set = (id: string, value: number, decimals = 2) => this.set(id, value.toFixed(decimals));
+    for (const [key, value] of Object.entries(consumers)) set(`sensor.meter_${key}_power`, value, 3);
+    set("sensor.meter_tv_power", tv, 0);
+    set("sensor.meter_solar_power", solar * 1000, 0);
+    set("sensor.meter_battery_power", battery);
+    set("sensor.meter_grid_power", home - solar - battery, 3);
+  }
+
   // --- Simulation --------------------------------------------------------------
 
   private simulate(): void {
@@ -311,6 +355,7 @@ export class House {
       if (domainOf(id) === "cover") this.simulateCover(id);
     }
     if (this.tick % 2 === 0) this.updateLoads();
+    if (this.tick % 2 === 0) this.updateMeters();
   }
 
   private simulateClimate(id: string): void {
