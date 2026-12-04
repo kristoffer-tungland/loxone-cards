@@ -1,4 +1,4 @@
-import { LitElement, css, html, nothing, svg, type PropertyValues } from "lit";
+﻿import { LitElement, css, html, nothing, svg, type PropertyValues } from "lit";
 
 import { formatNumber, localize, type StringKey } from "../localize";
 import { GridSnapper } from "../grid";
@@ -42,8 +42,8 @@ interface StarPoint {
 const CENTER = { x: 50, y: 52 };
 const RADIUS = 33;
 
-/** Seconds for a dot from one end of a line to the other: faster with more power. */
-const duration = (kw: number) => `${Math.max(0.6, 2.4 / (1 + Math.abs(kw))).toFixed(2)}s`;
+/** Seconds for a dot from one end of a line to the other: calm, a little faster with more power (about 4 s at a few hundred W, 2 s from 5 kW). */
+const duration = (kw: number) => `${Math.max(2, 4.5 / (1 + Math.abs(kw) * 0.25)).toFixed(2)}s`;
 
 const active = (kw: number | null) => kw !== null && Math.abs(kw) >= IDLE_KW;
 
@@ -141,7 +141,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
 
   /** As Loxone: watts below 1 kW, kilowatts above. */
   private _power(kw: number | null): string {
-    if (kw === null) return "– W";
+    if (kw === null) return "â€“ W";
     const value = Math.abs(kw);
     return value < 1 ? `${formatNumber(this.hass, value * 1000, 0)} W` : `${formatNumber(this.hass, value, 2)} kW`;
   }
@@ -322,7 +322,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
     const icon = html`<ha-icon class="icon" icon="mdi:graph-outline"></ha-icon>`;
     const name = html`<span class="small-name">${title}</span>`;
     const power = html`<span class="small-power">${arrow}${this._power(lead)}</span>`;
-    const more = html`<span class="small-sources">${sub.join(" · ")}</span>`;
+    const more = html`<span class="small-sources">${sub.join(" Â· ")}</span>`;
     return html`<ha-card class="small ${layout}" @click=${() => this._moreInfo(view.gridEntities[0] ?? view.homeEntity)}>
       ${layout === "tile"
         ? html`<div class="head">${icon}</div>
