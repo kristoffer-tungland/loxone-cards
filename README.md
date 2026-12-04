@@ -245,7 +245,7 @@ nodes:                              # clockwise after the grid, solar and batter
       - sensor.meter_hallway_floor_power
 ```
 
-A plain list of consumers can be picked in the visual editor; groups are edited in YAML.
+The visual editor edits the consumers as a tree: add consumers and groups, give them a name and an icon, move them up and down, and into or out of a group.
 
 ## Sizes in the sections grid
 

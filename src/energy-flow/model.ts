@@ -113,7 +113,8 @@ function buildNodes(
   path: string,
   total: number | null,
 ): FlowNode[] {
-  const configs = entries.map(asNode);
+  // A consumer just added in the editor has no sensor yet.
+  const configs = entries.filter((entry) => entry !== "").map(asNode);
   const built = configs.map((node, index) => {
     const id = path ? `${path}.${index}` : String(index);
     const own = node.entity ? powerKw(hass.states[node.entity]) : null;

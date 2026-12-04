@@ -101,6 +101,7 @@ HA's sections grid: 12 columns per section, rows of `--row-height` (56 px) with 
 - `name` follows HA card naming (`src/name.ts`): a string, one part or a list of `entity | device | parent_device | area | floor | text`, joined with spaces, empty parts skipped. Default for room-bound controls: the **area** ("Bathroom"), because the device name ("Room controller") says little.
 - `getStubConfig` picks the first matching device/entity so the card works straight from the card picker.
 - Remove config keys that are empty in the editor's `value-changed`.
+- A list of nested items (the energy flow's consumers and groups) gets its own editor under the `ha-form`, made of `ha-selector`s: one row per item with ↑ ↓, into the group above / out of the group, remove; a group is a framed block with its members indented. The tree edits are pure functions with tests (`src/energy-flow/tree-edit.ts`).
 
 ## 6. Data from PyLoxone
 
