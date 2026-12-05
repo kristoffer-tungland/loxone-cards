@@ -245,11 +245,13 @@ export const PLAYGROUNDS: Playground[] = [
       NAME,
       { key: "mood_source", label: "Moods", type: "select", options: [["effects", "The light's own"], ["scenes", "Home Assistant scenes"]], default: "effects" },
       { key: "show_moods", label: "Show the mood buttons", type: "boolean", default: false },
+      { key: "mood_chips", label: "Moods for all rooms as chips", type: "boolean", default: false, when: isLayout("full") },
     ],
     examples: [
       { label: "Rooms", config: { type: OVERVIEW, entity: "light.all_rooms", layout: "full" } },
       { label: "With moods", config: { type: OVERVIEW, entity: "light.all_rooms", layout: "full", show_moods: true } },
       { label: "With scenes", config: { type: OVERVIEW, entity: "light.all_rooms", layout: "full", show_moods: true, mood_source: "scenes" } },
+      { label: "Mood chips", config: { type: OVERVIEW, entity: "light.all_rooms", layout: "full", mood_chips: true } },
       { label: "With sliders", config: { type: OVERVIEW, entity: "light.all_rooms", layout: "full", controls: "slider" } },
       { label: "Tile", config: { type: OVERVIEW, entity: "light.all_rooms", layout: "tile", show_moods: true } },
     ],

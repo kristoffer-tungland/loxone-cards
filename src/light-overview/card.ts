@@ -40,6 +40,8 @@ export interface LightOverviewCardConfig extends LovelaceCardConfig, Pick<SceneC
   controls?: "none" | LightControls;
   /** The mood button on every Loxone room, and for all rooms at once. */
   show_moods?: boolean;
+  /** Full layout: the moods (or scenes) for all rooms as chips under all on / all off, in place of their button. */
+  mood_chips?: boolean;
   /** Scenes for all rooms at once; default: the scenes without an area. */
   scenes?: string[];
 }
@@ -72,7 +74,7 @@ export class LoxoneLightOverviewCard extends LitElement {
     card: "ha-card.full",
     body: ".full-body:not(.detail)",
     items: ".member",
-    pinned: [".count", ".title", ".all-buttons"],
+    pinned: [".count", ".mood-chips", ".title", ".all-buttons"],
   });
   /** The opened room fills a card of fixed height, and pages itself. */
   private _detailSize = new ResizeObserver(() => this._fitDetail());
@@ -264,41 +266,62 @@ export class LoxoneLightOverviewCard extends LitElement {
     return scenes?.length ? scenes.filter((id) => this.hass!.states[id]) : findScenes(this.hass!, undefined);
   }
 
-  private _renderGroupScenes(view: OverviewView, compact: boolean) {
-    const ids = this._groupScenes();
-    if (!ids.length) return nothing;
-    const names = sceneNames(this.hass!, ids);
-    const active = activeScene(this.hass!, ids, view.stateObj);
-    return renderMoodButton(
-      this._t("lc_moods"),
-      !view.available,
-      (ev) =>
-        this._openMenu(ev, {
-          moods: [...names.keys()],
-          selected: [...names].find(([, id]) => id === active)?.[0] ?? null,
-          pick: (mood) => this._scene(names.get(mood)!),
-        }),
-      compact,
-    );
+  /** The moods for all rooms at once: the scenes, or a mood for all rooms that have it. */
+  private _groupMoods(view: OverviewView): NonNullable<LoxoneLightOverviewCard["_menu"]> | null {
+    if (this._config!.mood_source === "scenes") {
+      const ids = this._groupScenes();
+      if (!ids.length) return null;
+      const names = sceneNames(this.hass!, ids);
+      const active = activeScene(this.hass!, ids, view.stateObj);
+      return {
+        moods: [...names.keys()],
+        selected: [...names].find(([, id]) => id === active)?.[0] ?? null,
+        pick: (mood) => this._scene(names.get(mood)!),
+      };
+    }
+    const moods = sharedMoods(view.members);
+    if (!moods.size) return null;
+    return {
+      moods: [...moods.keys()],
+      selected: commonMood(view.members),
+      pick: (mood) => this._call(true, moods.get(mood)!, { effect: mood }),
+    };
   }
 
-  /** A mood for all rooms that have it. */
-  private _renderGroupMoods(view: OverviewView, compact: boolean) {
-    if (!this._config!.show_moods) return nothing;
-    if (this._config!.mood_source === "scenes") return this._renderGroupScenes(view, compact);
-    const moods = sharedMoods(view.members);
-    if (!moods.size) return nothing;
-    return renderMoodButton(
-      this._t("lc_moods"),
-      !view.available,
-      (ev) =>
-        this._openMenu(ev, {
-          moods: [...moods.keys()],
-          selected: commonMood(view.members),
-          pick: (mood) => this._call(true, moods.get(mood)!, { effect: mood }),
-        }),
-      compact,
-    );
+  private _renderGroupMoods(view: OverviewView, compact: boolean, chips = false) {
+    if (!this._config!.show_moods || chips) return nothing;
+    const menu = this._groupMoods(view);
+    if (!menu) return nothing;
+    return renderMoodButton(this._t("lc_moods"), !view.available, (ev) => this._openMenu(ev, menu), compact);
+  }
+
+  /** The moods for all rooms as chips, the active one marked. */
+  private _renderMoodChips(view: OverviewView) {
+    const menu = this._config!.mood_chips ? this._groupMoods(view) : null;
+    if (!menu) return nothing;
+    // A sideways scroll of its own, so the pager does not take it for a swipe.
+    return html`<div
+      class="mood-chips"
+      role="listbox"
+      aria-label=${this._t("lc_moods")}
+      @pointerdown=${(ev: Event) => ev.stopPropagation()}
+    >
+      ${menu.moods.map((mood) => {
+        const selected = mood === menu.selected;
+        return html`<button
+          class="mood-chip ${selected ? "selected" : ""}"
+          role="option"
+          aria-selected=${selected ? "true" : "false"}
+          ?disabled=${!view.available}
+          @click=${(ev: Event) => {
+            ev.stopPropagation();
+            menu.pick(mood);
+          }}
+        >
+          ${mood}
+        </button>`;
+      })}
+    </div>`;
   }
 
   private _moreInfo(entityId: string): void {
@@ -362,7 +385,7 @@ export class LoxoneLightOverviewCard extends LitElement {
   }
 
   /** All on and all off, as at the top of Loxone's overview. */
-  private _renderAll(view: OverviewView) {
+  private _renderAll(view: OverviewView, chips = false) {
     const button = (on: boolean) => html`<button
       class="all"
       aria-label=${this._t(on ? "lo_all_on" : "lo_all_off")}
@@ -375,7 +398,7 @@ export class LoxoneLightOverviewCard extends LitElement {
     >
       <ha-icon icon=${on ? "mdi:lightbulb-on-outline" : "mdi:lightbulb-off-outline"}></ha-icon>
     </button>`;
-    return html`<div class="all-buttons">${button(true)}${button(false)}${this._renderGroupMoods(view, true)}</div>`;
+    return html`<div class="all-buttons">${button(true)}${button(false)}${this._renderGroupMoods(view, true, chips)}</div>`;
   }
 
   private _icon(on: boolean, stateObj: HassEntityState) {
@@ -405,7 +428,8 @@ export class LoxoneLightOverviewCard extends LitElement {
   private _renderOverview(view: OverviewView, name: string) {
     return html`
       <div class="title">${name}</div>
-      ${this._renderAll(view)}
+      ${this._renderAll(view, Boolean(this._config!.mood_chips))}
+      ${this._renderMoodChips(view)}
       <div class="count">${this._count(view)}</div>
       <div class="list">${view.members.map((member) => this._renderMember(member))}</div>
     `;
@@ -463,6 +487,7 @@ export class LoxoneLightOverviewCard extends LitElement {
       display: block;
       height: 100%;
       --lx-light: #f7d21e;
+      --lx-green: #69c350;
       --lx-surface: var(--secondary-background-color, rgba(127, 127, 127, 0.18));
       --lx-surface-2: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
       --lx-control-bg: rgba(0, 0, 0, 0.3);
@@ -543,6 +568,35 @@ export class LoxoneLightOverviewCard extends LitElement {
       --mdc-icon-size: 22px;
     }
 
+    /* The moods for all rooms: one line of chips that scrolls sideways. */
+    .mood-chips {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .mood-chips::-webkit-scrollbar {
+      display: none;
+    }
+    .mood-chip {
+      flex: none;
+      height: 32px;
+      padding: 0 14px;
+      border-radius: 16px;
+      background: var(--lx-surface-2);
+      border: 1.5px solid transparent;
+      font-size: 0.9em;
+      white-space: nowrap;
+      line-height: 29px;
+    }
+    .mood-chip.selected {
+      border-color: var(--lx-green);
+      font-weight: 600;
+    }
+    :host([paged]) .mood-chips {
+      margin: 0 0 8px;
+    }
     .all-buttons .moods {
       width: auto;
       height: 44px;
