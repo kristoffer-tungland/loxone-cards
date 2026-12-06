@@ -65,6 +65,22 @@ describe("light overview", () => {
     expect(view.targets).toEqual(["light.lamp"]);
   });
 
+  it("has a master brightness: the group's own, else the mean of the lights that are on", () => {
+    const h = hass("l");
+    const dim = (id: string, state: string, brightness?: number) =>
+      (h.states[id] = { ...h.states[id], state, attributes: { ...h.states[id].attributes, supported_color_modes: ["brightness"], brightness } });
+    dim("light.kitchen", "on", 255);
+    dim("light.lamp", "on", 51);
+    let view = buildOverview(h, { entities: ["light.kitchen", "light.lamp"] })!;
+    expect(view.dimmable).toBe(true);
+    expect(view.brightness).toBe(60);
+    dim("light.all", "on", 128);
+    view = buildOverview(h, { entity: "light.all" })!;
+    expect(view.brightness).toBe(50);
+    dim("light.lamp", "off");
+    expect(buildOverview(h, { entities: ["light.lamp"] })!.brightness).toBeNull();
+  });
+
   it("is undefined for a light that is not a group", () => {
     expect(buildOverview(hass("l"), { entity: "light.lamp" })).toBeUndefined();
     expect(buildOverview(hass("l"), {})).toBeUndefined();

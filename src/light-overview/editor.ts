@@ -14,6 +14,7 @@ const LABELS: Record<string, StringKey> = {
   controls: "editor_controls",
   show_moods: "editor_show_moods",
   mood_chips: "editor_mood_chips",
+  master_slider: "editor_master_slider",
   mood_source: "editor_mood_source",
   scenes: "editor_scenes_all",
 };
@@ -69,7 +70,7 @@ export class LoxoneLightOverviewCardEditor extends LitElement {
         },
       },
       { name: "show_moods", selector: { boolean: {} } },
-      ...(this._config!.layout === "tile" || this._config!.layout === "row" ? [] : [{ name: "mood_chips", selector: { boolean: {} } }]),
+      ...(this._config!.layout === "tile" || this._config!.layout === "row" ? [] : [{ name: "master_slider", selector: { boolean: {} } }, { name: "mood_chips", selector: { boolean: {} } }]),
       ...sceneSchema(this.hass, this._config!.mood_source),
     ];
   }
@@ -79,7 +80,7 @@ export class LoxoneLightOverviewCardEditor extends LitElement {
     return html`
       <ha-form
         .hass=${this.hass}
-        .data=${{ layout: "full", controls: "none", show_moods: false, mood_chips: false, mood_source: "effects", ...this._config }}
+        .data=${{ layout: "full", controls: "none", show_moods: false, mood_chips: false, master_slider: false, mood_source: "effects", ...this._config }}
         .schema=${this._schema()}
         .computeLabel=${(field: { name: string }) =>
           LABELS[field.name] ? localize(this.hass, LABELS[field.name]) : field.name}

@@ -26,6 +26,10 @@ export interface OverviewView {
   rooms: boolean;
   /** The entities that "all on" and "all off" are sent to. */
   targets: string[];
+  /** The brightness of all lights together: the group's own, else the mean of those on; null when off. */
+  brightness: number | null;
+  /** Whether any light can be dimmed. */
+  dimmable: boolean;
   /** The group's own state (or a member's), for the icon. */
   stateObj: HassEntityState;
   available: boolean;
@@ -85,6 +89,11 @@ export function buildOverview(
     ? areas
     : stripCommonPrefix(views.map((view) => String(view.stateObj.attributes.friendly_name ?? view.entityId)));
 
+  const group = source.entity ? buildLightView(hass, source.entity) : undefined;
+  const lit = views.filter((view) => view.brightness !== null).map((view) => view.brightness!);
+  const brightness =
+    group?.brightness ?? (lit.length ? Math.round(lit.reduce((sum, value) => sum + value, 0) / lit.length) : null);
+
   return {
     members: views.map((own, index) => {
       // Every light has the scenes of its own area.
@@ -99,6 +108,8 @@ export function buildOverview(
     onCount: views.filter((view) => view.on).length,
     rooms: ownArea || views.every((view) => view.moods.length > 0),
     targets: source.entity ? [source.entity] : views.map((view) => view.entityId),
+    brightness,
+    dimmable: Boolean(group?.dimmable) || views.some((view) => view.dimmable),
     stateObj: stateObj ?? (views.find((view) => view.on) ?? views[0]).stateObj,
     available: views.some((view) => view.available),
   };

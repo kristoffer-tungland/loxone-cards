@@ -42,6 +42,8 @@ export interface LightOverviewCardConfig extends LovelaceCardConfig, Pick<SceneC
   show_moods?: boolean;
   /** Full layout: the moods (or scenes) for all rooms as chips under all on / all off, in place of their button. */
   mood_chips?: boolean;
+  /** Full layout: a dimmer slider for all lights at once, under all on / all off. */
+  master_slider?: boolean;
   /** Scenes for all rooms at once; default: the scenes without an area. */
   scenes?: string[];
 }
@@ -74,7 +76,7 @@ export class LoxoneLightOverviewCard extends LitElement {
     card: "ha-card.full",
     body: ".full-body:not(.detail)",
     items: ".member",
-    pinned: [".count", ".mood-chips", ".title", ".all-buttons"],
+    pinned: [".count", ".mood-chips", ".master", ".title", ".all-buttons"],
   });
   /** The opened room fills a card of fixed height, and pages itself. */
   private _detailSize = new ResizeObserver(() => this._fitDetail());
@@ -295,6 +297,35 @@ export class LoxoneLightOverviewCard extends LitElement {
     return renderMoodButton(this._t("lc_moods"), !view.available, (ev) => this._openMenu(ev, menu), compact);
   }
 
+  /** The master brightness: one slider for all lights, sent to the group (or every light). */
+  private _renderMaster(view: OverviewView) {
+    if (!this._config!.master_slider || !view.dimmable) return nothing;
+    const key = "__master";
+    const pending = this._drag[key];
+    const value = pending ?? view.brightness ?? 0;
+    const on = pending !== undefined ? pending > 0 : view.onCount > 0;
+    // "Master brightness" is too long beside the slider; its aria-label says it all.
+    const label = this._t("lc_master");
+    return html`<div class="master">
+      <div class="text">
+        <span class="member-name">${this._t("lc_brightness")}</span>
+        <span class="member-status">${on && value ? `${value} %` : this._t("lc_off")}</span>
+      </div>
+      ${renderSlider({
+        value,
+        on,
+        available: view.available,
+        label,
+        drag: (pct) => (this._drag = { ...this._drag, [key]: pct }),
+        release: (service, data) => {
+          const { [key]: _released, ...rest } = this._drag;
+          this._drag = rest;
+          this._call(service === "turn_on", view.targets, data);
+        },
+      })}
+    </div>`;
+  }
+
   /** The moods for all rooms as chips, the active one marked. */
   private _renderMoodChips(view: OverviewView) {
     const menu = this._config!.mood_chips ? this._groupMoods(view) : null;
@@ -429,6 +460,7 @@ export class LoxoneLightOverviewCard extends LitElement {
     return html`
       <div class="title">${name}</div>
       ${this._renderAll(view, Boolean(this._config!.mood_chips))}
+      ${this._renderMaster(view)}
       ${this._renderMoodChips(view)}
       <div class="count">${this._count(view)}</div>
       <div class="list">${view.members.map((member) => this._renderMember(member))}</div>
@@ -568,6 +600,27 @@ export class LoxoneLightOverviewCard extends LitElement {
       --mdc-icon-size: 22px;
     }
 
+    /* Master brightness: a row like a member's, the slider taking most of it. */
+    .master {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      height: 56px;
+      box-sizing: border-box;
+      margin-top: 8px;
+      padding: 0 8px 0 14px;
+      border-radius: 10px;
+      background: var(--lx-surface-2);
+    }
+    .master .text {
+      flex: 0 1 auto;
+    }
+    .master .slider {
+      flex: 1 1 60%;
+    }
+    :host([paged]) .master {
+      margin: 0 0 8px;
+    }
     /* The moods for all rooms: one line of chips that scrolls sideways. */
     .mood-chips {
       display: flex;
