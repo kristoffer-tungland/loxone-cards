@@ -42,8 +42,12 @@ export interface LightOverviewCardConfig extends LovelaceCardConfig, Pick<SceneC
   show_moods?: boolean;
   /** Full layout: the moods (or scenes) for all rooms as chips under all on / all off, in place of their button. */
   mood_chips?: boolean;
-  /** Full layout: a dimmer slider for all lights at once, under all on / all off. */
-  master_slider?: boolean;
+  /**
+   * Full layout: the controls for all lights at the top. `buttons` (default):
+   * Loxone's all on and all off; or a switch, a dimmer slider or both, as on
+   * the other cards.
+   */
+  group_controls?: "buttons" | LightControls;
   /** Scenes for all rooms at once; default: the scenes without an area. */
   scenes?: string[];
 }
@@ -76,7 +80,7 @@ export class LoxoneLightOverviewCard extends LitElement {
     card: "ha-card.full",
     body: ".full-body:not(.detail)",
     items: ".member",
-    pinned: [".count", ".mood-chips", ".master", ".title", ".all-buttons"],
+    pinned: [".count", ".mood-chips", ".title", ".all-buttons"],
   });
   /** The opened room fills a card of fixed height, and pages itself. */
   private _detailSize = new ResizeObserver(() => this._fitDetail());
@@ -297,35 +301,6 @@ export class LoxoneLightOverviewCard extends LitElement {
     return renderMoodButton(this._t("lc_moods"), !view.available, (ev) => this._openMenu(ev, menu), compact);
   }
 
-  /** The master brightness: one slider for all lights, sent to the group (or every light). */
-  private _renderMaster(view: OverviewView) {
-    if (!this._config!.master_slider || !view.dimmable) return nothing;
-    const key = "__master";
-    const pending = this._drag[key];
-    const value = pending ?? view.brightness ?? 0;
-    const on = pending !== undefined ? pending > 0 : view.onCount > 0;
-    // "Master brightness" is too long beside the slider; its aria-label says it all.
-    const label = this._t("lc_master");
-    return html`<div class="master">
-      <div class="text">
-        <span class="member-name">${this._t("lc_brightness")}</span>
-        <span class="member-status">${on && value ? `${value} %` : this._t("lc_off")}</span>
-      </div>
-      ${renderSlider({
-        value,
-        on,
-        available: view.available,
-        label,
-        drag: (pct) => (this._drag = { ...this._drag, [key]: pct }),
-        release: (service, data) => {
-          const { [key]: _released, ...rest } = this._drag;
-          this._drag = rest;
-          this._call(service === "turn_on", view.targets, data);
-        },
-      })}
-    </div>`;
-  }
-
   /** The moods for all rooms as chips, the active one marked. */
   private _renderMoodChips(view: OverviewView) {
     const menu = this._config!.mood_chips ? this._groupMoods(view) : null;
@@ -380,8 +355,13 @@ export class LoxoneLightOverviewCard extends LitElement {
   private _count(view: OverviewView): string {
     const { onCount: count, rooms } = view;
     if (!count) return this._t("lc_off");
-    if (rooms) return this._t(count === 1 ? "lo_room" : "lo_rooms", { count });
-    return this._t(count === 1 ? "lo_light" : "lo_lights", { count });
+    const text = rooms
+      ? this._t(count === 1 ? "lo_room" : "lo_rooms", { count })
+      : this._t(count === 1 ? "lo_light" : "lo_lights", { count });
+    // With the group's slider: its brightness too, as the slider has no number.
+    const wanted = this._config!.group_controls;
+    const pct = this._drag.__group ?? view.brightness;
+    return (wanted === "slider" || wanted === "both") && view.dimmable && pct ? `${text} · ${pct} %` : text;
   }
 
   private _status(member: OverviewMember): string {
@@ -415,8 +395,40 @@ export class LoxoneLightOverviewCard extends LitElement {
     </ha-card>`;
   }
 
-  /** All on and all off, as at the top of Loxone's overview. */
+  /** A switch and/or a dimmer slider for all lights, in the place of all on / all off. */
+  private _renderGroupControls(view: OverviewView, wanted: LightControls, chips: boolean) {
+    const key = "__group";
+    const pending = this._drag[key];
+    const on = pending !== undefined ? pending > 0 : view.onCount > 0;
+    const slider = view.dimmable && (wanted === "slider" || wanted === "both");
+    const toggle = wanted === "toggle" || wanted === "both" || !slider;
+    const label = this._t("lo_all");
+    return html`<div class="all-buttons group-controls">
+      ${slider
+        ? renderSlider({
+            value: pending ?? view.brightness ?? 0,
+            on,
+            available: view.available,
+            label: this._t("lc_master"),
+            drag: (pct) => (this._drag = { ...this._drag, [key]: pct }),
+            release: (service, data) => {
+              const { [key]: _released, ...rest } = this._drag;
+              this._drag = rest;
+              this._call(service === "turn_on", view.targets, data);
+            },
+          })
+        : html`<span class="group-label">${label}</span>`}
+      ${toggle ? renderSwitch(on, view.available, label, () => this._call(!on, view.targets)) : nothing}
+      ${this._renderGroupMoods(view, true, chips)}
+    </div>`;
+  }
+
+  /** All on and all off, as at the top of Loxone's overview; or the group's switch and slider. */
   private _renderAll(view: OverviewView, chips = false) {
+    const wanted = this._config!.group_controls ?? "buttons";
+    if (wanted !== "buttons" && this._config!.layout !== "tile" && this._config!.layout !== "row") {
+      return this._renderGroupControls(view, wanted, chips);
+    }
     const button = (on: boolean) => html`<button
       class="all"
       aria-label=${this._t(on ? "lo_all_on" : "lo_all_off")}
@@ -460,7 +472,6 @@ export class LoxoneLightOverviewCard extends LitElement {
     return html`
       <div class="title">${name}</div>
       ${this._renderAll(view, Boolean(this._config!.mood_chips))}
-      ${this._renderMaster(view)}
       ${this._renderMoodChips(view)}
       <div class="count">${this._count(view)}</div>
       <div class="list">${view.members.map((member) => this._renderMember(member))}</div>
@@ -600,26 +611,35 @@ export class LoxoneLightOverviewCard extends LitElement {
       --mdc-icon-size: 22px;
     }
 
-    /* Master brightness: a row like a member's, the slider taking most of it. */
-    .master {
+    /* The group's switch and slider: as high as all on / all off, the slider filling the row. */
+    .group-controls {
       display: flex;
       align-items: center;
-      gap: 12px;
-      height: 56px;
+      gap: 6px;
+      --lx-control: 44px;
+    }
+    .group-controls .slider {
+      height: var(--lx-control);
+      border-radius: 10px;
+    }
+    /* Without a slider: a named bar like the buttons, the switch at its end. */
+    .group-label {
+      flex: 1;
+      min-width: 0;
+      height: var(--lx-control);
       box-sizing: border-box;
-      margin-top: 8px;
-      padding: 0 8px 0 14px;
+      display: flex;
+      align-items: center;
+      padding: 0 14px;
       border-radius: 10px;
       background: var(--lx-surface-2);
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
     }
-    .master .text {
-      flex: 0 1 auto;
-    }
-    .master .slider {
-      flex: 1 1 60%;
-    }
-    :host([paged]) .master {
-      margin: 0 0 8px;
+    .group-controls.all-buttons .moods {
+      width: var(--lx-control);
+      height: var(--lx-control);
     }
     /* The moods for all rooms: one line of chips that scrolls sideways. */
     .mood-chips {

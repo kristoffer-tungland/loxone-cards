@@ -130,7 +130,7 @@ A Home Assistant **light group** in the style of the Loxone app's central light 
 - The chevron opens the light: a Loxone light controller opens its individual lights inside the card (the mood is set from the row), a nested group its own overview, any other light Home Assistant's dialog.
 - `controls: toggle | slider | both` adds a switch, a dimmer slider or both to every row (tap the row to open the light when the slider takes the chevron's place).
 - `show_moods: true` adds the mood button (three circles) to every Loxone room, and one for all rooms beside all on / all off. That menu lists the moods at least two rooms have, and a mood is only sent to the rooms that have it.
-- `master_slider: true` (full layout) adds a **master brightness** slider under all on / all off. It dims the whole group at once (every light in `entities` without a group) and shows the group's brightness, or the mean of the lights that are on.
+- `group_controls: toggle | slider | both` (full layout) replaces all on / all off with a switch, a **dimmer slider** or both for the whole group, as on the other cards. The slider dims the group (every light in `entities` without a group); its brightness is shown after the count ("On in 3 rooms · 40 %"): the group's own, or the mean of the lights that are on.
 - `mood_chips: true` (full layout) shows those moods for all rooms as a row of chips under all on / all off instead, with the active one marked; with `mood_source: scenes`, the scenes. The row scrolls sideways when the chips don't fit.
 - `tile` (6 × 2) and `row` (12 × 1) layouts with all on / all off, or with `controls` for the whole group.
 
@@ -142,7 +142,7 @@ layout: full              # optional: full, tile or row
 controls: none            # optional: none, toggle, slider or both
 show_moods: false         # optional
 mood_chips: false         # optional, full layout: the moods for all rooms as chips
-master_slider: false      # optional, full layout: a master brightness slider for the group
+group_controls: buttons   # optional, full layout: buttons, toggle, slider or both
 mood_source: effects      # optional: effects or scenes (every room the scenes of its area)
 scenes: [scene.good_night]   # optional, with mood_source: scenes: for all rooms; default: the scenes without an area
 name: Lights              # optional, default: the group's name
