@@ -425,7 +425,7 @@ export class LoxoneLightControllerCard extends LitElement {
           <span class="page-title">${name}</span>
           <span class="page-value">${!on ? this._t("lc_off") : value !== null ? `${value} %` : this._t("lc_on")}</span>
         </div>
-        ${view.dimmable ? this._renderSunSlider(view) : nothing}
+        ${view.dimmable ? this._renderMasterSlider(view) : nothing}
       </div>
       ${ids.length
         ? html`<div class="section-title">${this._t("lc_circuits")}</div>
@@ -465,8 +465,12 @@ export class LoxoneLightControllerCard extends LitElement {
     return { value: pending ?? view.brightness, on: view.on || pending > 0 };
   }
 
-  /** The master brightness's slider, between two suns that step it. */
-  private _renderSunSlider(view: LightView) {
+  private _renderMasterSlider(view: LightView) {
+    return this._sliderFor(view.entityId, view.brightness, this._master(view).on, view.available, this._t("lc_master"));
+  }
+
+  /** Master brightness on the moods page: a named box with its value, the slider between two suns that step it. */
+  private _renderMaster(view: LightView) {
     const { value, on } = this._master(view);
     const sun = (direction: 1 | -1) => html`<button
       class="sun ${direction > 0 ? "big" : ""}"
@@ -476,20 +480,12 @@ export class LoxoneLightControllerCard extends LitElement {
     >
       <ha-icon icon="mdi:white-balance-sunny"></ha-icon>
     </button>`;
-    return html`<div class="sun-slider">
-      ${sun(-1)}${this._sliderFor(view.entityId, view.brightness, on, view.available, this._t("lc_master"))}${sun(1)}
-    </div>`;
-  }
-
-  /** Master brightness on the moods page: a named box with its value. */
-  private _renderMaster(view: LightView) {
-    const { value, on } = this._master(view);
     return html`<div class="circuit master">
       <div class="circuit-head">
         <span class="circuit-name">${this._t("lc_master")}</span>
         <span class="circuit-value">${on && value !== null ? `${value} %` : this._t("lc_off")}</span>
       </div>
-      ${this._renderSunSlider(view)}
+      <div class="sun-slider">${sun(-1)}${this._renderMasterSlider(view)}${sun(1)}</div>
     </div>`;
   }
 
@@ -957,7 +953,6 @@ export class LoxoneLightControllerCard extends LitElement {
       align-items: center;
       gap: 10px;
       margin-bottom: 12px;
-      container-type: inline-size;
     }
     .page-head .back {
       flex: none;
@@ -969,7 +964,7 @@ export class LoxoneLightControllerCard extends LitElement {
       flex-direction: column;
     }
     /* Beside the slider a long name is cut off, not the slider. */
-    .page-text:has(+ .sun-slider) {
+    .page-text:has(+ .slider) {
       max-width: 35%;
     }
     .page-title {
@@ -984,16 +979,8 @@ export class LoxoneLightControllerCard extends LitElement {
       color: var(--secondary-text-color);
       white-space: nowrap;
     }
-    .page-head .sun-slider {
-      flex: 1;
-      min-width: 0;
+    .page-head .slider {
       margin-left: 4px;
-    }
-    /* No room for the suns: only the slider. */
-    @container (max-width: 290px) {
-      .page-head .sun-slider .sun {
-        display: none;
-      }
     }
     .section-title {
       margin-top: 18px;
