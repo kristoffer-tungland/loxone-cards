@@ -55,6 +55,7 @@ export class LoxoneLightControllerCard extends LitElement {
   static properties = {
     hass: { attribute: false },
     layout: { attribute: false },
+    back: { attribute: false },
     _config: { state: true },
     _drag: { state: true },
     _page: { state: true },
@@ -67,6 +68,8 @@ export class LoxoneLightControllerCard extends LitElement {
   hass?: HomeAssistant;
   /** Set by Home Assistant ("grid" in a sections view); the sizes are fixed rows. */
   layout?: string;
+  /** Set by a card this one is opened in: the individual lights get a back button that calls it. */
+  back?: () => void;
   private _config?: LightControllerCardConfig;
   /** Brightness per light while its slider is dragged, before the light reports back. */
   private _drag: Record<string, number> = {};
@@ -319,13 +322,13 @@ export class LoxoneLightControllerCard extends LitElement {
   }
 
   /** A dimmer slider for any light: the controller's master brightness or a circuit. */
-  private _sliderFor(entityId: string, brightness: number | null, on: boolean, available: boolean) {
+  private _sliderFor(entityId: string, brightness: number | null, on: boolean, available: boolean, label = this._t("lc_brightness")) {
     const value = this._drag[entityId] ?? brightness ?? 0;
     return renderSlider({
       value,
       on,
       available,
-      label: this._t("lc_brightness"),
+      label,
       drag: (pct) => {
         // The slider takes over from a step not sent yet.
         if (entityId === this._config?.entity) window.clearTimeout(this._stepTimer);
@@ -404,27 +407,26 @@ export class LoxoneLightControllerCard extends LitElement {
     </button>`;
   }
 
-  /** Circuits page: the master brightness and every light circuit. */
+  /** Circuits page: the master brightness in the bar with the back button, and every light circuit. */
   private _renderCircuitsPage(view: LightView, name: string) {
     const ids = findCircuits(this.hass!, view.entityId);
     const names = circuitNames(this.hass!, ids);
-    const mood = view.mood ?? (view.on ? this._t("lc_on") : this._t("lc_off"));
+    const mood = view.mood ?? "";
+    const { value, on } = this._master(view);
+    const back = this._config!.page === "individual" ? this.back : () => (this._page = "moods");
     return html`
       <div class="page-head">
-        ${this._config!.page === "individual"
-          ? nothing
-          : html`<button class="back" aria-label=${this._t("lc_back")} @click=${() => (this._page = "moods")}>
+        ${back
+          ? html`<button class="back" aria-label=${this._t("lc_back")} @click=${() => back()}>
               <ha-icon icon="mdi:chevron-left"></ha-icon>
-            </button>`}
-        <span class="page-title"
-          >${this._config!.page === "individual"
-            ? name
-            : view.mood
-              ? localize(this.hass, "lc_mood_title", { mood })
-              : mood}</span
-        >
+            </button>`
+          : nothing}
+        <div class="page-text">
+          <span class="page-title">${name}</span>
+          <span class="page-value">${!on ? this._t("lc_off") : value !== null ? `${value} %` : this._t("lc_on")}</span>
+        </div>
+        ${view.dimmable ? this._renderMasterSlider(view) : nothing}
       </div>
-      ${view.dimmable ? this._renderMaster(view) : nothing}
       ${ids.length
         ? html`<div class="section-title">${this._t("lc_circuits")}</div>
             ${view.mood ? html`<div class="section-sub">${localize(this.hass, "lc_circuits_mood", { mood })}</div>` : nothing}
@@ -457,11 +459,19 @@ export class LoxoneLightControllerCard extends LitElement {
     this._drag = rest;
   }
 
-  /** Master brightness: the controller's own brightness, between two suns that step it. */
-  private _renderMaster(view: LightView) {
+  /** The controller's own brightness, or the one being set. */
+  private _master(view: LightView): { value: number | null; on: boolean } {
     const pending = this._drag[view.entityId];
-    const value = pending ?? view.brightness;
-    const on = view.on || pending > 0;
+    return { value: pending ?? view.brightness, on: view.on || pending > 0 };
+  }
+
+  private _renderMasterSlider(view: LightView) {
+    return this._sliderFor(view.entityId, view.brightness, this._master(view).on, view.available, this._t("lc_master"));
+  }
+
+  /** Master brightness on the moods page: a named box with its value, the slider between two suns that step it. */
+  private _renderMaster(view: LightView) {
+    const { value, on } = this._master(view);
     const sun = (direction: 1 | -1) => html`<button
       class="sun ${direction > 0 ? "big" : ""}"
       aria-label=${this._t(direction > 0 ? "lc_brighter" : "lc_dimmer")}
@@ -475,9 +485,7 @@ export class LoxoneLightControllerCard extends LitElement {
         <span class="circuit-name">${this._t("lc_master")}</span>
         <span class="circuit-value">${on && value !== null ? `${value} %` : this._t("lc_off")}</span>
       </div>
-      <div class="sun-slider">
-        ${sun(-1)}${this._sliderFor(view.entityId, view.brightness, on, view.available)}${sun(1)}
-      </div>
+      <div class="sun-slider">${sun(-1)}${this._renderMasterSlider(view)}${sun(1)}</div>
     </div>`;
   }
 
@@ -946,10 +954,33 @@ export class LoxoneLightControllerCard extends LitElement {
       gap: 10px;
       margin-bottom: 12px;
     }
+    .page-head .back {
+      flex: none;
+    }
+    .page-text {
+      flex: 0 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    /* Beside the slider a long name is cut off, not the slider. */
+    .page-text:has(+ .slider) {
+      max-width: 35%;
+    }
     .page-title {
-      font-size: 1.15em;
       font-weight: 700;
       color: var(--primary-text-color);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .page-value {
+      font-size: 0.85em;
+      color: var(--secondary-text-color);
+      white-space: nowrap;
+    }
+    .page-head .slider {
+      margin-left: 4px;
     }
     .section-title {
       margin-top: 18px;

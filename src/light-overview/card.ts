@@ -52,7 +52,7 @@ export interface LightOverviewCardConfig extends LovelaceCardConfig, Pick<SceneC
   scenes?: string[];
 }
 
-type EmbeddedCard = HTMLElement & { hass?: HomeAssistant; setConfig(config: LovelaceCardConfig): void };
+type EmbeddedCard = HTMLElement & { hass?: HomeAssistant; back?: () => void; setConfig(config: LovelaceCardConfig): void };
 
 export class LoxoneLightOverviewCard extends LitElement {
   static properties = {
@@ -349,6 +349,8 @@ export class LoxoneLightOverviewCard extends LitElement {
     const individual = member.opens === "controller" && findCircuits(this.hass!, entity).length > 0;
     card.setConfig({ type: `custom:${tag}`, entity, layout: "full", name: member.name, ...(individual ? { page: "individual" } : {}), ...(this._config!.mood_source ? { mood_source: this._config!.mood_source } : {}) });
     card.hass = this.hass;
+    // The individual lights have the back button in their own bar, beside the master brightness.
+    if (individual) card.back = () => (this._detail = null);
     this._detail = card;
   }
 
@@ -387,7 +389,7 @@ export class LoxoneLightOverviewCard extends LitElement {
     );
     if (config.layout === "tile" || config.layout === "row") return this._renderSmall(view, name, config.layout);
     return html`<ha-card class="full" @pointerdown=${this._pager.pointerdown} @pointerup=${this._pager.pointerup} @click=${this._pager.click}>
-      <div class="full-body ${this._detail ? "detail" : ""}">
+      <div class="full-body ${this._detail ? "detail" : ""} ${this._detail?.back ? "own-bar" : ""}">
         ${this._detail ? this._renderDetail(this._detail) : this._renderOverview(view, name)}
       </div>
       ${this._renderMenu()}
@@ -509,6 +511,7 @@ export class LoxoneLightOverviewCard extends LitElement {
   }
 
   private _renderDetail(card: EmbeddedCard) {
+    if (card.back) return card;
     return html`
       <div class="detail-bar">
         <button class="back" aria-label=${this._t("lc_back")} @click=${() => (this._detail = null)}>
@@ -815,6 +818,9 @@ export class LoxoneLightOverviewCard extends LitElement {
       --ha-card-background: none;
       --ha-card-border-width: 0;
       --ha-card-box-shadow: none;
+    }
+    .detail.own-bar {
+      margin-top: -16px;
     }
     .detail > :not(.detail-bar) {
       height: auto;
