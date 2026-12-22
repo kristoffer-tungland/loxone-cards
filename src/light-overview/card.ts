@@ -614,16 +614,11 @@ export class LoxoneLightOverviewCard extends LitElement {
       --mdc-icon-size: 22px;
     }
 
-    /* The group's switch and slider: as high as all on / all off, the slider filling the row. */
+    /* The group's switch and slider: as high as those of the members, the slider filling the row. */
     .group-controls {
       display: flex;
       align-items: center;
       gap: 6px;
-      --lx-control: 44px;
-    }
-    .group-controls .slider {
-      height: var(--lx-control);
-      border-radius: 10px;
     }
     /* Without a slider: a named bar like the buttons, the switch at its end. */
     .group-label {
