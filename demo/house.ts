@@ -34,6 +34,17 @@ const PRESET_TARGET: Record<string, number> = {
   "Building protection": 12,
 };
 
+/** Pause, seek, previous, next, turn on and off, select source, play. */
+const PLAYER = 1 | 2 | 16 | 32 | 128 | 256 | 2048 | 16384;
+/** Set, mute and step the volume. */
+const VOLUME = 4 | 8 | 1024;
+/** Title, artist, length in seconds and the colours of a drawn cover. */
+const TRACKS: Array<[string, string, number, string, string]> = [
+  ["Best of 90s", "Loxone Radio", 200, "#a9ff80", "#69c350"],
+  ["Northern Lights", "The Fjords", 215, "#7fd8ff", "#3b4cca"],
+  ["Slow Morning", "Kaffe & Co", 184, "#ffd27f", "#e0637a"],
+];
+
 export const LOAD_MANAGER_DEVICE = "demo-load-manager";
 
 const STATE_NAMES: Record<string, string> = {
@@ -48,6 +59,8 @@ const STATE_NAMES: Record<string, string> = {
   auto: "Auto",
   heat: "Heat",
   playing: "Playing",
+  paused: "Paused",
+  idle: "Idle",
   unavailable: "Unavailable",
   unknown: "Unknown",
 };
@@ -149,6 +162,32 @@ export class House {
     };
   }
 
+  /** The attributes of a track, `position` seconds in. */
+  private track(index: number, position = 0): Attributes {
+    const [title, artist, duration, light, dark] = TRACKS[index % TRACKS.length];
+    const cover = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="${light}"/><circle cx="30" cy="20" r="52" fill="${dark}" opacity=".45"/><circle cx="30" cy="20" r="34" fill="${light}"/><circle cx="76" cy="78" r="9" fill="${dark}"/></svg>`;
+    return {
+      media_title: title,
+      media_artist: artist,
+      media_duration: duration,
+      media_position: position,
+      media_position_updated_at: new Date().toISOString(),
+      entity_picture: `data:image/svg+xml,${encodeURIComponent(cover)}`,
+    };
+  }
+
+  /** Seconds into the track, now. */
+  private position({ state, attributes: a }: HassEntityState): number {
+    const since = state === "playing" ? (Date.now() - Date.parse(String(a.media_position_updated_at))) / 1000 : 0;
+    return Number(a.media_position ?? 0) + since;
+  }
+
+  private skip(id: string, by: number): void {
+    const { state, attributes: a } = this.states[id];
+    const index = TRACKS.findIndex(([title]) => title === a.media_title);
+    this.set(id, state, this.track(index + by + TRACKS.length));
+  }
+
   private device(id: string, name: string, model: string, area: string): void {
     this.devices[id] = { id, name, model, manufacturer: "Loxone", area_id: area };
   }
@@ -188,7 +227,12 @@ export class House {
     scene("good_night", "Good night", undefined, [["light.all_rooms", 0], ["light.hallway", 10]]);
     scene("welcome_home", "Welcome home", undefined, [["light.hallway", 80], ["light.kitchen", 70], ["light.living_room", 50]]);
     this.add("button.doorbell", "unknown", { friendly_name: "Doorbell" }, { area_id: "hallway" });
-    this.add("media_player.living_room", "playing", { friendly_name: "Speaker", supported_features: 2052, volume_level: 0.35, source_list: ["Radio", "Streaming", "TV"], source: "Radio" }, { area_id: "living_room" });
+    this.add("media_player.living_room", "playing", { friendly_name: "Speaker", supported_features: PLAYER | VOLUME, volume_level: 0.46, is_volume_muted: false, source_list: ["Radio", "Streaming", "TV"], source: "Streaming", ...this.track(0, 48) }, { area_id: "living_room" });
+    // A streamer without a volume of its own, and the amplifier behind it.
+    this.add("media_player.kitchen_streamer", "playing", { friendly_name: "Streamer", supported_features: PLAYER, ...this.track(1, 95) }, { area_id: "kitchen" });
+    this.add("media_player.kitchen_amplifier", "on", { friendly_name: "Amplifier", supported_features: VOLUME, volume_level: 0.3, is_volume_muted: false }, { area_id: "kitchen" });
+    this.add("media_player.bathroom", "playing", { friendly_name: "Bathroom radio", supported_features: 4096 | 16384 | VOLUME, volume_level: 0.2, is_volume_muted: false, media_title: "Radio Fjord", media_artist: "Morning show" }, { area_id: "bathroom" });
+    this.add("media_player.bedroom", "off", { friendly_name: "Bedroom speaker", supported_features: PLAYER | VOLUME }, { area_id: "bedroom" });
     this.add("sensor.outside_temperature", "8.8", { friendly_name: "Outside", device_class: "temperature", unit_of_measurement: "°C", icon: "mdi:thermometer" });
     this.add("sensor.power_price", "1.72", { friendly_name: "Power price", unit_of_measurement: "kr/kWh", icon: "mdi:flash", level: "high" });
     this.add("sensor.water_meter", "0.0", { friendly_name: "Water", unit_of_measurement: "m³/h", icon: "mdi:water", total: "542.24 m³" });
@@ -353,6 +397,8 @@ export class House {
     for (const id of Object.keys(this.states)) {
       if (domainOf(id) === "climate") this.simulateClimate(id);
       if (domainOf(id) === "cover") this.simulateCover(id);
+      const { state, attributes: a } = this.states[id];
+      if (state === "playing" && a.media_duration && this.position(this.states[id]) >= Number(a.media_duration)) this.skip(id, 1);
     }
     if (this.tick % 2 === 0) this.updateLoads();
     if (this.tick % 2 === 0) this.updateMeters();
@@ -475,9 +521,7 @@ export class House {
         else this.set(id, service === "turn_on" ? "on" : "off", { percentage: service === "turn_on" ? 67 : 0 });
         return;
       case "media_player":
-        if (service === "volume_set") this.set(id, state, { volume_level: data.volume_level });
-        else if (service === "select_source") this.set(id, "playing", { source: data.source });
-        else this.set(id, service === "turn_on" ? "playing" : "off");
+        this.applyPlayer(id, service, data);
         return;
       case "scene":
         this.set(id, new Date().toISOString());
@@ -489,6 +533,38 @@ export class House {
         return;
       default:
         if (service === "turn_on" || service === "turn_off") this.set(id, service === "turn_on" ? "on" : "off");
+    }
+  }
+
+  private applyPlayer(id: string, service: string, data: Data): void {
+    const { state, attributes: a } = this.states[id];
+    const level = Number(a.volume_level ?? 0);
+    // The position stands still from now, or runs on from now.
+    const at = a.media_duration ? { media_position: this.position(this.states[id]), media_position_updated_at: new Date().toISOString() } : {};
+    switch (service) {
+      case "volume_set":
+        return this.set(id, state, { volume_level: data.volume_level });
+      case "volume_up":
+      case "volume_down":
+        return this.set(id, state, { volume_level: Math.min(1, Math.max(0, level + (service === "volume_up" ? 0.05 : -0.05))) });
+      case "volume_mute":
+        return this.set(id, state, { is_volume_muted: data.is_volume_muted });
+      case "select_source":
+        return this.set(id, "playing", { source: data.source });
+      case "media_play":
+        return this.set(id, "playing", at);
+      case "media_pause":
+        return this.set(id, "paused", at);
+      case "media_stop":
+        return this.set(id, "idle", at);
+      case "media_next_track":
+        return this.skip(id, 1);
+      case "media_previous_track":
+        return this.skip(id, -1);
+      case "turn_on":
+        return this.set(id, "playing", { volume_level: a.volume_level ?? 0.25, ...(a.media_title ? at : this.track(2)) });
+      case "turn_off":
+        return this.set(id, "off", at);
     }
   }
 

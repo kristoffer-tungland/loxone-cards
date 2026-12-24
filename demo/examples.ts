@@ -85,6 +85,7 @@ const OVERVIEW = "custom:loxone-light-overview-card";
 const ROOM = "custom:loxone-room-controller-card";
 const LOADS = "custom:loxone-load-manager-card";
 const FLOW = "custom:loxone-energy-flow-card";
+const MEDIA = "custom:loxone-media-player-card";
 
 const HEATING = {
   name: "Heating",
@@ -339,6 +340,43 @@ export const PLAYGROUNDS: Playground[] = [
       { label: "Car charging", run: (house) => house.setLoadScenario("locked") },
     ],
   },
+  {
+    id: "media",
+    title: "Media Player",
+    text: "Cover, title and progress, with the volume and the playback buttons. The kitchen's streamer has no volume of its own: there the buttons act on the amplifier.",
+    fields: [
+      {
+        key: "entity",
+        label: "Media player",
+        type: "select",
+        options: [
+          ["media_player.living_room", "Living room speaker"],
+          ["media_player.kitchen_streamer", "Kitchen streamer (no volume)"],
+          ["media_player.bathroom", "Bathroom radio"],
+          ["media_player.bedroom", "Bedroom speaker (off)"],
+        ],
+      },
+      {
+        key: "volume_entity",
+        label: "Volume entity",
+        type: "select",
+        options: [
+          ["", "The media player's own"],
+          ["media_player.kitchen_amplifier", "Kitchen amplifier"],
+          ["number.doorbell_volume", "Doorbell volume (a number)"],
+        ],
+        default: "",
+      },
+      layout(FULL, TILE, ROW),
+      NAME,
+    ],
+    examples: [
+      { label: "Full", config: { type: MEDIA, entity: "media_player.living_room", layout: "full" } },
+      { label: "Volume on an amplifier", config: { type: MEDIA, entity: "media_player.kitchen_streamer", volume_entity: "media_player.kitchen_amplifier", layout: "full" } },
+      { label: "Tile", config: { type: MEDIA, entity: "media_player.living_room", layout: "tile" } },
+      { label: "Row", config: { type: MEDIA, entity: "media_player.living_room", layout: "row" } },
+    ],
+  },
 ];
 
 /** The house at the top of the page: three sections of a dashboard. */
@@ -357,6 +395,6 @@ export const HOUSE: Config[][] = [
     { type: LIGHT, entity: "light.kitchen", layout: "tile", controls: "both" },
     { type: CONTROL, entity: "sensor.water_meter", layout: "row", color: "blue", state_content: ["state", "total"] },
     { type: CONTROL, entity: "switch.coffee_machine", layout: "row", color: "orange" },
-    { type: CONTROL, entity: "media_player.living_room", layout: "row", color: "pink", controls: ["slider", "select"] },
+    { type: MEDIA, entity: "media_player.living_room", layout: "full" },
   ],
 ];

@@ -51,6 +51,8 @@ export interface HomeAssistant {
   language?: string;
   themes?: { darkMode?: boolean };
   config?: { unit_system?: { temperature?: string } };
+  /** Makes a path of the instance (a cover, for example) a full address. */
+  hassUrl?: (path?: string) => string;
   formatEntityState?: (stateObj: HassEntityState, state?: string) => string;
   formatEntityAttributeValue?: (stateObj: HassEntityState, attribute: string, value?: unknown) => string;
   connection?: {
