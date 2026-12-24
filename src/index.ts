@@ -12,6 +12,7 @@ import { LoxoneControlCardEditor } from "./control/editor";
 import { EF_CARD_TAG, EF_EDITOR_TAG, LoxoneEnergyFlowCard } from "./energy-flow/card";
 import { LoxoneEnergyFlowCardEditor } from "./energy-flow/editor";
 import { LoxoneMediaPlayerCard, MP_CARD_TAG, MP_EDITOR_TAG } from "./media-player/card";
+import { LoxoneMediaLibrary, MP_LIBRARY_TAG } from "./media-player/library";
 import { LoxoneMediaPlayerCardEditor } from "./media-player/editor";
 
 declare const __VERSION__: string;
@@ -39,6 +40,7 @@ define(CC_EDITOR_TAG, LoxoneControlCardEditor);
 define(EF_CARD_TAG, LoxoneEnergyFlowCard);
 define(EF_EDITOR_TAG, LoxoneEnergyFlowCardEditor);
 define(MP_CARD_TAG, LoxoneMediaPlayerCard);
+define(MP_LIBRARY_TAG, LoxoneMediaLibrary);
 define(MP_EDITOR_TAG, LoxoneMediaPlayerCardEditor);
 
 const hass = (document.querySelector("home-assistant") as unknown as { hass?: never } | null)?.hass;

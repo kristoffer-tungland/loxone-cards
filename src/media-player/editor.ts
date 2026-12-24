@@ -16,7 +16,8 @@ const schema = (hass: HomeAssistant) => [
       select: {
         mode: "dropdown",
         options: [
-          { value: "full", label: localize(hass, "editor_layout_full") },
+          { value: "wide", label: localize(hass, "mp_editor_layout_wide") },
+          { value: "full", label: localize(hass, "mp_editor_layout_full") },
           { value: "tile", label: localize(hass, "editor_layout_tile") },
           { value: "row", label: localize(hass, "editor_layout_row") },
         ],
@@ -51,7 +52,7 @@ export class LoxoneMediaPlayerCardEditor extends LitElement {
     return html`
       <ha-form
         .hass=${this.hass}
-        .data=${{ layout: "full", ...this._config }}
+        .data=${{ layout: "wide", ...this._config }}
         .schema=${schema(this.hass)}
         .computeLabel=${(field: { name: string }) =>
           LABELS[field.name] ? localize(this.hass, LABELS[field.name]) : field.name}

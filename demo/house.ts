@@ -3,6 +3,7 @@
  * them, and the few services the cards call. Nothing leaves the browser.
  */
 
+import type { MediaItem } from "../src/media-player/browse";
 import type { HassEntityRegistryEntry, HassEntityState, HomeAssistant } from "../src/types";
 
 type Attributes = Record<string, unknown>;
@@ -36,6 +37,8 @@ const PRESET_TARGET: Record<string, number> = {
 
 /** Pause, seek, previous, next, turn on and off, select source, play. */
 const PLAYER = 1 | 2 | 16 | 32 | 128 | 256 | 2048 | 16384;
+/** Play, browse and search media. */
+const LIBRARY = 512 | 131072 | 4194304;
 /** Set, mute and step the volume. */
 const VOLUME = 4 | 8 | 1024;
 /** Title, artist, length in seconds and the colours of a drawn cover. */
@@ -43,6 +46,25 @@ const TRACKS: Array<[string, string, number, string, string]> = [
   ["Best of 90s", "Loxone Radio", 200, "#a9ff80", "#69c350"],
   ["Northern Lights", "The Fjords", 215, "#7fd8ff", "#3b4cca"],
   ["Slow Morning", "Kaffe & Co", 184, "#ffd27f", "#e0637a"],
+];
+
+const cover = (light: string, dark: string): string =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="${light}"/><circle cx="30" cy="20" r="52" fill="${dark}" opacity=".45"/><circle cx="30" cy="20" r="34" fill="${light}"/><circle cx="76" cy="78" r="9" fill="${dark}"/></svg>`)}`;
+const COVERS: Array<[string, string]> = [
+  ["#a9ff80", "#69c350"],
+  ["#ff9ecb", "#8a2be2"],
+  ["#7fd8ff", "#3b4cca"],
+  ["#ffd27f", "#e0637a"],
+  ["#c9b6ff", "#5b2a86"],
+  ["#8ff0d0", "#0f766e"],
+  ["#ffb199", "#b3261e"],
+];
+/** The demo's library: category, what it holds, titles. */
+const LIBRARY_PAGES: Array<[string, string, string[]]> = [
+  ["Popular Playlists", "playlist", ["Today's Favorites", "New Music Friday", "Night Drive", "2000s Hits", "80s Hits", "Summer", "Focus", "Dinner Jazz"]],
+  ["New Releases", "album", ["Crown Season", "Soft Landing", "Hello Stranger", "Clockwork", "The Meadow", "Paper Boats", "Second Sun"]],
+  ["Genres and Moods", "genre", ["Pop", "Hip-Hop", "Rock", "Classical", "Mood", "Charts"]],
+  ["Radio", "channel", ["Radio Fjord", "City FM", "Classic Hour", "News Now"]],
 ];
 
 export const LOAD_MANAGER_DEVICE = "demo-load-manager";
@@ -162,17 +184,52 @@ export class House {
     };
   }
 
+  /** A library as a streaming service gives it: categories, playlists or albums, songs. */
+  private browse(id: string): MediaItem {
+    const item = (media_class: string, title: string, content: string, more: Partial<MediaItem> = {}): MediaItem => ({
+      title,
+      media_class,
+      media_content_type: media_class,
+      media_content_id: content,
+      can_play: false,
+      can_expand: true,
+      thumbnail: null,
+      ...more,
+    });
+    const [category, name] = id.split("/");
+    if (!category) {
+      return item("directory", "Library", "", {
+        children: LIBRARY_PAGES.map(([title, kind]) => item("directory", title, title, { children_media_class: kind })),
+      });
+    }
+    const [, kind, titles] = LIBRARY_PAGES.find(([title]) => title === category)!;
+    if (name) {
+      return item(kind, name, id, {
+        can_play: true,
+        children: TRACKS.map(([title]) => item("track", title, title, { can_play: true, can_expand: false })),
+      });
+    }
+    return item("directory", category, category, {
+      children: titles.map((title, index) =>
+        item(kind, title, `${category}/${title}`, {
+          can_play: true,
+          can_expand: kind !== "channel",
+          thumbnail: kind === "genre" ? null : cover(...COVERS[(index + category.length) % COVERS.length]),
+        }),
+      ),
+    });
+  }
+
   /** The attributes of a track, `position` seconds in. */
   private track(index: number, position = 0): Attributes {
     const [title, artist, duration, light, dark] = TRACKS[index % TRACKS.length];
-    const cover = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="${light}"/><circle cx="30" cy="20" r="52" fill="${dark}" opacity=".45"/><circle cx="30" cy="20" r="34" fill="${light}"/><circle cx="76" cy="78" r="9" fill="${dark}"/></svg>`;
     return {
       media_title: title,
       media_artist: artist,
       media_duration: duration,
       media_position: position,
       media_position_updated_at: new Date().toISOString(),
-      entity_picture: `data:image/svg+xml,${encodeURIComponent(cover)}`,
+      entity_picture: cover(light, dark),
     };
   }
 
@@ -227,7 +284,7 @@ export class House {
     scene("good_night", "Good night", undefined, [["light.all_rooms", 0], ["light.hallway", 10]]);
     scene("welcome_home", "Welcome home", undefined, [["light.hallway", 80], ["light.kitchen", 70], ["light.living_room", 50]]);
     this.add("button.doorbell", "unknown", { friendly_name: "Doorbell" }, { area_id: "hallway" });
-    this.add("media_player.living_room", "playing", { friendly_name: "Speaker", supported_features: PLAYER | VOLUME, volume_level: 0.46, is_volume_muted: false, source_list: ["Radio", "Streaming", "TV"], source: "Streaming", ...this.track(0, 48) }, { area_id: "living_room" });
+    this.add("media_player.living_room", "playing", { friendly_name: "Speaker", supported_features: PLAYER | VOLUME | LIBRARY, volume_level: 0.46, is_volume_muted: false, source_list: ["Streaming · Lounge", "Streaming · Family", "Radio"], source: "Streaming · Lounge", ...this.track(0, 48) }, { area_id: "living_room" });
     // A streamer without a volume of its own, and the amplifier behind it.
     this.add("media_player.kitchen_streamer", "playing", { friendly_name: "Streamer", supported_features: PLAYER, ...this.track(1, 95) }, { area_id: "kitchen" });
     this.add("media_player.kitchen_amplifier", "on", { friendly_name: "Amplifier", supported_features: VOLUME, volume_level: 0.3, is_volume_muted: false }, { area_id: "kitchen" });
@@ -551,6 +608,14 @@ export class House {
         return this.set(id, state, { is_volume_muted: data.is_volume_muted });
       case "select_source":
         return this.set(id, "playing", { source: data.source });
+      case "play_media": {
+        const content = String(data.media_content_id);
+        const index = TRACKS.findIndex(([title]) => title === content);
+        if (index >= 0) return this.set(id, "playing", this.track(index));
+        const [category, name] = content.split("/");
+        const found = this.browse(category).children!.find((item) => item.title === name);
+        return this.set(id, "playing", { ...this.track(0), media_title: name, media_artist: category, ...(found?.thumbnail ? { entity_picture: found.thumbnail } : {}) });
+      }
       case "media_play":
         return this.set(id, "playing", at);
       case "media_pause":
@@ -633,6 +698,15 @@ export class House {
       return { [id]: this.history(id, Date.parse(String(message.start_time))) };
     }
     if (message.type === "recorder/statistic_during_period") return { change: 4.8 };
+    if (message.type === "media_player/browse_media") {
+      await new Promise((resolve) => window.setTimeout(resolve, 250));
+      return this.browse(String(message.media_content_id ?? ""));
+    }
+    if (message.type === "media_player/search_media") {
+      const query = String(message.search_query).toLowerCase();
+      const all = LIBRARY_PAGES.flatMap(([title]) => this.browse(title).children ?? []);
+      return { result: all.filter((item) => item.title.toLowerCase().includes(query)) };
+    }
     throw new Error("Not part of the demo");
   };
 

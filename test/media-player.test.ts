@@ -107,11 +107,13 @@ describe("volume", () => {
     expect(volumeView(player("playing", { supported_features: FEATURE.play }))).toBeNull();
     expect(volumeView(undefined)).toBeNull();
   });
-  it("turns the sound back on when muted", () => {
-    expect(volumeView(player("playing", { is_volume_muted: true, volume_level: 0.3 }))!.unmute?.data).toEqual({
+  it("turns the sound off and back on", () => {
+    expect(volumeView(player("playing", { is_volume_muted: true, volume_level: 0.3 }))!.mute?.data).toEqual({
       entity_id: "media_player.a",
       is_volume_muted: false,
     });
+    expect(volumeView(player("playing", { volume_level: 0.3 }))!.mute?.data.is_volume_muted).toBe(true);
+    expect(volumeView(player("off"))!.mute).toBeNull();
   });
 });
 

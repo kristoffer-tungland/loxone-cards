@@ -120,7 +120,8 @@ export interface VolumeView {
   spec: ValueSpec | null;
   down: ServiceCall | null;
   up: ServiceCall | null;
-  unmute: ServiceCall | null;
+  /** Turns the sound off, or back on. */
+  mute: ServiceCall | null;
 }
 
 /** The volume of a player, or of a number that stands for one. Null when it has none. */
@@ -145,8 +146,10 @@ export function volumeView(stateObj: HassEntityState | undefined): VolumeView | 
     spec: own && value !== null ? own : null,
     down: usable && canStep ? call("volume_down", id) : null,
     up: usable && canStep ? call("volume_up", id) : null,
-    unmute:
-      muted && supports(stateObj, FEATURE.volumeMute) ? call("volume_mute", id, { is_volume_muted: false }) : null,
+    mute:
+      usable && player && supports(stateObj, FEATURE.volumeMute)
+        ? call("volume_mute", id, { is_volume_muted: !muted })
+        : null,
   };
 }
 

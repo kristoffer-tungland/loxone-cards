@@ -343,7 +343,7 @@ export const PLAYGROUNDS: Playground[] = [
   {
     id: "media",
     title: "Media Player",
-    text: "Cover, title and progress, with the volume and the playback buttons. The kitchen's streamer has no volume of its own: there the buttons act on the amplifier.",
+    text: "Cover, title and progress, with the volume and the playback buttons. The full layout adds the player's library: browse, search and choose the source. The kitchen's streamer has no volume of its own: there the buttons act on the amplifier.",
     fields: [
       {
         key: "entity",
@@ -367,12 +367,13 @@ export const PLAYGROUNDS: Playground[] = [
         ],
         default: "",
       },
-      layout(FULL, TILE, ROW),
+      layout(["wide", "Wide"], FULL, TILE, ROW),
       NAME,
     ],
     examples: [
+      { label: "Wide", config: { type: MEDIA, entity: "media_player.living_room", layout: "wide" } },
       { label: "Full", config: { type: MEDIA, entity: "media_player.living_room", layout: "full" } },
-      { label: "Volume on an amplifier", config: { type: MEDIA, entity: "media_player.kitchen_streamer", volume_entity: "media_player.kitchen_amplifier", layout: "full" } },
+      { label: "Volume on an amplifier", config: { type: MEDIA, entity: "media_player.kitchen_streamer", volume_entity: "media_player.kitchen_amplifier", layout: "wide" } },
       { label: "Tile", config: { type: MEDIA, entity: "media_player.living_room", layout: "tile" } },
       { label: "Row", config: { type: MEDIA, entity: "media_player.living_room", layout: "row" } },
     ],
@@ -395,6 +396,6 @@ export const HOUSE: Config[][] = [
     { type: LIGHT, entity: "light.kitchen", layout: "tile", controls: "both" },
     { type: CONTROL, entity: "sensor.water_meter", layout: "row", color: "blue", state_content: ["state", "total"] },
     { type: CONTROL, entity: "switch.coffee_machine", layout: "row", color: "orange" },
-    { type: MEDIA, entity: "media_player.living_room", layout: "full" },
+    { type: MEDIA, entity: "media_player.living_room", layout: "wide" },
   ],
 ];

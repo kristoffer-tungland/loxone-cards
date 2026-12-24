@@ -255,13 +255,17 @@ The visual editor edits the consumers as a tree: add consumers and groups, give 
 
 [Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#media)
 
-![Media Player: full, tile and row, dark theme](docs/images/media-player-dark.png)
+| Wide, tile and row | Full, with the library |
+|---|---|
+| ![Media Player: wide, tile and row, dark theme](docs/images/media-player-dark.png) | ![Media Player: full layout with the library, dark theme](docs/images/media-player-full-dark.png) |
 
 - The cover, the title and the artist, the room at the top right, and a line for how far the track has played, as in the Loxone app's favourites.
 - **Volume** − / + with the value between them. Several taps make one change. A tap on the value opens its entity; when muted, a tap on the crossed-out speaker turns the sound back on.
 - **Volume on another entity:** when the player and the volume are not the same entity, for example a streamer behind an amplifier, choose the other one as `volume_entity`. It can be a media player, a `number` or an `input_number`.
 - Previous, play / pause (stop for a radio that cannot pause, turn on when off) and next. What the player cannot do now is dimmed.
-- Layouts: `full` (12 × 3), `tile` (6 × 2) and `row` (12 × 1). The small ones have volume and play; a tile without a volume has previous, play and next.
+- **The full layout** adds the player's library, as in the Loxone app: a shelf for each category, whose title opens all of it. A tap on a cover opens the album or playlist, its round button plays it at once. Above are search and the source, below what plays now, mute and the volume. From 700 px wide the categories and sources stand in a sidebar.
+- The library is the one Home Assistant's own media browser shows for the player, so its content depends on the integration. Search shows for players that support it. A player without a library gets a large cover instead.
+- Layouts: `wide` (12 × 3), `full` (12 × 9), `tile` (6 × 2) and `row` (12 × 1). The small ones have volume and play; a tile without a volume has previous, play and next.
 - Works with any Home Assistant media player.
 
 ```yaml
@@ -269,7 +273,7 @@ type: custom:loxone-media-player-card
 entity: media_player.living_room
 volume_entity: media_player.amplifier   # optional, default: the media player's own volume
 name: Living room                       # optional, default: the area
-layout: full                            # optional: full, tile or row
+layout: wide                            # optional: wide, full, tile or row
 ```
 
 ## Sizes in the sections grid

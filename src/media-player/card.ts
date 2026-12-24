@@ -5,6 +5,7 @@ import { localize, type StringKey } from "../localize";
 import { composeName, type NameConfig } from "../name";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
+import { canBrowse } from "./browse";
 import {
   VOLUME_DOMAINS,
   mediaProgress,
@@ -28,8 +29,8 @@ export interface MediaPlayerCardConfig extends LovelaceCardConfig {
   volume_entity?: string;
   /** A string or composed parts, like the built-in cards (default: the area). */
   name?: NameConfig;
-  /** `full` (default, Loxone's wide favourite), `tile` or `row`. */
-  layout?: "full" | "tile" | "row";
+  /** `wide` (default, Loxone's wide favourite), `full` (the library too), `tile` or `row`. */
+  layout?: "wide" | "full" | "tile" | "row";
 }
 
 /** Several − / + taps make one change. */
@@ -95,11 +96,11 @@ export class LoxoneMediaPlayerCard extends LitElement {
     }
     // A change that is not sent yet belongs to the old entity.
     this._dropPending();
-    this._config = { layout: "full", ...config };
+    this._config = { layout: "wide", ...config };
   }
 
   getCardSize(): number {
-    return { full: 3, tile: 2, row: 1 }[this._config?.layout ?? "full"] ?? 3;
+    return { full: 9, wide: 3, tile: 2, row: 1 }[this._config?.layout ?? "wide"] ?? 3;
   }
 
   getGridOptions() {
@@ -108,6 +109,8 @@ export class LoxoneMediaPlayerCard extends LitElement {
         return { columns: 12, rows: 1, min_columns: 3, min_rows: 1 };
       case "tile":
         return { columns: 6, rows: 2, min_columns: 4, min_rows: 2 };
+      case "full":
+        return { columns: 12, rows: 9, min_columns: 6, min_rows: 6 };
       default:
         return { columns: 12, rows: 3, min_columns: 6, min_rows: 3 };
     }
@@ -136,11 +139,12 @@ export class LoxoneMediaPlayerCard extends LitElement {
 
   protected updated(): void {
     this.toggleAttribute("light-theme", this.hass?.themes?.darkMode === false);
+    this.toggleAttribute("in-grid", this.layout === "grid");
     const stateObj = this._player();
-    // Only the full card has the progress line, and only a playing track moves it.
+    // Only the larger cards have the progress line, and only a playing track moves it.
     this._runClock(
       this.isConnected &&
-        this._config?.layout === "full" &&
+        ["wide", "full"].includes(this._config?.layout ?? "") &&
         stateObj?.state === "playing" &&
         mediaProgress(stateObj, Date.now()) !== null,
     );
@@ -204,7 +208,7 @@ export class LoxoneMediaPlayerCard extends LitElement {
         ><div class="missing">${entity ? `${this._t("cc_missing")}: ${entity}` : this._t("mp_missing")}</div></ha-card
       >`;
     }
-    const layout = this._config.layout ?? "full";
+    const layout = this._config.layout ?? "wide";
     const media = mediaView(stateObj);
     const volume = volumeView(volume_entity ? this.hass.states[volume_entity] : stateObj);
     const name = composeName(this.hass, entity, this._config.name, () => playerName(this.hass!, stateObj));
@@ -214,7 +218,11 @@ export class LoxoneMediaPlayerCard extends LitElement {
         ? this._renderRow(stateObj, media, volume, name, title)
         : layout === "tile"
           ? this._renderTile(stateObj, media, volume, name, title)
-          : this._renderFull(stateObj, media, volume, name, title);
+          : layout === "full"
+            ? this._renderFull(stateObj, media, volume, name, title)
+            : this._renderWide(stateObj, media, volume, name, title);
+    // The full card has buttons all over; its now-playing bar and title open the dialog.
+    if (layout === "full") return html`<ha-card class="full ${media.playing ? "playing" : ""}">${body}</ha-card>`;
     return html`
       <ha-card
         class="${layout} ${media.playing ? "playing" : ""} ${isAvailable(stateObj) ? "" : "unavailable"}"
@@ -231,7 +239,7 @@ export class LoxoneMediaPlayerCard extends LitElement {
     `;
   }
 
-  private _renderFull(
+  private _renderWide(
     stateObj: HassEntityState,
     media: MediaView,
     volume: VolumeView | null,
@@ -250,9 +258,7 @@ export class LoxoneMediaPlayerCard extends LitElement {
           </div>
         </div>
       </div>
-      <div class="progress">
-        ${progress === null ? nothing : html`<div class="played" style=${`width: ${(progress * 100).toFixed(2)}%`}></div>`}
-      </div>
+      ${this._progress(progress)}
       <div class="controls">
         ${volume
           ? html`<div class="volume">
@@ -262,6 +268,69 @@ export class LoxoneMediaPlayerCard extends LitElement {
         <div class="transport">
           ${this._skipButton(stateObj, "previous")}${this._playButton(stateObj)}${this._skipButton(stateObj, "next")}
         </div>
+      </div>
+    `;
+  }
+
+  private _progress(progress: number | null) {
+    return html`<div class="progress">
+      ${progress === null ? nothing : html`<div class="played" style=${`width: ${(progress * 100).toFixed(2)}%`}></div>`}
+    </div>`;
+  }
+
+  /** The library over the bar with what plays, and the volume, as in the Loxone app. */
+  private _renderFull(
+    stateObj: HassEntityState,
+    media: MediaView,
+    volume: VolumeView | null,
+    name: string,
+    title: string,
+  ) {
+    const library = canBrowse(stateObj) && isAvailable(stateObj);
+    const open = (ev: Event) => {
+      ev.stopPropagation();
+      this._moreInfo(stateObj.entity_id);
+    };
+    return html`
+      ${library
+        ? html`<loxone-media-library .hass=${this.hass} .stateObj=${stateObj} .name=${name}></loxone-media-library>`
+        : html`<button class="stage" @click=${open}>
+            <span class="main">${name}</span>
+            ${this._cover(stateObj, media)}
+          </button>`}
+      <div class="dock">
+        <div class="now">
+          <button class="about-now" @click=${open}>
+            ${library ? this._cover(stateObj, media) : nothing}
+            <span class="titles">
+              <span class="now-title">
+                ${media.playing ? html`<span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>` : nothing}
+                <span class="main">${title}</span>
+              </span>
+              ${media.subtitle ? html`<span class="small">${media.subtitle}</span>` : nothing}
+            </span>
+          </button>
+          <div class="transport">
+            ${this._skipButton(stateObj, "previous")}${this._playButton(stateObj)}${this._skipButton(stateObj, "next")}
+          </div>
+          ${this._progress(mediaProgress(stateObj, Date.now()))}
+        </div>
+        ${volume
+          ? html`<div class="sound">
+              ${volume.mute
+                ? this._square(
+                    volume.muted ? "mdi:volume-off" : "mdi:volume-high",
+                    this._t(volume.muted ? "mp_unmute" : "mp_mute"),
+                    true,
+                    () => this._call(volume.mute),
+                    volume.muted ? "mute muted" : "mute",
+                  )
+                : html`<span></span>`}
+              <div class="volume">
+                ${this._volumeButton(volume, -1)}${this._volumeValue(volume)}${this._volumeButton(volume, 1)}
+              </div>
+            </div>`
+          : nothing}
       </div>
     `;
   }
@@ -329,15 +398,15 @@ export class LoxoneMediaPlayerCard extends LitElement {
   }
 
   private _volumeValue(volume: VolumeView) {
-    // Muted: the crossed-out speaker, which a tap turns back on.
-    if (volume.muted && this._pending === null) {
+    // Muted: the crossed-out speaker, which a tap turns back on. The full card has a button for it.
+    if (volume.muted && this._pending === null && this._config!.layout !== "full") {
       return html`<button
         class="value"
         aria-label=${this._t("mp_unmute")}
-        ?disabled=${!volume.unmute}
+        ?disabled=${!volume.mute}
         @click=${(ev: Event) => {
           ev.stopPropagation();
-          this._call(volume.unmute);
+          this._call(volume.mute);
         }}
       >
         <ha-icon icon="mdi:volume-off"></ha-icon>
@@ -506,14 +575,14 @@ export class LoxoneMediaPlayerCard extends LitElement {
         cursor: default;
       }
 
-      /* Full: 12 columns x 3 rows, Loxone's wide favourite. */
-      .full {
+      /* Wide: 12 columns x 3 rows, Loxone's wide favourite. */
+      .wide {
         flex-direction: column;
         gap: 8px;
         padding: 10px 12px 12px;
         --cover: 84px;
       }
-      .full .head {
+      .wide .head {
         flex: 1;
         gap: 16px;
         min-height: var(--cover);
@@ -531,7 +600,7 @@ export class LoxoneMediaPlayerCard extends LitElement {
         display: flex;
         flex-direction: column;
       }
-      .full .main {
+      .wide .main {
         font-size: 1.15em;
       }
       .progress {
@@ -548,12 +617,13 @@ export class LoxoneMediaPlayerCard extends LitElement {
         border-radius: inherit;
         background: var(--primary-text-color);
       }
-      .full .controls {
+      .wide .controls {
         flex: none;
         justify-content: space-between;
       }
       .volume {
         display: flex;
+        align-items: center;
         border-radius: 10px;
         background: var(--lx-control-bg);
       }
@@ -574,7 +644,7 @@ export class LoxoneMediaPlayerCard extends LitElement {
       }
       /* Half a section: smaller, then without the number and the previous track. */
       @container (max-width: 310px) {
-        .full .head {
+        .wide .head {
           --cover: 72px;
         }
         .volume,
@@ -590,7 +660,7 @@ export class LoxoneMediaPlayerCard extends LitElement {
         }
       }
       @container (max-width: 250px) {
-        .full .head {
+        .wide .head {
           gap: 10px;
           --cover: 56px;
         }
@@ -598,8 +668,151 @@ export class LoxoneMediaPlayerCard extends LitElement {
         .transport {
           --lx-control: 34px;
         }
-        .volume .value,
-        .transport .previous {
+        .wide .value,
+        .transport .previous,
+        .now .next {
+          display: none;
+        }
+      }
+
+      /* Full: the library, and at the bottom what plays and the volume. */
+      .full {
+        flex-direction: column;
+        cursor: default;
+      }
+      /* Outside a sections view nothing else gives it a height. */
+      :host(:not([in-grid])) .full {
+        height: 568px;
+      }
+      loxone-media-library {
+        flex: 1;
+        min-height: 0;
+      }
+      .stage,
+      .about-now {
+        all: unset;
+        box-sizing: border-box;
+        cursor: pointer;
+        min-width: 0;
+      }
+      .stage:focus-visible,
+      .about-now:focus-visible {
+        outline: 2px solid var(--primary-color);
+        outline-offset: -2px;
+      }
+      /* A player without a library: its cover, as large as there is room for. */
+      .stage {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+        padding: 14px 16px 4px;
+        --cover: 120px;
+      }
+      .stage .cover {
+        flex: 1;
+        width: auto;
+        max-width: 100%;
+        min-height: 0;
+        aspect-ratio: 1;
+        border-radius: 12px;
+      }
+      .dock {
+        flex: none;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 8px 12px 12px;
+        --cover: 44px;
+      }
+      .now {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px;
+        border-radius: 12px;
+        overflow: hidden;
+        background: var(--lx-control-bg);
+      }
+      .now .progress {
+        position: absolute;
+        inset: auto 0 0;
+      }
+      .about-now {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .about-now .titles {
+        min-width: 0;
+      }
+      .now-title {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+      .full.playing .now-title {
+        --primary-text-color: var(--lx-green);
+        color: var(--lx-green);
+      }
+      .now .transport {
+        gap: 0;
+      }
+      .now .square {
+        background: none;
+        width: 40px;
+      }
+      .sound {
+        display: flex;
+        justify-content: space-between;
+      }
+      .sound .volume,
+      .sound .square {
+        border-radius: 22px;
+      }
+      .muted {
+        color: var(--error-color);
+      }
+      .bars {
+        flex: none;
+        display: flex;
+        align-items: flex-end;
+        gap: 2px;
+        height: 12px;
+      }
+      .bars i {
+        width: 2px;
+        height: 100%;
+        background: currentColor;
+        transform-origin: bottom;
+        animation: bar 1.1s ease-in-out infinite alternate;
+      }
+      .bars i:nth-child(2) {
+        animation-duration: 0.7s;
+      }
+      .bars i:nth-child(3) {
+        animation-duration: 0.9s;
+      }
+      @keyframes bar {
+        from {
+          transform: scaleY(0.2);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .bars i {
+          animation: none;
+        }
+        .bars i:nth-child(2) {
+          height: 50%;
+        }
+      }
+      @container (max-width: 310px) {
+        .now .previous {
           display: none;
         }
       }
