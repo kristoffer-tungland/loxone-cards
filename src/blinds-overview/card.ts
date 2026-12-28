@@ -179,9 +179,9 @@ export class LoxoneBlindsOverviewCard extends LitElement {
   }
 
   /** A tap on a small layout: the full card, or Home Assistant's dialog. */
-  private _openFull(entityId: string): void {
+  private _openFull(entityId: string, name: string): void {
     if (this._config!.opens === "more-info") this._moreInfo(entityId);
-    else this._full.open(this._config!, entityId);
+    else this._full.open(this._config!, entityId, name);
   }
 
   /** The blind's own page inside this card. */
@@ -319,7 +319,7 @@ export class LoxoneBlindsOverviewCard extends LitElement {
         () => this._call(stops ? allStop(view) : allFull(view, direction)),
       );
     const controls = html`<div class="controls">${move("close")}${move("open")}${this._renderExtra(view)}</div>`;
-    const more = () => this._openFull(entity ?? view.members[0].entityId);
+    const more = () => this._openFull(entity ?? view.members[0].entityId, name);
     const status = html`<span class="main">${this._openText(view)}</span>`;
     return html`<ha-card
       class=${layout}
@@ -488,6 +488,10 @@ export class LoxoneBlindsOverviewCard extends LitElement {
         text-align: center;
         color: var(--secondary-text-color);
         margin-bottom: 12px;
+      }
+      /* In a dialog, which has the name and the log button. */
+      :host([in-dialog]) .title {
+        display: none;
       }
       .all-buttons {
         display: grid;

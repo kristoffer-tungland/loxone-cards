@@ -58,7 +58,7 @@ export class LoxoneLoadManagerCard extends LitElement {
   hass?: HomeAssistant;
   layout?: string;
   private _config?: LoadManagerCardConfig;
-  private _log = new ActivityLog(this, () => this._logEntity());
+  readonly log = new ActivityLog(this, () => this._logEntity());
   private _full = new FullCard(this);
   private _grid = new GridSnapper(this);
 
@@ -166,9 +166,9 @@ export class LoxoneLoadManagerCard extends LitElement {
   }
 
   /** A tap on a small layout: the full card, or Home Assistant's dialog. */
-  private _openFull(entityId: string | undefined): void {
+  private _openFull(entityId: string | undefined, name: string): void {
     if (this._config!.opens === "more-info") this._moreInfo(entityId);
-    else this._full.open(this._config!, entityId);
+    else this._full.open(this._config!, entityId, name);
   }
 
   protected render() {
@@ -202,7 +202,7 @@ export class LoxoneLoadManagerCard extends LitElement {
           ${view.maxPowerExceeded
             ? html`<div class="chip critical"><span class="long">${t("exceeded")}</span><span class="short">${t("exceeded_short")}</span></div>`
             : nothing}
-          ${this._log.button(title)}
+          ${this.log.button(title)}
         </div>
 
         <div class="meter">
@@ -259,7 +259,7 @@ export class LoxoneLoadManagerCard extends LitElement {
         </div>
         ${this._pager.template()}
       </ha-card>
-      ${this._log.template()}
+      ${this.log.template()}
     `;
   }
 
@@ -294,7 +294,7 @@ export class LoxoneLoadManagerCard extends LitElement {
 
     return html`<ha-card
       class="small ${layout}"
-      @click=${() => this._openFull(main ?? Object.values(view.entities)[0])}
+      @click=${() => this._openFull(main ?? Object.values(view.entities)[0], title)}
     >
       ${layout === "tile"
         ? html`<div class="head">${icon}${name}</div>
@@ -381,6 +381,12 @@ export class LoxoneLoadManagerCard extends LitElement {
       font-size: 1.2em;
       font-weight: 500;
       color: var(--primary-text-color);
+    }
+    /* In a dialog, which has the name and the log button. */
+    :host([in-dialog]) .header:not(:has(.chip)),
+    :host([in-dialog]) .title,
+    :host([in-dialog]) ha-card .log-button {
+      display: none;
     }
     .chip {
       font-size: 0.8em;

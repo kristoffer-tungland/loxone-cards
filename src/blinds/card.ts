@@ -88,7 +88,7 @@ export class LoxoneBlindsCard extends LitElement {
   private _sunTimer?: number;
   private _wantedTimer?: number;
   private _hold = new HoldToMove();
-  private _log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
+  readonly log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
   private _grid = new GridSnapper(this);
   private _full = new FullCard(this);
   private _pager = new Pager(this, {
@@ -200,9 +200,9 @@ export class LoxoneBlindsCard extends LitElement {
   };
 
   /** A tap on a small layout: the full card, or Home Assistant's dialog. */
-  private _openFull(): void {
+  private _openFull(name: string): void {
     if (this._config!.opens === "more-info") this._moreInfo();
-    else this._full.open(this._config!, this._config!.entity);
+    else this._full.open(this._config!, this._config!.entity, name);
   }
 
   // --- Sliders and the automation --------------------------------------------------
@@ -289,7 +289,7 @@ export class LoxoneBlindsCard extends LitElement {
               <span class="small">${name}</span>
               <span class="main">${this._status(stateObj, view)}</span>
             </button>
-            ${this._log.button(name)}
+            ${this.log.button(name)}
           </div>
           ${view.locked !== null
             ? html`<div class="banner">
@@ -327,7 +327,7 @@ export class LoxoneBlindsCard extends LitElement {
         </div>
         ${this._pager.template()}
       </ha-card>
-      ${this._log.template()}
+      ${this.log.template()}
     `;
   }
 
@@ -389,11 +389,11 @@ export class LoxoneBlindsCard extends LitElement {
       <ha-card
         class="${layout} ${isAvailable(stateObj) ? "" : "unavailable"}"
         tabindex="0"
-        @click=${() => this._openFull()}
+        @click=${() => this._openFull(name)}
         @keydown=${(ev: KeyboardEvent) => {
           if (ev.target !== ev.currentTarget || (ev.key !== "Enter" && ev.key !== " ")) return;
           ev.preventDefault();
-          this._openFull();
+          this._openFull(name);
         }}
       >
         ${layout === "tile"
@@ -594,6 +594,11 @@ export class LoxoneBlindsCard extends LitElement {
         flex-direction: column;
         width: 100%;
         min-width: 0;
+      }
+      /* In a dialog, which has the name and the log button. */
+      :host([in-dialog]) .header .small,
+      :host([in-dialog]) ha-card .log-button {
+        display: none;
       }
       .header .main {
         font-size: 1.15em;

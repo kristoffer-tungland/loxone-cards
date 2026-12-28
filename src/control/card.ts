@@ -238,14 +238,20 @@ export class LoxoneControlCard extends LitElement {
     this.dispatchEvent(new CustomEvent("hass-action", { detail: { config, action }, bubbles: true, composed: true }));
   }
 
+  private _name(stateObj: HassEntityState | undefined): string {
+    const { name, entity } = this._config!;
+    if (typeof name === "string") return this._text(name);
+    return composeName(this.hass!, entity ?? "", name, () => String(stateObj?.attributes.friendly_name ?? entity ?? ""));
+  }
+
   /** Without a configured action: the full card of a Loxone control, else more-info. */
   private _openEntity(entity: string, action: "tap" | "hold"): void {
     const full = fullCardFor(this.hass!, entity);
     if (!full) return this._action({ entity, [`${action}_action`]: { action: "more-info" } }, action);
-    const { name } = this._config!;
-    // The full card renders no templates; it then has its own name.
-    const own = entity === this._config!.entity && name && !isTemplate(name);
-    this._full.open(own ? { ...full, name } : full, entity);
+    const stateObj = this.hass!.states[entity];
+    // The same name on both, with templates as text.
+    const name = entity === this._config!.entity ? this._name(stateObj) : String(stateObj.attributes.friendly_name ?? entity);
+    this._full.open({ ...full, name }, entity, name);
   }
 
   // --- Taps --------------------------------------------------------------------
@@ -437,12 +443,7 @@ export class LoxoneControlCard extends LitElement {
 
     const controls = layout === "button" ? [] : resolveControls(stateObj, config.controls);
     const buttons = layout === "button" ? [] : (config.buttons ?? []);
-    const name =
-      typeof config.name === "string"
-        ? this._text(config.name)
-        : composeName(this.hass, config.entity ?? "", config.name, () =>
-            String(stateObj?.attributes.friendly_name ?? config.entity ?? ""),
-          );
+    const name = this._name(stateObj);
     // The button layout is itself the switch.
     const status = this._status(stateObj, layout === "button" ? ["toggle"] : controls);
     const iconName = this._text(config.icon);

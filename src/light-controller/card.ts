@@ -101,7 +101,7 @@ export class LoxoneLightControllerCard extends LitElement {
   private _pickerMode: "color" | "white" = "color";
   /** White temperature while the white circle is dragged. */
   private _kelvin: number | null = null;
-  private _log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
+  readonly log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
   private _grid = new GridSnapper(this);
   private _rowSize = new RowSize(this);
   private _press = new TapHold();
@@ -215,9 +215,9 @@ export class LoxoneLightControllerCard extends LitElement {
   }
 
   /** A tap on a small layout: the full card, or Home Assistant's dialog. */
-  private _openFull(entityId: string | undefined): void {
+  private _openFull(entityId: string | undefined, name: string): void {
     if (this._config!.opens === "more-info" || !entityId || !hasFullPage(this.hass!, entityId)) this._moreInfo(entityId);
-    else this._full.open(this._config!, entityId);
+    else this._full.open(this._config!, entityId, name);
   }
 
   private _call(service: string, data: Record<string, unknown> = {}, entityId = this._config!.entity): void {
@@ -231,9 +231,9 @@ export class LoxoneLightControllerCard extends LitElement {
   }
 
   /** The smallest row is the light's button; hold it for the full card. */
-  private _tapRow(view: LightView): void {
+  private _tapRow(view: LightView, name: string): void {
     if (this._rowSize.isButton && view.available) this._toggle(view);
-    else this._openFull(view.entityId);
+    else this._openFull(view.entityId, name);
   }
 
   private _selectMood(view: LightView, mood: string): void {
@@ -286,12 +286,12 @@ export class LoxoneLightControllerCard extends LitElement {
       return html`
         <ha-card
           class="row ${view.on ? "on" : ""}"
-          @pointerdown=${() => this._press.down(this._rowSize.isButton ? () => this._openFull(view.entityId) : undefined)}
+          @pointerdown=${() => this._press.down(this._rowSize.isButton ? () => this._openFull(view.entityId, name) : undefined)}
           @pointerup=${this._press.cancel}
           @pointercancel=${this._press.cancel}
           @pointerleave=${this._press.cancel}
           @contextmenu=${this._press.contextmenu}
-          @click=${() => this._press.click(() => this._tapRow(view))}
+          @click=${() => this._press.click(() => this._tapRow(view, name))}
         >
           ${icon}
           <div class="text">
@@ -311,7 +311,7 @@ export class LoxoneLightControllerCard extends LitElement {
     // Tile: the mood button next to the mood; at the bottom the slider fills
     // the space left of a right-aligned switch (or the whole width alone).
     return html`
-      <ha-card class="tile ${view.on ? "on" : ""}" @click=${() => this._openFull(view.entityId)}>
+      <ha-card class="tile ${view.on ? "on" : ""}" @click=${() => this._openFull(view.entityId, name)}>
         <div class="head">${icon}<span class="name">${name}</span></div>
         <div class="mood-line">
           <span class="status">${this._status(view)}</span>
@@ -385,7 +385,7 @@ export class LoxoneLightControllerCard extends LitElement {
         ${this._renderColorPopover()}
         ${this._pager.template()}
       </ha-card>
-      ${this._log.template()}
+      ${this.log.template()}
     `;
   }
 
@@ -450,7 +450,7 @@ export class LoxoneLightControllerCard extends LitElement {
       <div class="room">
         ${this.back ? this._back(this.back) : nothing}
         <button class="room-name" @click=${() => this._moreInfo()}>${name}</button>
-        ${this._log.button(name)}
+        ${this.log.button(name)}
       </div>
       <div class="light-bar">
         <button
@@ -566,7 +566,7 @@ export class LoxoneLightControllerCard extends LitElement {
           <span class="page-value">${!on ? this._t("lc_off") : value !== null ? `${value} %` : this._t("lc_on")}</span>
         </div>
         ${view.dimmable ? this._renderMasterSlider(view) : nothing}
-        ${this._log.button(name)}
+        ${this.log.button(name)}
       </div>
       ${this._renderCircuits(
         view,
@@ -974,6 +974,11 @@ export class LoxoneLightControllerCard extends LitElement {
       align-items: center;
       gap: 10px;
       margin-bottom: 14px;
+    }
+    /* In a dialog, which has the name and the log button. */
+    :host([in-dialog]) .room,
+    :host([in-dialog]) ha-card .log-button {
+      display: none;
     }
     .room-name {
       all: unset;

@@ -324,9 +324,9 @@ export class LoxoneLightOverviewCard extends LitElement {
   }
 
   /** A tap on a small layout: the full card, or Home Assistant's dialog. */
-  private _openFull(entityId: string): void {
+  private _openFull(entityId: string, name: string): void {
     if (this._config!.opens === "more-info") this._moreInfo(entityId);
-    else this._full.open(this._config!, entityId);
+    else this._full.open(this._config!, entityId, name);
   }
 
   /** The chevron: the light's own page inside this card, or HA's dialog for a plain light. */
@@ -452,7 +452,7 @@ export class LoxoneLightOverviewCard extends LitElement {
       group && this._config!.controls !== "none"
         ? html`<div class="controls">${this._renderControls(group, name)}${this._renderGroupMoods(view, true)}</div>`
         : this._renderAll(view);
-    return html`<ha-card class="small ${layout}" @click=${() => this._openFull(view.stateObj.entity_id)}>
+    return html`<ha-card class="small ${layout}" @click=${() => this._openFull(view.stateObj.entity_id, name)}>
       ${layout === "tile"
         ? html`<div class="head">${icon}${title}</div>
             ${status}${controls}`
@@ -738,6 +738,10 @@ export class LoxoneLightOverviewCard extends LitElement {
       text-align: center;
       color: var(--secondary-text-color);
       margin-bottom: 12px;
+    }
+    /* In a dialog, which has the name and the log button. */
+    :host([in-dialog]) .title {
+      display: none;
     }
     :host([paged]) .all-buttons {
       margin-bottom: 8px;

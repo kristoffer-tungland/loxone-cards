@@ -128,7 +128,7 @@ export class LoxoneRoomControllerCard extends LitElement {
   private _grid = new GridSnapper(this);
   private _full = new FullCard(this);
 
-  private _log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
+  readonly log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
   private _pager = new Pager(this, {
     card: "ha-card.full",
     body: ".full-body",
@@ -331,9 +331,9 @@ export class LoxoneRoomControllerCard extends LitElement {
   }
 
   /** A tap on a small layout: the full card, or Home Assistant's dialog. */
-  private _openFull(entityId: string | undefined): void {
+  private _openFull(entityId: string | undefined, name: string): void {
     if (this._config!.opens === "more-info") this._moreInfo(entityId);
-    else this._full.open(this._config!, entityId);
+    else this._full.open(this._config!, entityId, name);
   }
 
   private _call(service: string, data: Record<string, unknown>): void {
@@ -618,7 +618,7 @@ export class LoxoneRoomControllerCard extends LitElement {
   private _renderRow(view: RoomView, name: string) {
     const status = this._smallStatus(view);
     return html`
-      <ha-card class="row-card" @click=${() => this._openFull(view.entityId)}>
+      <ha-card class="row-card" @click=${() => this._openFull(view.entityId, name)}>
         ${this._bigTemp(view.current, "temp-row")}
         <div class="row-text">
           <span class="row-name">${name}</span>
@@ -634,7 +634,7 @@ export class LoxoneRoomControllerCard extends LitElement {
   private _renderCompact(view: RoomView, name: string) {
     const status = this._smallStatus(view);
     return html`
-      <ha-card class="compact" @click=${() => this._openFull(view.entityId)}>
+      <ha-card class="compact" @click=${() => this._openFull(view.entityId, name)}>
         <div class="compact-head">
           ${this._bigTemp(view.current, "temp-medium")}
           <span class="compact-name">${name}</span>
@@ -674,7 +674,7 @@ export class LoxoneRoomControllerCard extends LitElement {
     return html`
       <ha-card class="full ${view.activity}" @pointerdown=${this._pager.pointerdown} @pointerup=${this._pager.pointerup} @click=${this._pager.click}>
         <div class="full-body">
-          <div class="room" @click=${() => this._moreInfo(view.entityId)}>${name}${this._log.button(name)}</div>
+          <div class="room" @click=${() => this._moreInfo(view.entityId)}>${name}${this.log.button(name)}</div>
           <div class="hero ${view.activity}" @click=${() => this._moreInfo(view.entityId)}>${this._bigTemp(view.current, "temp-hero")}</div>
           ${this._renderPills(view)}
           ${this._renderControl(view)}
@@ -683,7 +683,7 @@ export class LoxoneRoomControllerCard extends LitElement {
         ${this._pager.template()}
         ${supportsEndTime(this.hass!, view.entityId) ? this._timedPopover(view) : nothing}
       </ha-card>
-      ${this._log.template()}
+      ${this.log.template()}
     `;
   }
 
@@ -981,6 +981,10 @@ export class LoxoneRoomControllerCard extends LitElement {
       color: var(--secondary-text-color);
       cursor: pointer;
     }
+    /* In a dialog, which has the name and the log button. */
+    :host([in-dialog]) .room {
+      display: none;
+    }
     /* In the corner, so the name stays in the middle. */
     .room .log-button {
       position: absolute;
@@ -1109,15 +1113,20 @@ export class LoxoneRoomControllerCard extends LitElement {
       color: inherit;
       opacity: 0.6;
     }
+    /* Under the header of a dialog it must have faded out. */
+    :host([in-dialog]) ha-card.full {
+      --glow: ellipse 90% 45% at 0% 45%;
+      --glow-end: 100%;
+    }
     /* The warm (or cold) glow behind the card, as in the Loxone app. */
     ha-card.full.heating {
       background:
-        radial-gradient(circle at 0% 18%, color-mix(in srgb, var(--lx-heat) 22%, transparent), transparent 55%),
+        radial-gradient(var(--glow, circle at 0% 18%), color-mix(in srgb, var(--lx-heat) 22%, transparent), transparent var(--glow-end, 55%)),
         var(--ha-card-background, var(--card-background-color));
     }
     ha-card.full.cooling {
       background:
-        radial-gradient(circle at 0% 18%, color-mix(in srgb, var(--lx-cool) 22%, transparent), transparent 55%),
+        radial-gradient(var(--glow, circle at 0% 18%), color-mix(in srgb, var(--lx-cool) 22%, transparent), transparent var(--glow-end, 55%)),
         var(--ha-card-background, var(--card-background-color));
     }
     .pill.cool ha-icon:first-child {

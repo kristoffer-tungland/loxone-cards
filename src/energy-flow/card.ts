@@ -144,9 +144,9 @@ export class LoxoneEnergyFlowCard extends LitElement {
   }
 
   /** A tap on a small layout: the full card, or Home Assistant's dialog. */
-  private _openFull(entityId: string | undefined): void {
+  private _openFull(entityId: string | undefined, name: string): void {
     if (this._config!.opens === "more-info") this._moreInfo(entityId);
-    else this._full.open(this._config!, entityId);
+    else this._full.open(this._config!, entityId, name);
   }
 
   /** As Loxone: watts below 1 kW, kilowatts above. */
@@ -333,7 +333,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
     const name = html`<span class="small-name">${title}</span>`;
     const power = html`<span class="small-power">${arrow}${this._power(lead)}</span>`;
     const more = html`<span class="small-sources">${sub.join(" · ")}</span>`;
-    return html`<ha-card class="small ${layout}" @click=${() => this._openFull(view.gridEntities[0] ?? view.homeEntity)}>
+    return html`<ha-card class="small ${layout}" @click=${() => this._openFull(view.gridEntities[0] ?? view.homeEntity, title)}>
       ${layout === "tile"
         ? html`<div class="head">${icon}</div>
             ${name}${power}${more}`
@@ -380,6 +380,11 @@ export class LoxoneEnergyFlowCard extends LitElement {
         text-align: center;
         color: var(--secondary-text-color);
         margin-bottom: 4px;
+      }
+
+      /* In a dialog, which has the name and the log button. */
+      :host([in-dialog]) .title {
+        display: none;
       }
 
       /* The star: square, its drawing in % of its width. */

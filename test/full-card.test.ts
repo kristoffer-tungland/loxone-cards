@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { dropOpens, opensSchema } from "../src/full-card/editor";
 import { fullCardFor } from "../src/full-card/model";
+import { closes } from "../src/full-card/swipe";
 import type { HassEntityRegistryEntry, HassEntityState, HomeAssistant } from "../src/types";
 
 type Item = [entity: string, attributes?: Record<string, unknown>, registry?: Partial<HassEntityRegistryEntry>];
@@ -65,5 +66,17 @@ describe("the editor's choice of what a tap opens", () => {
     dropOpens(full);
     dropOpens(own);
     expect([full, own]).toEqual([{}, { opens: "more-info" }]);
+  });
+});
+
+describe("a swipe down on the sheet", () => {
+  it("closes when quick, or past half the height", () => {
+    expect(closes(120, 150, 10, 800)).toBe(true);
+    expect(closes(450, 2000, 10, 800)).toBe(true);
+  });
+
+  it("goes back when slow and short, or when the finger rested first", () => {
+    expect(closes(120, 1000, 10, 800)).toBe(false);
+    expect(closes(120, 150, 300, 800)).toBe(false);
   });
 });

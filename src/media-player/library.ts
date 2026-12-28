@@ -242,7 +242,7 @@ export class LoxoneMediaLibrary extends LitElement {
     return html`
       ${this._renderSidebar(sources)}
       <div class="main">
-        <div class="title-bar">
+        <div class="title-bar ${inside ? "inside" : ""}">
           ${inside ? this._round("mdi:chevron-left", "lc_back", () => this._back()) : html`<span></span>`}
           <button class="title" @click=${this._moreInfo}>${page && !searching ? page.title : this.name}</button>
           ${play ? this._round("mdi:play", "mp_play", () => this._call(play), "accent") : html`<span></span>`}
@@ -500,6 +500,10 @@ export class LoxoneMediaLibrary extends LitElement {
         gap: 8px;
         padding: 8px 12px 0;
         min-height: 40px;
+      }
+      /* The dialog around the card has the player's name. */
+      :host([no-title]) .title-bar:not(.inside) {
+        display: none;
       }
       .title {
         justify-self: center;
