@@ -34,7 +34,8 @@ import {
   type RoomView,
   type Sample,
 } from "./model";
-import { MODES_TAG, type LoxoneRoomModes, type RoomAction } from "./modes";
+import { MODES_TAG, type LoxoneRoomModes, type RoomAction, type TemperatureChange } from "./modes";
+import { TemperatureChanges, storedValues, supportsTemperatures } from "./temperatures";
 
 export const RC_CARD_TAG = "loxone-room-controller-card";
 export const RC_EDITOR_TAG = "loxone-room-controller-card-editor";
@@ -146,6 +147,11 @@ export class LoxoneRoomControllerCard extends LitElement {
   private _modesOpen = false;
   /** Sent as soon as the controller is in automatic mode. */
   private _waiting?: { action: RoomAction; entity: string; expires: number };
+  private _temperatures = new TemperatureChanges(
+    // Home Assistant shows a refused action itself.
+    (entity_id, setting, value) => this.hass?.callService?.("loxone", "set_temperature_setting", { entity_id, setting, value }),
+    () => this.requestUpdate(),
+  );
   private _sendTimer?: number;
   private _refreshTimer?: number;
   private _loadedFor?: string;
@@ -201,6 +207,7 @@ export class LoxoneRoomControllerCard extends LitElement {
     super.disconnectedCallback();
     window.clearInterval(this._refreshTimer);
     window.clearTimeout(this._sendTimer);
+    this._temperatures.flush();
     this._grid.disconnect();
   }
 
@@ -215,6 +222,12 @@ export class LoxoneRoomControllerCard extends LitElement {
       ...Object.values(view?.siblings ?? {}),
     ].filter(Boolean) as string[];
     return old.locale !== this.hass.locale || old.services !== this.hass.services || ids.some((id) => old.states[id] !== this.hass!.states[id]);
+  }
+
+  protected willUpdate(): void {
+    const entity = this._config?.entity;
+    const state = entity ? this.hass?.states[entity] : undefined;
+    if (state) this._temperatures.confirm(state.entity_id, storedValues(state.attributes));
   }
 
   protected updated(): void {
@@ -350,6 +363,8 @@ export class LoxoneRoomControllerCard extends LitElement {
     if (!view) return;
     if (action.service === "off") {
       this._call("set_hvac_mode", { hvac_mode: "off" });
+    } else if (action.service === "return_to_schedule" && view.hvacMode === "off") {
+      this._call("set_hvac_mode", { hvac_mode: "auto" });
     } else if (action.service === "return_to_schedule" || view.automatic || (view.manual && !action.data.until)) {
       this._loxone(action);
     } else {
@@ -456,6 +471,9 @@ export class LoxoneRoomControllerCard extends LitElement {
 
   /** The modes with an end time (PyLoxone 0.15.0 and newer), for every layout. */
   private _timedPopover(view: RoomView) {
+    const temperatures = supportsTemperatures(this.hass!, view.entityId)
+      ? this._temperatures.values(view.entityId, storedValues(this.hass!.states[view.entityId].attributes))
+      : undefined;
     return html`<div
       class="mode-popover menu timed"
       popover="auto"
@@ -463,7 +481,9 @@ export class LoxoneRoomControllerCard extends LitElement {
       @pointerdown=${(ev: Event) => ev.stopPropagation()}
       @pointerup=${(ev: Event) => ev.stopPropagation()}
       @toggle=${(ev: Event) => {
-        if ((ev as ToggleEvent).newState === "closed") this._modesOpen = false;
+        if ((ev as ToggleEvent).newState !== "closed") return;
+        this._modesOpen = false;
+        this._temperatures.clearFailed();
       }}
     >
       ${this._modesOpen
@@ -472,7 +492,11 @@ export class LoxoneRoomControllerCard extends LitElement {
             .hass=${this.hass}
             .view=${view}
             .offerOff=${this._layout() !== "full"}
+            .temperatures=${temperatures}
+            .temperaturesFailed=${this._temperatures.failed(view.entityId)}
             @room-action=${this._startAction}
+            @temperature-change=${(ev: CustomEvent<TemperatureChange>) =>
+              this._temperatures.set(view.entityId, ev.detail.key, ev.detail.value)}
             @modes-resized=${() => this._keepOnScreen()}
           ></loxone-room-modes>`
         : nothing}
@@ -705,7 +729,7 @@ export class LoxoneRoomControllerCard extends LitElement {
                 @click=${(ev: Event) => (timed ? this._openModePopover(ev) : this._toggleMenu("preset"))}
               >
                 <ha-icon icon="mdi:calendar-blank-outline"></ha-icon>
-                <span>${this._withUntil(view, this._shortMode(mode))}</span>
+                <span>${timed && view.onSchedule ? this._t("rc_schedule") : this._withUntil(view, this._shortMode(mode))}</span>
                 <ha-icon class="chevron" icon=${presetOpen ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
               </button>
               ${this._menuOpen === "preset" && !timed
@@ -955,7 +979,6 @@ export class LoxoneRoomControllerCard extends LitElement {
     }
     .hero {
       display: flex;
-      justify-content: center;
       margin: 2px 0 10px;
       cursor: pointer;
     }
@@ -1389,7 +1412,8 @@ export class LoxoneRoomControllerCard extends LitElement {
       color: var(--primary-text-color);
     }
     .mode-popover.timed {
-      width: 280px;
+      width: 320px;
+      padding: 8px;
       max-width: calc(100vw - 16px);
       max-height: calc(100vh - 16px);
       box-sizing: border-box;

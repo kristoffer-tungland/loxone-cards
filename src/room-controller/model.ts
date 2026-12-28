@@ -65,6 +65,8 @@ export interface RoomView {
   runningMode: RunningMode | null;
   /** Operating mode follows the schedule (0-2); manual modes (3-5) and off do not. */
   automatic: boolean;
+  /** Nothing overrides the schedule. */
+  onSchedule: boolean;
   /** A manual operating mode: a fixed setpoint without an end. */
   manual: boolean;
 }
@@ -179,6 +181,8 @@ export function buildRoomView(hass: HomeAssistant, entityId: string): RoomView |
   const operating = num(a.operating_mode);
   const until = typeof a.override_until === "string" ? Date.parse(a.override_until) : NaN;
   const preset = typeof a.preset_mode === "string" ? a.preset_mode : null;
+  const automatic = operating !== null && operating >= 0 && operating < 3;
+  const overridden = Boolean(a.is_overridden) || (reason !== null && reason !== OVERRIDE_REASON.presence);
   return {
     entityId,
     name: roomName(hass, entityId),
@@ -195,7 +199,7 @@ export function buildRoomView(hass: HomeAssistant, entityId: string): RoomView |
     minTemp: num(a.min_temp) ?? 5,
     maxTemp: num(a.max_temp) ?? 35,
     step: num(a.target_temp_step) ?? 0.5,
-    overridden: Boolean(a.is_overridden) || (reason !== null && reason !== OVERRIDE_REASON.presence),
+    overridden,
     overrideReason: reason,
     comfortTemperature: stateNum(siblings.comfortTemperature ? hass.states[siblings.comfortTemperature] : undefined),
     windowOpen: reason === OVERRIDE_REASON.window || preset === "paused_door_window",
@@ -205,7 +209,8 @@ export function buildRoomView(hass: HomeAssistant, entityId: string): RoomView |
     siblings,
     until: until > Date.now() ? until : null,
     runningMode: state.state === "off" ? null : runningMode(num(a.active_mode)),
-    automatic: operating !== null && operating >= 0 && operating < 3,
+    automatic,
+    onSchedule: state.state !== "off" && automatic && !overridden && !(until > Date.now()),
     manual: operating !== null && operating >= 3,
   };
 }
