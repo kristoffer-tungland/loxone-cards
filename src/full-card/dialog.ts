@@ -27,6 +27,20 @@ const LINGER_MS = 2500;
 /** Where Home Assistant's own dialogs are sheets from the bottom (`ha-adaptive-dialog`). */
 const SHEET = "(max-width: 870px), (max-height: 500px)";
 
+/** Holds the page behind still while a dialog is open; returns what lets it go. */
+function lockPage(): () => void {
+  const root = document.documentElement;
+  const { style } = root;
+  const before = [style.overflow, style.overscrollBehavior, style.scrollbarGutter];
+  // Without its scrollbar the page would become wider.
+  if (window.innerWidth > root.clientWidth) style.scrollbarGutter = "stable";
+  style.overflow = "hidden";
+  style.overscrollBehavior = "none";
+  return () => {
+    [style.overflow, style.overscrollBehavior, style.scrollbarGutter] = before;
+  };
+}
+
 export class FullCard implements ReactiveController {
   private card?: FullCardElement;
   private title = "";
@@ -35,6 +49,7 @@ export class FullCard implements ReactiveController {
   private opening = false;
   private closing = false;
   private lingering?: number;
+  private unlockPage?: () => void;
   private swipe = new SwipeDown(
     () => (window.matchMedia(SHEET).matches && !this.closing ? this.dialog : null),
     () => this.close(),
@@ -73,6 +88,7 @@ export class FullCard implements ReactiveController {
     if (dialog.open) return;
     dialog.style.transform = "";
     dialog.showModal();
+    this.unlockPage ??= lockPage();
     this.animate(dialog, false);
   }
 
@@ -120,6 +136,7 @@ export class FullCard implements ReactiveController {
   private closeNow = (): void => {
     this.swipe.stop();
     this.closing = false;
+    this.release();
     const { dialog } = this;
     if (!dialog) return;
     dialog.close();
@@ -130,7 +147,13 @@ export class FullCard implements ReactiveController {
     dialog.style.transform = "";
   };
 
+  private release(): void {
+    this.unlockPage?.();
+    this.unlockPage = undefined;
+  }
+
   private closed = (): void => {
+    this.release();
     window.clearTimeout(this.lingering);
     this.lingering = window.setTimeout(() => this.drop(), LINGER_MS);
   };
@@ -175,6 +198,9 @@ export class FullCard implements ReactiveController {
       }}
       @hass-more-info=${this.closeNow}
       @touchstart=${{ handleEvent: this.swipe.start, passive: true }}
+      @touchmove=${{ handleEvent: this.swipe.move, passive: false }}
+      @touchend=${this.swipe.end}
+      @touchcancel=${this.swipe.cancel}
       @click=${(ev: Event) => {
         ev.stopPropagation();
         // The content covers the dialog, so this is the backdrop.
