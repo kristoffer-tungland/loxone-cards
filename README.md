@@ -46,6 +46,7 @@ For the Intelligent Room Controller (`IRoomControllerV2`), laid out like the Lox
 - The room temperature in large type (26°,7), orange with a warm glow while heating (as in Loxone: heating while the room is below its target in a heating mode).
 - An operating mode pill (Auto / Heat / Off, with a flame while heating) and a timer mode pill (comfort, eco, building protection, …), each opening a menu. **Locked by load management** and window open show as a banner below.
 - The target with − / + (changes are sent after a short pause, so several taps make one change) and a 00–24 bar with today's modes in the Loxone colours (comfort green, fixed setpoint yellow) and the time now. PyLoxone does not expose the Loxone schedule, so the bar shows today's modes so far ("Comfort since 06:00").
+- **Modes until a time you choose**: comfort, eco, building protection or a fixed setpoint, with quick picks (1 h, 3 h, tomorrow 06:00) or any date and time. The card shows when the mode ends ("Eco until 21:30"), lets you change the end, and has **Back to the schedule**. A fixed setpoint can also be unlimited. Works in all three layouts and needs PyLoxone 0.15.0 or newer; with an older version the menu lists the modes without an end.
 - "Room conditions" tiles; tap one for Home Assistant's own graph and logbook of that value.
 
 Things neither the Loxone app nor Home Assistant's thermostat card shows:

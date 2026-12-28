@@ -1,18 +1,23 @@
 import { describe, expect, it } from "vitest";
 
-import { formatMinutes } from "../src/localize";
+import { formatMinutes, formatUntil } from "../src/localize";
 import {
   activity,
   buildRoomView,
+  defaultEnd,
   findSiblings,
   heatingShare,
   humidityLevel,
   minutesToTarget,
   modeSegments,
+  runningMode,
   samplesFromHistory,
   splitTemperature,
   stepTarget,
+  supportsEndTime,
   temperatureTrend,
+  toLocalInput,
+  tomorrowAt,
   type Sample,
 } from "../src/room-controller/model";
 import type { HassEntityState, HomeAssistant } from "../src/types";
@@ -234,5 +239,56 @@ describe("history analysis", () => {
     expect(formatMinutes({ locale: { language: "nb" } }, 35)).toBe("35 min");
     expect(formatMinutes({ locale: { language: "nb" } }, 80)).toBe("1 t 20 min");
     expect(formatMinutes({ locale: { language: "en" } }, 120)).toBe("2 h");
+  });
+});
+
+describe("modes with an end time", () => {
+  const ID = "climate.bathroom_room_controller";
+  const services = { loxone: { set_temperature_mode: {}, set_fixed_setpoint: {}, return_to_schedule: {} } };
+
+  it("knows the running mode by its number, not its name", () => {
+    expect([0, 1, 2, 3].map(runningMode)).toEqual(["eco", "comfort", "building_protection", "fixed"]);
+    // 22 degrees, heating only: 220 * 256 + 16 + 32
+    expect(runningMode(56368)).toBe("fixed");
+    expect(runningMode(5)).toBeNull();
+    expect(runningMode(null)).toBeNull();
+  });
+
+  it("reads the end of the running override and drops one that has passed", () => {
+    const end = Date.now() + 3_600_000;
+    const at = (ms: number) => new Date(ms).toISOString();
+    expect(buildRoomView(hass("None", { override_until: at(end), operating_mode: 0, active_mode: 0 }), ID)).toMatchObject({
+      until: end,
+      runningMode: "eco",
+      automatic: true,
+      manual: false,
+    });
+    expect(buildRoomView(hass("None", { override_until: at(Date.now() - 1000) }), ID)!.until).toBeNull();
+    expect(buildRoomView(hass("None", { override_until: null }), ID)!.until).toBeNull();
+    expect(buildRoomView(hass("None", { operating_mode: 4 }), ID)).toMatchObject({ automatic: false, manual: true });
+    expect(buildRoomView(hass("None", { operating_mode: -1 }), ID)).toMatchObject({ automatic: false, manual: false });
+  });
+
+  it("needs PyLoxone's actions, and falls back without them", () => {
+    const h = hass("None", { operating_mode: 0 });
+    expect(supportsEndTime(h, ID)).toBe(false);
+    expect(supportsEndTime({ ...h, services }, ID)).toBe(true);
+    expect(supportsEndTime({ ...hass(), services }, ID)).toBe(false);
+    h.entities[ID].platform = "generic_thermostat";
+    expect(supportsEndTime({ ...h, services }, ID)).toBe(false);
+  });
+
+  it("proposes the end of the day, or an hour close to midnight", () => {
+    expect(toLocalInput(defaultEnd(new Date(2026, 11, 28, 18, 5)))).toBe("2026-12-28T23:59");
+    expect(toLocalInput(defaultEnd(new Date(2026, 11, 28, 23, 57)))).toBe("2026-12-29T00:57");
+    expect(toLocalInput(tomorrowAt(new Date(2026, 11, 31, 18, 5), 6))).toBe("2027-01-01T06:00");
+  });
+
+  it("names the day only when the end is not today", () => {
+    const en = { locale: { language: "en" } };
+    const now = new Date(2026, 11, 28, 18, 0);
+    expect(formatUntil(en, new Date(2026, 11, 28, 22, 0), now)).toBe("22:00");
+    expect(formatUntil(en, new Date(2026, 11, 29, 6, 0), now)).toBe("Tue 06:00");
+    expect(formatUntil(en, new Date(2027, 0, 9, 6, 0), now)).toBe("9 Jan 06:00");
   });
 });
