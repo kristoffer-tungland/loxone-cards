@@ -8,7 +8,7 @@
  * scale (`temperature-change`).
  */
 
-import { LitElement, css, html, nothing, type PropertyValues } from "lit";
+import { LitElement, css, html, nothing } from "lit";
 
 import { formatNumber, formatTime, formatUntil, localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
@@ -82,7 +82,6 @@ export class LoxoneRoomModes extends LitElement {
     temperaturesFailed: { attribute: false },
     _draft: { state: true },
     page: { attribute: false },
-    inDialog: { type: Boolean, attribute: "in-dialog", reflect: true },
     _tile: { state: true },
   };
 
@@ -96,24 +95,14 @@ export class LoxoneRoomModes extends LitElement {
   temperaturesFailed = false;
   private _draft: Draft | null = null;
   page: ModesPage = "modes";
-  /** The dialog has the back button. */
-  inDialog = false;
   /** The temperature whose − / + are open; one at a time, as in the app. */
   private _tile: TemperatureKey | null = null;
-
-  protected updated(changed: PropertyValues): void {
-    if (["_draft", "page", "_tile", "temperaturesFailed"].some((key) => changed.has(key as never))) this.dispatchEvent(new CustomEvent("modes-resized"));
-    // The button that was pressed is gone with its page.
-    if (!this.inDialog && changed.get("page") !== undefined) {
-      this.renderRoot.querySelector<HTMLElement>(this.page === "temperatures" ? ".back" : ".to-temperatures")?.focus();
-    }
-  }
 
   private _t(key: StringKey, vars?: Record<string, string | number>): string {
     return localize(this.hass, key, vars);
   }
 
-  /** The card holds the page: its dialog goes back from it. */
+  /** The card holds the page: the dialog has its heading and the back button. */
   private _go(page: ModesPage): void {
     this.dispatchEvent(new CustomEvent<ModesPage>("modes-page", { detail: page }));
   }
@@ -252,14 +241,6 @@ export class LoxoneRoomModes extends LitElement {
   private _renderTemperatures(view: RoomView, values: StoredValues) {
     const rows = temperatureRows(values, view.hvacModes);
     return html`
-      ${this.inDialog
-        ? nothing
-        : html`<div class="page-head">
-            <button class="back" aria-label=${this._t("lc_back")} @click=${() => this._go("modes")}>
-              <ha-icon icon="mdi:chevron-left"></ha-icon>
-            </button>
-            <span>${this._t("rm_temperatures")}</span>
-          </div>`}
       ${SCALE.map(({ group, keys }) => {
         const members = keys.flatMap((key) => rows.find((row) => row.key === key) ?? []);
         if (!members.length) return nothing;
@@ -454,25 +435,6 @@ export class LoxoneRoomModes extends LitElement {
     .step:disabled {
       opacity: 0.4;
       cursor: default;
-    }
-    .page-head {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 2px 2px 8px;
-      font-size: 1.2em;
-      font-weight: 700;
-    }
-    .back {
-      flex: none;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 38px;
-      height: 38px;
-      border-radius: 50%;
-      background: var(--lx-surface);
-      --mdc-icon-size: 24px;
     }
     /* Comfort and eco to the left of the bar, the protections to the right. */
     .scale {

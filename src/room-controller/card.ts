@@ -36,7 +36,9 @@ import {
   type RoomView,
   type Sample,
 } from "./model";
-import { MODES_TAG, type LoxoneRoomModes, type ModesPage, type RoomAction, type TemperatureChange } from "./modes";
+// Registers the element, which the types alone do not.
+import "./modes";
+import type { ModesPage, RoomAction, TemperatureChange } from "./modes";
 import { TemperatureChanges, storedValues, supportsTemperatures } from "./temperatures";
 
 export const RC_CARD_TAG = "loxone-room-controller-card";
@@ -152,7 +154,7 @@ export class LoxoneRoomControllerCard extends LitElement {
   private _menuOpen: "hvac" | "preset" | null = null;
   private _modesOpen = false;
   private _modesPage: ModesPage = "modes";
-  /** The mode menu of a full card on the dashboard. */
+  /** The mode menu, unless the card is in a dialog itself. */
   private _modesDialog = new Dialog(this, "modes", () => this._modesClosed());
   /** Sent as soon as the controller is in automatic mode. */
   private _waiting?: { action: RoomAction; entity: string; expires: number };
@@ -446,11 +448,16 @@ export class LoxoneRoomControllerCard extends LitElement {
   /** The mode line of the tile and row; it opens the mode menu. */
   private _modeButton(view: RoomView, status: { icon: string; tone: string; text: string }) {
     const choices = this._modeChoices(view);
+    const timed = supportsEndTime(this.hass!, view.entityId);
     return html`<button
       class="compact-status mode-button ${status.tone}"
-      aria-haspopup="listbox"
+      aria-haspopup=${timed ? "dialog" : "listbox"}
       ?disabled=${!choices.length}
-      @click=${(ev: Event) => this._openModePopover(ev)}
+      @click=${(ev: Event) => {
+        ev.stopPropagation();
+        if (timed) this._openModes();
+        else this._openModePopover(ev);
+      }}
     >
       <ha-icon icon=${status.icon}></ha-icon>
       <span>${status.text}</span>
@@ -459,11 +466,11 @@ export class LoxoneRoomControllerCard extends LitElement {
   }
 
   /**
-   * The mode menu of the small layouts. It is a popover in the browser's top
+   * The mode menu of the small layouts, without end times. It is a popover in the browser's top
    * layer, so the card's clipping and the grid around it cannot cut it off.
    */
   private _modePopover(view: RoomView) {
-    if (supportsEndTime(this.hass!, view.entityId)) return this._timedPopover(view);
+    if (supportsEndTime(this.hass!, view.entityId)) return nothing;
     const current = view.hvacMode === "off" ? "off" : view.presetMode;
     return html`<div class="mode-popover menu" popover="auto" role="listbox" aria-label=${this._t("lx_modes")}>
       ${this._modeChoices(view).map(
@@ -489,25 +496,22 @@ export class LoxoneRoomControllerCard extends LitElement {
     const temperatures = supportsTemperatures(this.hass!, view.entityId)
       ? this._temperatures.values(view.entityId, storedValues(this.hass!.states[view.entityId].attributes))
       : undefined;
-    const full = this._layout() === "full";
     return html`<loxone-room-modes
       ?dark=${this.hass?.themes?.darkMode ?? false}
-      .inDialog=${full}
       .hass=${this.hass}
       .view=${view}
       .page=${this._modesPage}
-      .offerOff=${!full}
+      .offerOff=${this._layout() !== "full"}
       .temperatures=${temperatures}
       .temperaturesFailed=${this._temperatures.failed(view.entityId)}
       @room-action=${this._startAction}
       @modes-page=${(ev: CustomEvent<ModesPage>) => this._goModes(ev.detail)}
       @temperature-change=${(ev: CustomEvent<TemperatureChange>) =>
         this._temperatures.set(view.entityId, ev.detail.key, ev.detail.value)}
-      @modes-resized=${() => this._keepOnScreen()}
     ></loxone-room-modes>`;
   }
 
-  /** Full layout: a page of the dialog around the card, or a dialog of its own. */
+  /** A page of the dialog around the card, or a dialog of its own. */
   private _openModes(): void {
     this._menuOpen = null;
     this._modesOpen = true;
@@ -517,7 +521,6 @@ export class LoxoneRoomControllerCard extends LitElement {
 
   private _goModes(page: ModesPage): void {
     this._modesPage = page;
-    if (this._layout() !== "full") return;
     if (this.hasAttribute("in-dialog")) dialogPageChanged(this);
     else this._modesDialog.focus();
   }
@@ -534,8 +537,7 @@ export class LoxoneRoomControllerCard extends LitElement {
 
   /** A mode was chosen, or back to the card. */
   private _closeModes(): void {
-    if (this._layout() !== "full") this._modePopoverElement()?.hidePopover?.();
-    else if (this.hasAttribute("in-dialog")) {
+    if (this.hasAttribute("in-dialog")) {
       this._modesClosed();
       dialogPageChanged(this);
     } else this._modesDialog.close();
@@ -547,27 +549,20 @@ export class LoxoneRoomControllerCard extends LitElement {
     this._temperatures.clearFailed();
   }
 
+  private _renderModesDialog(view: RoomView, name: string) {
+    if (!this._modesOpen) return nothing;
+    return this._modesDialog.template({
+      title: name,
+      back: this._modesPage === "temperatures" ? this._modesBack : undefined,
+      body: html`<div class="lx-dialog-body modes-page">${this._renderModesPage(view)}</div>`,
+    });
+  }
+
   private _renderModesPage(view: RoomView) {
     return html`<div class="lx-dialog-heading" role="heading" aria-level="2">
         ${this._t(this._modesPage === "temperatures" ? "rm_temperatures" : "lx_modes")}
       </div>
       ${this._renderModes(view)}`;
-  }
-
-  private _timedPopover(view: RoomView) {
-    return html`<div
-      class="mode-popover menu timed"
-      popover="auto"
-      @click=${(ev: Event) => ev.stopPropagation()}
-      @pointerdown=${(ev: Event) => ev.stopPropagation()}
-      @pointerup=${(ev: Event) => ev.stopPropagation()}
-      @toggle=${(ev: Event) => {
-        if ((ev as ToggleEvent).newState !== "closed") return;
-        this._modesClosed();
-      }}
-    >
-      ${this._modesOpen ? this._renderModes(view) : nothing}
-    </div>`;
   }
 
   private _modePopoverElement(): HTMLElement | null {
@@ -586,18 +581,10 @@ export class LoxoneRoomControllerCard extends LitElement {
     }
   }
 
-  private async _openModePopover(ev: Event): Promise<void> {
-    ev.stopPropagation();
+  private _openModePopover(ev: Event): void {
     const button = ev.currentTarget as HTMLElement;
     const popover = this._modePopoverElement();
     if (!popover?.showPopover || closedByButton(button, popover)) return;
-    if (popover.classList.contains("timed")) {
-      this._menuOpen = null;
-      this._modesPage = "modes";
-      this._modesOpen = true;
-      await this.updateComplete;
-      await popover.querySelector<LoxoneRoomModes>(MODES_TAG)?.updateComplete;
-    }
     const rect = button.getBoundingClientRect();
     popover.style.left = `${Math.round(rect.left)}px`;
     popover.style.top = `${Math.round(rect.bottom + 4)}px`;
@@ -685,7 +672,7 @@ export class LoxoneRoomControllerCard extends LitElement {
         <div class="row-steps">${this._steps(view, "square")}</div>
         ${this._modePopover(view)}
       </ha-card>
-      ${this._full.template()}
+      ${this._renderModesDialog(view, name)} ${this._full.template()}
     `;
   }
 
@@ -701,7 +688,7 @@ export class LoxoneRoomControllerCard extends LitElement {
         <div class="compact-steps">${this._steps(view, "small")}</div>
         ${this._modePopover(view)}
       </ha-card>
-      ${this._full.template()}
+      ${this._renderModesDialog(view, name)} ${this._full.template()}
     `;
   }
 
@@ -729,8 +716,7 @@ export class LoxoneRoomControllerCard extends LitElement {
   // --- Full card ----------------------------------------------------------------
 
   private _renderFull(view: RoomView, name: string) {
-    const page = this._modesOpen ? this._renderModesPage(view) : nothing;
-    if (this._modesOpen && this.hasAttribute("in-dialog")) return html`<ha-card class="modes-page">${page}</ha-card>`;
+    if (this._modesOpen && this.hasAttribute("in-dialog")) return html`<ha-card class="modes-page">${this._renderModesPage(view)}</ha-card>`;
     return html`
       <ha-card class="full ${view.activity}" @pointerdown=${this._pager.pointerdown} @pointerup=${this._pager.pointerup} @click=${this._pager.click}>
         <div class="full-body">
@@ -743,13 +729,7 @@ export class LoxoneRoomControllerCard extends LitElement {
         ${this._pager.template()}
       </ha-card>
       ${this.log.template()}
-      ${this._modesOpen
-        ? this._modesDialog.template({
-            title: name,
-            back: this._modesPage === "temperatures" ? this._modesBack : undefined,
-            body: html`<div class="lx-dialog-body modes-page">${page}</div>`,
-          })
-        : nothing}
+      ${this._renderModesDialog(view, name)}
     `;
   }
 
@@ -1505,15 +1485,6 @@ export class LoxoneRoomControllerCard extends LitElement {
       margin: 0;
       min-width: 180px;
       color: var(--primary-text-color);
-    }
-    .mode-popover.timed {
-      width: 320px;
-      padding: 8px;
-      max-width: calc(100vw - 16px);
-      max-height: calc(100vh - 16px);
-      box-sizing: border-box;
-      overflow-y: auto;
-      cursor: default;
     }
     .mode-popover:not(:popover-open) {
       display: none;
