@@ -92,6 +92,10 @@ export function stateIcon(stateObj: HassEntityState | undefined): string {
       return "mdi:lightbulb";
     case "cover":
       if (a.device_class === "garage") return state === "closed" ? "mdi:garage" : "mdi:garage-open";
+      if (a.device_class === "awning") return "mdi:awning-outline";
+      if (a.device_class === "curtain") return state === "closed" ? "mdi:curtains-closed" : "mdi:curtains";
+      if (a.device_class === "window") return state === "closed" ? "mdi:window-closed-variant" : "mdi:window-open-variant";
+      if (a.device_class === "shutter") return state === "closed" ? "mdi:window-shutter" : "mdi:window-shutter-open";
       return state === "closed" ? "mdi:blinds-horizontal-closed" : "mdi:blinds-horizontal";
     case "lock":
       return state === "locked" ? "mdi:lock" : "mdi:lock-open";

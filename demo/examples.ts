@@ -86,6 +86,7 @@ const ROOM = "custom:loxone-room-controller-card";
 const LOADS = "custom:loxone-load-manager-card";
 const FLOW = "custom:loxone-energy-flow-card";
 const MEDIA = "custom:loxone-media-player-card";
+const BLINDS = "custom:loxone-blinds-card";
 
 const HEATING = {
   name: "Heating",
@@ -378,6 +379,38 @@ export const PLAYGROUNDS: Playground[] = [
       { label: "Row", config: { type: MEDIA, entity: "media_player.living_room", layout: "row" } },
     ],
   },
+  {
+    id: "blinds",
+    title: "Blinds",
+    text: "A blind, shutter, curtain, awning or window. Tap down or up for a step, or hold to move until you let go. Position, slats, shade and the sun automation show where the control has them.",
+    fields: [
+      {
+        key: "entity",
+        label: "Entity",
+        type: "select",
+        options: [
+          ["cover.living_room_blinds", "Blinds with slats and sun automation"],
+          ["cover.bedroom_shutter", "Shutter"],
+          ["cover.living_room_curtain", "Curtain"],
+          ["cover.terrace_awning", "Awning"],
+          ["cover.kitchen_window", "Window"],
+        ],
+      },
+      layout(FULL, TILE, ROW),
+      NAME,
+    ],
+    examples: [
+      { label: "Full", config: { type: BLINDS, entity: "cover.living_room_blinds", layout: "full" } },
+      { label: "Awning", config: { type: BLINDS, entity: "cover.terrace_awning", layout: "full" } },
+      { label: "Window", config: { type: BLINDS, entity: "cover.kitchen_window", layout: "full" } },
+      { label: "Tile", config: { type: BLINDS, entity: "cover.living_room_blinds", layout: "tile" } },
+      { label: "Row", config: { type: BLINDS, entity: "cover.living_room_blinds", layout: "row" } },
+    ],
+    situations: [
+      { label: "Locked", run: (house, config) => house.setBlind(String(config.entity), { locked: true, locked_reason: "Rain sensor" }) },
+      { label: "Not locked", run: (house, config) => house.setBlind(String(config.entity), { locked: false, locked_reason: null }) },
+    ],
+  },
 ];
 
 /** The house at the top of the page: three sections of a dashboard. */
@@ -396,6 +429,7 @@ export const HOUSE: Config[][] = [
     { type: LIGHT, entity: "light.kitchen", layout: "tile", controls: "both" },
     { type: CONTROL, entity: "sensor.water_meter", layout: "row", color: "blue", state_content: ["state", "total"] },
     { type: CONTROL, entity: "switch.coffee_machine", layout: "row", color: "orange" },
+    { type: BLINDS, entity: "cover.living_room_blinds", layout: "row" },
     { type: MEDIA, entity: "media_player.living_room", layout: "wide" },
   ],
 ];

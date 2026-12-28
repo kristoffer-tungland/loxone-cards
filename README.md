@@ -277,6 +277,29 @@ name: Living room                       # optional, default: the area
 layout: wide                            # optional: wide, full, tile or row
 ```
 
+### Blinds (`loxone-blinds-card`)
+
+[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#blinds)
+
+![Blinds cards: blind, awning and a locked window, with rows and tiles, dark theme](docs/images/blinds-dark.png)
+
+For Loxone blinds, shutters, curtains and awnings (`Jalousie`) and windows (`Window`), with a drawing that follows the position and the slats.
+
+- **Down and up**: a tap is one step, held it moves until you let go. The double arrows go all the way. If the connection is lost while you hold, the blind runs on to its end position.
+- **Position and slats** as sliders. They count as Loxone does: the closed (or extended) share, for a window the open one. Home Assistant counts the open share everywhere.
+- **Shade** moves the blind to Loxone's shading position.
+- **Sun automation** on and off, with Loxone's own text for what it is doing.
+- **Locked**, with the reason. PyLoxone reports this for windows only.
+- Layouts: `full`, `tile` (6 × 2) and `row` (12 × 1). In the small ones ∨ ∧ go all the way, and either one stops a moving blind.
+- What the control or your PyLoxone lacks is left out. Steps and hold need PyLoxone 0.16.0 or newer. Covers of other integrations work too, without the Loxone parts.
+
+```yaml
+type: custom:loxone-blinds-card
+entity: cover.living_room_blinds
+name: Living room   # optional, default: the entity's name
+layout: full        # optional: full, tile or row
+```
+
 ## Sizes in the sections grid
 
 The cards take the same cells as the built-in cards: the room controller **tile** is 6 columns × 2 rows (120 px, like a tile card with a feature), the **row** 12 columns × 1 row (56 px, like a full-width tile card). The full room controller and the Load Manager card are 12 columns wide; their height follows the content and is rounded up to whole grid rows, so they end on a grid line like the built-in cards. All sizes can be changed in the card's layout settings.
