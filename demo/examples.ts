@@ -86,6 +86,8 @@ const ROOM = "custom:loxone-room-controller-card";
 const LOADS = "custom:loxone-load-manager-card";
 const FLOW = "custom:loxone-energy-flow-card";
 const MEDIA = "custom:loxone-media-player-card";
+const BLINDS = "custom:loxone-blinds-card";
+const BLINDS_OVERVIEW = "custom:loxone-blinds-overview-card";
 
 const HEATING = {
   name: "Heating",
@@ -378,6 +380,70 @@ export const PLAYGROUNDS: Playground[] = [
       { label: "Row", config: { type: MEDIA, entity: "media_player.living_room", layout: "row" } },
     ],
   },
+  {
+    id: "blinds",
+    title: "Blinds",
+    text: "A blind, shutter, curtain, awning or window. Tap down or up for a step, or hold to move until you let go. Position, slats, shade and the sun automation show where the control has them.",
+    fields: [
+      {
+        key: "entity",
+        label: "Entity",
+        type: "select",
+        options: [
+          ["cover.living_room_blinds", "Blinds with slats and sun automation"],
+          ["cover.bedroom_shutter", "Roller blind"],
+          ["cover.living_room_curtain", "Curtain"],
+          ["cover.terrace_awning", "Awning"],
+          ["cover.kitchen_window", "Window"],
+        ],
+      },
+      layout(FULL, TILE, ROW),
+      NAME,
+      {
+        key: "extra_button",
+        label: "Extra button",
+        type: "select",
+        options: [["shade", "Shade"], ["sun", "Sun automation"], ["stop", "Stop"], ["slats", "Slats: level / closed"], ["position", "Position (50 %)"], ["none", "None"]],
+        default: "shade",
+        when: isLayout("tile", "row"),
+      },
+    ],
+    examples: [
+      { label: "Full", config: { type: BLINDS, entity: "cover.living_room_blinds", layout: "full" } },
+      { label: "Awning", config: { type: BLINDS, entity: "cover.terrace_awning", layout: "full" } },
+      { label: "Window", config: { type: BLINDS, entity: "cover.kitchen_window", layout: "full" } },
+      { label: "Tile", config: { type: BLINDS, entity: "cover.living_room_blinds", layout: "tile" } },
+      { label: "Row", config: { type: BLINDS, entity: "cover.living_room_blinds", layout: "row" } },
+    ],
+    situations: [
+      { label: "Locked", run: (house, config) => house.setBlind(String(config.entity), { locked: true, locked_reason: "Rain sensor" }) },
+      { label: "Not locked", run: (house, config) => house.setBlind(String(config.entity), { locked: false, locked_reason: null }) },
+    ],
+  },
+  {
+    id: "blinds-overview",
+    title: "Blinds Overview",
+    text: "All the blinds together, as Loxone's central shading: down, up, sun automation and shade, with stop in its place while something moves. The chevron opens a blind inside the card.",
+    fields: [
+      layout(FULL, TILE, ROW),
+      NAME,
+      { key: "controls", label: "Down and up on every row", type: "boolean", default: false, when: isLayout("full") },
+      {
+        key: "extra_button",
+        label: "Extra button",
+        type: "select",
+        options: [["shade", "Shade"], ["sun", "Sun automation"], ["stop", "Stop"], ["none", "None"]],
+        default: "shade",
+        when: isLayout("tile", "row"),
+      },
+    ],
+    examples: [
+      { label: "Full", config: { type: BLINDS_OVERVIEW, entity: "cover.all_blinds", layout: "full" } },
+      { label: "Down and up on every row", config: { type: BLINDS_OVERVIEW, entity: "cover.all_blinds", layout: "full", controls: true } },
+      { label: "Tile", config: { type: BLINDS_OVERVIEW, entity: "cover.all_blinds", layout: "tile" } },
+      { label: "Row", config: { type: BLINDS_OVERVIEW, entity: "cover.all_blinds", layout: "row", extra_button: "sun" } },
+    ],
+  },
 ];
 
 /** The house at the top of the page: three sections of a dashboard. */
@@ -396,6 +462,7 @@ export const HOUSE: Config[][] = [
     { type: LIGHT, entity: "light.kitchen", layout: "tile", controls: "both" },
     { type: CONTROL, entity: "sensor.water_meter", layout: "row", color: "blue", state_content: ["state", "total"] },
     { type: CONTROL, entity: "switch.coffee_machine", layout: "row", color: "orange" },
+    { type: BLINDS, entity: "cover.living_room_blinds", layout: "row" },
     { type: MEDIA, entity: "media_player.living_room", layout: "wide" },
   ],
 ];

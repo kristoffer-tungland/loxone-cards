@@ -147,6 +147,10 @@ export class House {
     this.set(climate.replace("climate.", "sensor.") + "_override_reason", reason);
   }
 
+  setBlind(cover: string, attributes: Attributes): void {
+    this.set(cover, this.states[cover].state, attributes);
+  }
+
   setHeating(climate: string, heating: boolean): void {
     const target = Number(this.states[climate].attributes.temperature ?? 22);
     this.set(climate, "auto", { current_temperature: heating ? target - 1.8 : target + 0.2 });
@@ -166,7 +170,7 @@ export class House {
       formatEntityState: this.formatState,
       formatEntityAttributeValue: this.formatAttribute,
       connection: this.connection,
-      services: { loxone: { set_temperature_mode: {}, set_fixed_setpoint: {}, return_to_schedule: {} } },
+      services: { loxone: { set_temperature_mode: {}, set_fixed_setpoint: {}, return_to_schedule: {}, step_cover: {}, quick_shade: {}, enable_sun_automation: {}, disable_sun_automation: {} } },
       callService: this.callService,
       callWS: this.callWS as HomeAssistant["callWS"],
     };
@@ -262,7 +266,12 @@ export class House {
     this.updateGroup();
 
     this.add("cover.garage_door", "closed", { friendly_name: "Garage door", device_class: "garage", supported_features: 15, current_position: 0 }, { area_id: "garage" });
-    this.add("cover.living_room_blinds", "open", { friendly_name: "Blinds", device_class: "blind", supported_features: 15, current_position: 70 }, { area_id: "living_room" });
+    this.add("cover.living_room_blinds", "open", { friendly_name: "Blinds", device_type: "Jalousie", device_class: "blind", supported_features: 191 | 1024 | 2048, current_position: 30, current_tilt_position: 60, auto_state: "on", automatic_text: "" }, { area_id: "living_room" });
+    this.add("cover.bedroom_shutter", "open", { friendly_name: "Roller blind", device_type: "Jalousie", device_class: "shutter", supported_features: 15 | 1024, current_position: 19, auto_state: "off", automatic_text: "" }, { area_id: "bedroom" });
+    this.add("cover.living_room_curtain", "open", { friendly_name: "Curtain", device_type: "Jalousie", device_class: "curtain", supported_features: 15, current_position: 60 }, { area_id: "living_room" });
+    this.add("cover.terrace_awning", "open", { friendly_name: "Awning", device_type: "Jalousie", device_class: "awning", supported_features: 15 | 1024, current_position: 20, auto_state: "off", automatic_text: "Wind alarm" });
+    this.add("cover.all_blinds", "open", { friendly_name: "Shading", supported_features: 15, entity_id: ["cover.living_room_blinds", "cover.living_room_curtain", "cover.bedroom_shutter"] }, { platform: "group" });
+    this.add("cover.kitchen_window", "open", { friendly_name: "Window", device_type: "Window", device_class: "window", supported_features: 15, current_position: 40, locked: false, locked_reason: null }, { area_id: "kitchen" });
     this.add("switch.coffee_machine", "off", { friendly_name: "Coffee machine", icon: "mdi:coffee-maker" }, { area_id: "kitchen" });
     this.add("switch.party_mode", "off", { friendly_name: "Party", icon: "mdi:glass-cocktail" }, { area_id: "living_room" });
     this.add("switch.ventilation", "on", { friendly_name: "Ventilation", icon: "mdi:air-filter" }, { area_id: "technical" });
@@ -563,10 +572,22 @@ export class House {
         this.simulateClimate(id);
         return;
       case "cover": {
-        const position = service === "set_cover_position" ? Number(data.position) : service === "open_cover" ? 100 : 0;
-        if (service === "stop_cover") this.set(id, Number(a.current_position) === 0 ? "closed" : "open", { target: null });
-        else if (position !== Number(a.current_position))
-          this.set(id, position > Number(a.current_position) ? "opening" : "closing", { target: position });
+        const now = Number(a.current_position);
+        const go = (position: number) => {
+          if (position !== now) this.set(id, position > now ? "opening" : "closing", { target: position });
+        };
+        const stop = () => this.set(id, now === 0 ? "closed" : "open", { target: null });
+        if (service === "set_cover_tilt_position") this.set(id, state, { current_tilt_position: data.tilt_position });
+        else if (service === "enable_sun_automation" || service === "disable_sun_automation") this.set(id, state, { auto_state: service === "enable_sun_automation" ? "on" : "off" });
+        else if (service === "quick_shade") {
+          if ("current_tilt_position" in a) this.set(id, state, { current_tilt_position: 100 });
+          go(0);
+        } else if (service === "step_cover") {
+          if (data.action === "stop") stop();
+          else if (data.action === "start") go(data.direction === "open" ? 100 : 0);
+          else go(Math.min(100, Math.max(0, now + (data.direction === "open" ? 5 : -5))));
+        } else if (service === "stop_cover") stop();
+        else go(service === "set_cover_position" ? Number(data.position) : service === "open_cover" ? 100 : 0);
         return;
       }
       case "lock":
