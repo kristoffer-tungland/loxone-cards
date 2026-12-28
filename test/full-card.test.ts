@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { dropOpens, opensSchema } from "../src/full-card/editor";
 import { fullCardFor } from "../src/full-card/model";
-import { closes } from "../src/full-card/swipe";
+import { closes } from "../src/dialog/swipe";
 import type { HassEntityRegistryEntry, HassEntityState, HomeAssistant } from "../src/types";
 
 type Item = [entity: string, attributes?: Record<string, unknown>, registry?: Partial<HassEntityRegistryEntry>];
