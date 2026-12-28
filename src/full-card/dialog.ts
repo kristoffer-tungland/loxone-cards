@@ -4,10 +4,10 @@
  * card's activity log is a second page in it, as Home Assistant's history is.
  */
 
-import { css, html, nothing, type CSSResultGroup, type ReactiveController } from "lit";
+import { css, html, nothing, type CSSResultGroup, type LitElement, type ReactiveController } from "lit";
 
 import { ActivityLog, LOG_ICON, activityLogStyles, type ShowLogEvent } from "../activity-log/log";
-import { Dialog, dialogButton, type DialogHost } from "../dialog/dialog";
+import { Dialog, dialogButton, type DialogHost, type DialogPageEvent } from "../dialog/dialog";
 import { localize } from "../localize";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 
@@ -15,7 +15,7 @@ import type { HomeAssistant, LovelaceCardConfig } from "../types";
 export type Opens = "full" | "more-info";
 
 /** `in-dialog` on the card: the dialog has its name and its log button. */
-type FullCardElement = HTMLElement & {
+type FullCardElement = LitElement & {
   hass?: HomeAssistant;
   log?: ActivityLog;
   setConfig(config: LovelaceCardConfig): void;
@@ -34,6 +34,9 @@ export class FullCard implements ReactiveController {
   private log: ActivityLog;
   /** The card's own, or that of a room opened in an overview. */
   private logEntity?: string;
+  /** The card shows a page of its own. */
+  private pageBack?: () => void;
+  private scrolled = 0;
 
   constructor(private readonly host: DialogHost) {
     host.addController(this);
@@ -53,6 +56,7 @@ export class FullCard implements ReactiveController {
     card.setConfig({ ...config, layout: "full" });
     card.hass = this.host.hass;
     this.card = card;
+    this.pageBack = undefined;
     this.title = title;
     this.entity = entity;
     this.dialog.open();
@@ -69,6 +73,7 @@ export class FullCard implements ReactiveController {
 
   private closed(): void {
     this.log.hide();
+    this.pageBack = undefined;
     window.clearTimeout(this.lingering);
     this.lingering = window.setTimeout(() => this.drop(), LINGER_MS);
   }
@@ -96,14 +101,28 @@ export class FullCard implements ReactiveController {
     this.dialog.focus();
   };
 
+  /** A page starts at its top; back is where the card was. */
+  private showPage = async (ev: DialogPageEvent): Promise<void> => {
+    ev.preventDefault();
+    const body = ev.currentTarget as HTMLElement;
+    const { back } = ev.detail;
+    if (back && !this.pageBack) this.scrolled = body.scrollTop;
+    this.pageBack = back;
+    this.host.requestUpdate();
+    this.dialog.focus();
+    await this.card?.updateComplete;
+    body.scrollTop = back ? 0 : this.scrolled;
+  };
+
   template() {
     const { card, title, log } = this;
+    const back = log.shown ? this.hideLog : this.pageBack;
     if (!card) return nothing;
     const { hass } = this.host;
     return this.dialog.template({
       title: log.shown?.name ?? title,
-      back: log.shown ? this.hideLog : undefined,
-      actions: log.shown
+      back,
+      actions: back
         ? nothing
         : html`${card.log?.available
             ? dialogButton(LOG_ICON, localize(hass, "al_title"), () => card.log!.open(title))
@@ -112,7 +131,14 @@ export class FullCard implements ReactiveController {
             ? dialogButton("mdi:information-outline", localize(hass, "fc_more_info"), this.moreInfo)
             : nothing}`,
       // The card stays, with its page and what it is about to send.
-      body: html`<div class="lx-dialog-body full-card-body" ?hidden=${!!log.shown} @loxone-show-log=${this.showLog}>${card}</div>
+      body: html`<div
+          class="lx-dialog-body full-card-body"
+          ?hidden=${!!log.shown}
+          @loxone-show-log=${this.showLog}
+          @loxone-dialog-page=${this.showPage}
+        >
+          ${card}
+        </div>
         ${log.shown ? log.body() : nothing}`,
     });
   }

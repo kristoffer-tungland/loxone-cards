@@ -38,6 +38,15 @@ export interface DialogContent {
   body: unknown;
 }
 
+/** A page of the card inside a dialog: how to go back from it, or nothing on the first page. */
+export type DialogPageEvent = CustomEvent<{ back?: () => void }>;
+
+/** Tells the dialog around the card which page it shows; false when there is none. */
+export function showDialogPage(card: HTMLElement, back?: () => void): boolean {
+  const event = new CustomEvent("loxone-dialog-page", { detail: { back }, bubbles: true, composed: true, cancelable: true });
+  return !card.dispatchEvent(event);
+}
+
 export class Dialog implements ReactiveController {
   private opening = false;
   private closing = false;
@@ -80,7 +89,7 @@ export class Dialog implements ReactiveController {
 
   /** For a new page in it: the button that was pressed is gone. */
   focus(): void {
-    this.element?.querySelector<HTMLElement>(".lx-dialog-page")?.focus();
+    this.element?.querySelector<HTMLElement>(".lx-dialog-page")?.focus({ preventScroll: true });
   }
 
   private get element(): HTMLDialogElement | null | undefined {
@@ -266,6 +275,12 @@ export const dialogStyles = css`
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+  /* What a page shows, as its first line. */
+  .lx-dialog-heading {
+    margin-bottom: 8px;
+    font-size: var(--ha-font-size-xl, 20px);
+    font-weight: var(--ha-font-weight-medium, 500);
   }
   .lx-dialog-body[hidden] {
     display: none;

@@ -119,7 +119,7 @@ export class ActivityLog implements ReactiveController {
 
   body() {
     return html`<div class="lx-dialog-body log-list" tabindex="0">
-      <div class="log-title" role="heading" aria-level="2">${localize(this.host.hass, "al_title")}</div>
+      <div class="lx-dialog-heading" role="heading" aria-level="2">${localize(this.host.hass, "al_title")}</div>
       ${this.content()}
     </div>`;
   }
@@ -183,11 +183,6 @@ export const activityLogStyles: CSSResultGroup = [
       min-height: 160px;
       padding: 4px 24px 24px;
       font-size: 14px;
-    }
-    .log-title {
-      margin-bottom: 8px;
-      font-size: var(--ha-font-size-xl, 20px);
-      font-weight: var(--ha-font-weight-medium, 500);
     }
     .log-day {
       position: sticky;
