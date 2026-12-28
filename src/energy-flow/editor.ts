@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 
+import { dropOpens, opensSchema } from "../full-card/editor";
 import { localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
 import type { EnergyFlowCardConfig } from "./card";
@@ -19,7 +20,7 @@ import {
 
 const power = { entity: { domain: "sensor", device_class: "power" } };
 
-const schema = (t: (key: StringKey) => string) => [
+const schema = (hass: HomeAssistant, t: (key: StringKey) => string, small: boolean) => [
   { name: "title", selector: { text: {} } },
   {
     name: "layout",
@@ -34,6 +35,7 @@ const schema = (t: (key: StringKey) => string) => [
       },
     },
   },
+  ...opensSchema(hass, small),
   { name: "grid", selector: { entity: { ...power.entity, multiple: true } } },
   { name: "production", selector: power },
   { name: "storage", selector: power },
@@ -45,6 +47,7 @@ const schema = (t: (key: StringKey) => string) => [
 const LABELS: Record<string, StringKey> = {
   title: "editor_title",
   layout: "editor_layout",
+  opens: "editor_opens",
   grid: "ef_editor_grid",
   production: "ef_editor_production",
   storage: "ef_editor_storage",
@@ -75,6 +78,7 @@ export class LoxoneEnergyFlowCardEditor extends LitElement {
     const grid = this._config.grid;
     const data = {
       layout: "full",
+      opens: "full",
       show_other: true,
       ...this._config,
       grid: grid === undefined ? [] : Array.isArray(grid) ? grid : [grid],
@@ -83,7 +87,7 @@ export class LoxoneEnergyFlowCardEditor extends LitElement {
       <ha-form
         .hass=${this.hass}
         .data=${data}
-        .schema=${schema((key) => localize(this.hass, key))}
+        .schema=${schema(this.hass, (key) => localize(this.hass, key), data.layout !== "full")}
         .computeLabel=${(field: { name: string }) =>
           LABELS[field.name] ? localize(this.hass, LABELS[field.name]) : field.name}
         @value-changed=${this._changed}
@@ -207,6 +211,7 @@ export class LoxoneEnergyFlowCardEditor extends LitElement {
     const grid = config.grid as string[] | undefined;
     if (!grid?.length) delete config.grid;
     else if (grid.length === 1) config.grid = grid[0];
+    dropOpens(config);
     this.dispatchEvent(
       new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }),
     );

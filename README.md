@@ -332,6 +332,14 @@ controls: false            # optional, full layout: down and up on every row
 extra_button: shade        # optional, tile and row: shade, sun, stop or none
 ```
 
+## Tapping a small card
+
+A tap on a tile, a row or the wide media player opens the **full card** in a dialog, in place of Home Assistant's own. On a phone it comes up from the bottom. The ⓘ button at its top right goes on to Home Assistant's dialog, with the history and settings.
+
+- To go straight to Home Assistant's dialog, choose it under **A tap opens** in the editor, or set `opens: more-info`.
+- The control card does the same for a Loxone light, room controller, blind, window or media player, unless it has a `tap_action`. `tap_action: { action: more-info }` gives Home Assistant's dialog.
+- A single light with colours opens Home Assistant's dialog, which has the colour picker.
+
 ## Activity log
 
 | The button at the top right | The log |
@@ -362,7 +370,7 @@ The cards take the same cells as the built-in cards: the room controller **tile*
 
 **Low full cards:** a full card made lower than its content (from 4 rows) shows pages instead of a scrollbar. Use the arrows and dots at the bottom, or swipe. The title, all on / all off, the master brightness and the like stay on every page while there is room.
 
-**Narrow rows:** every row can be made as narrow as 3 columns. It first tightens, then leaves out its less important controls, and at a third of the width or less it becomes a small icon button: a tap switches a light or a switch (hold for Home Assistant's dialog), anything else opens the dialog.
+**Narrow rows:** every row can be made as narrow as 3 columns. It first tightens, then leaves out its less important controls, and at a third of the width or less it becomes a small icon button: a tap switches a light or a switch (hold for the full card), anything else opens the full card.
 
 ## Installation
 

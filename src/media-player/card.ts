@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
+import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { domainOf, formatState, isAvailable, type ServiceCall } from "../control/model";
 import { localize, type StringKey } from "../localize";
 import { composeName, type NameConfig } from "../name";
@@ -34,6 +35,8 @@ export interface MediaPlayerCardConfig extends LovelaceCardConfig {
   layout?: "wide" | "full" | "tile" | "row";
   /** Full layout: the button for the control's activity log (default; needs PyLoxone 0.15.0). */
   activity_log?: boolean;
+  /** Small layouts: what a tap opens (default: the full card in a dialog). */
+  opens?: Opens;
 }
 
 /** Several − / + taps make one change. */
@@ -73,6 +76,7 @@ export class LoxoneMediaPlayerCard extends LitElement {
   private _brokenPicture: string | null = null;
   private _log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
   private _volumeTimer?: number;
+  private _full = new FullCard(this);
   private _clock?: number;
 
   constructor() {
@@ -132,7 +136,7 @@ export class LoxoneMediaPlayerCard extends LitElement {
   }
 
   protected shouldUpdate(changed: PropertyValues): boolean {
-    if (!changed.has("hass") || changed.size > 1) return true;
+    if (this._full.active || !changed.has("hass") || changed.size > 1) return true;
     const old = changed.get("hass") as HomeAssistant | undefined;
     if (!old || !this.hass || old.locale !== this.hass.locale || old.themes !== this.hass.themes) return true;
     if (old.formatEntityState !== this.hass.formatEntityState || old.services !== this.hass.services) return true;
@@ -174,6 +178,12 @@ export class LoxoneMediaPlayerCard extends LitElement {
 
   private _moreInfo(entityId: string): void {
     this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
+  }
+
+  /** A tap on a small layout: the full card, or Home Assistant's dialog. */
+  private _openFull(entityId: string): void {
+    if (this._config!.opens === "more-info") this._moreInfo(entityId);
+    else this._full.open(this._config!, entityId);
   }
 
   // --- Volume ------------------------------------------------------------------
@@ -233,15 +243,16 @@ export class LoxoneMediaPlayerCard extends LitElement {
       <ha-card
         class="${layout} ${media.playing ? "playing" : ""} ${isAvailable(stateObj) ? "" : "unavailable"}"
         tabindex="0"
-        @click=${() => this._moreInfo(entity)}
+        @click=${() => this._openFull(entity)}
         @keydown=${(ev: KeyboardEvent) => {
           if (ev.target !== ev.currentTarget || (ev.key !== "Enter" && ev.key !== " ")) return;
           ev.preventDefault();
-          this._moreInfo(entity);
+          this._openFull(entity);
         }}
       >
         ${body}
       </ha-card>
+      ${this._full.template()}
     `;
   }
 
@@ -476,6 +487,7 @@ export class LoxoneMediaPlayerCard extends LitElement {
 
   static styles = [
     activityLogStyles,
+    fullCardStyles,
     css`
       :host {
         display: block;
@@ -692,7 +704,7 @@ export class LoxoneMediaPlayerCard extends LitElement {
       }
       /* Outside a sections view nothing else gives it a height. */
       :host(:not([in-grid])) .full {
-        height: 568px;
+        height: var(--lx-full-height, 568px);
       }
       loxone-media-library {
         flex: 1;

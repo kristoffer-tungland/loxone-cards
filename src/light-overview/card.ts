@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { fitDetail } from "../fit-detail";
+import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { GridSnapper } from "../grid";
 import { LC_CARD_TAG, type LightControls } from "../light-controller/card";
 import { buildLightView, findCircuits, type LightView } from "../light-controller/model";
@@ -53,6 +54,8 @@ export interface LightOverviewCardConfig extends LovelaceCardConfig, Pick<SceneC
   scenes?: string[];
   /** Full layout: the button for the activity log in an opened light (default). */
   activity_log?: boolean;
+  /** Small layouts: what a tap opens (default: the full card in a dialog). */
+  opens?: Opens;
 }
 
 type EmbeddedCard = HTMLElement & { hass?: HomeAssistant; back?: () => void; setConfig(config: LovelaceCardConfig): void };
@@ -78,6 +81,7 @@ export class LoxoneLightOverviewCard extends LitElement {
   /** The moods in the menu that is open. */
   private _menu: { moods: string[]; selected: string | null; pick: (mood: string) => void } | null = null;
   private _grid = new GridSnapper(this);
+  private _full = new FullCard(this);
 
   private _pager = new Pager(this, {
     card: "ha-card.full",
@@ -155,7 +159,7 @@ export class LoxoneLightOverviewCard extends LitElement {
   }
 
   protected shouldUpdate(changed: PropertyValues): boolean {
-    if (!changed.has("hass") || changed.size > 1 || this._detail) return true;
+    if (!changed.has("hass") || changed.size > 1 || this._detail || this._full.active) return true;
     const old = changed.get("hass") as HomeAssistant | undefined;
     if (!old || !this.hass || old.locale !== this.hass.locale || old.themes !== this.hass.themes) return true;
     const view = this._view();
@@ -319,6 +323,12 @@ export class LoxoneLightOverviewCard extends LitElement {
     );
   }
 
+  /** A tap on a small layout: the full card, or Home Assistant's dialog. */
+  private _openFull(entityId: string): void {
+    if (this._config!.opens === "more-info") this._moreInfo(entityId);
+    else this._full.open(this._config!, entityId);
+  }
+
   /** The chevron: the light's own page inside this card, or HA's dialog for a plain light. */
   private _open(member: OverviewMember): void {
     const entity = member.view.entityId;
@@ -442,7 +452,7 @@ export class LoxoneLightOverviewCard extends LitElement {
       group && this._config!.controls !== "none"
         ? html`<div class="controls">${this._renderControls(group, name)}${this._renderGroupMoods(view, true)}</div>`
         : this._renderAll(view);
-    return html`<ha-card class="small ${layout}" @click=${() => this._moreInfo(view.stateObj.entity_id)}>
+    return html`<ha-card class="small ${layout}" @click=${() => this._openFull(view.stateObj.entity_id)}>
       ${layout === "tile"
         ? html`<div class="head">${icon}${title}</div>
             ${status}${controls}`
@@ -450,7 +460,7 @@ export class LoxoneLightOverviewCard extends LitElement {
             <div class="text">${title}${status}</div>
             ${controls}`}
       ${this._renderMenu()}
-    </ha-card>`;
+    </ha-card>${this._full.template()}`;
   }
 
   private _renderOverview(view: OverviewView, name: string) {
@@ -508,6 +518,7 @@ export class LoxoneLightOverviewCard extends LitElement {
 
   static styles = [
     pagerStyles,
+    fullCardStyles,
     sliderStyles,
     switchStyles,
     moodStyles,

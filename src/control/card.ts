@@ -1,6 +1,8 @@
 import { LitElement, css, html, nothing, svg, type PropertyValues } from "lit";
 
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
+import { FullCard, fullCardStyles } from "../full-card/dialog";
+import { fullCardFor } from "../full-card/model";
 import {
   MOODS_ICON,
   closeMoodMenu,
@@ -132,6 +134,7 @@ export class LoxoneControlCard extends LitElement {
   private _logEntity?: string;
   private _log = new ActivityLog(this, () => this._logEntity);
   private _press = new TapHold();
+  private _full = new FullCard(this);
   private _rowSize = new RowSize(this);
   private _templates = new Templates(() => this.requestUpdate());
 
@@ -189,7 +192,7 @@ export class LoxoneControlCard extends LitElement {
   }
 
   protected shouldUpdate(changed: PropertyValues): boolean {
-    if (!changed.has("hass") || changed.size > 1) return true;
+    if (this._full.active || !changed.has("hass") || changed.size > 1) return true;
     const old = changed.get("hass") as HomeAssistant | undefined;
     if (!old || !this.hass || old.locale !== this.hass.locale || old.themes !== this.hass.themes) return true;
     if (old.formatEntityState !== this.hass.formatEntityState || old.connection !== this.hass.connection) return true;
@@ -235,9 +238,19 @@ export class LoxoneControlCard extends LitElement {
     this.dispatchEvent(new CustomEvent("hass-action", { detail: { config, action }, bubbles: true, composed: true }));
   }
 
+  /** Without a configured action: the full card of a Loxone control, else more-info. */
+  private _openEntity(entity: string, action: "tap" | "hold"): void {
+    const full = fullCardFor(this.hass!, entity);
+    if (!full) return this._action({ entity, [`${action}_action`]: { action: "more-info" } }, action);
+    const { name } = this._config!;
+    // The full card renders no templates; it then has its own name.
+    const own = entity === this._config!.entity && name && !isTemplate(name);
+    this._full.open(own ? { ...full, name } : full, entity);
+  }
+
   // --- Taps --------------------------------------------------------------------
 
-  /** A tap on the card: the configured action, else press or more-info. */
+  /** A tap on the card: the configured action, else press or open. */
   private _tap(): void {
     const { entity, tap_action } = this._config!;
     if (tap_action) return this._action({ entity, tap_action }, "tap");
@@ -248,7 +261,7 @@ export class LoxoneControlCard extends LitElement {
       const press = safe && isAvailable(stateObj) ? pressCall(stateObj) : null;
       if (press) return this._call(press);
     }
-    if (entity) this._action({ entity, tap_action: { action: "more-info" } }, "tap");
+    if (entity) this._openEntity(entity, "tap");
   }
 
   /** The button layout, or a row so small that its switch or push button is the card itself. */
@@ -263,9 +276,9 @@ export class LoxoneControlCard extends LitElement {
   private _hold(): (() => void) | undefined {
     const { entity, hold_action } = this._config!;
     if (hold_action) return () => this._action({ entity, hold_action }, "hold");
-    // A card that is a button keeps a way to more-info.
+    // A card that is a button keeps a way to the rest.
     if (entity && this._isButton(this.hass!.states[entity]))
-      return () => this._action({ entity, hold_action: { action: "more-info" } }, "hold");
+      return () => this._openEntity(entity, "hold");
     return undefined;
   }
 
@@ -276,7 +289,7 @@ export class LoxoneControlCard extends LitElement {
     if (!stateObj) return;
     const press = pressCall(stateObj);
     if (press) this._call(press);
-    else this._action({ entity, tap_action: { action: "more-info" } }, "tap");
+    else this._openEntity(stateObj.entity_id, "tap");
   }
 
   private _keydown(ev: KeyboardEvent): void {
@@ -504,7 +517,7 @@ export class LoxoneControlCard extends LitElement {
             )
           : nothing}
       </ha-card>
-      ${this._log.template()}
+      ${this._log.template()} ${this._full.template()}
     `;
   }
 
@@ -611,6 +624,7 @@ export class LoxoneControlCard extends LitElement {
 
   static styles = [
     activityLogStyles,
+    fullCardStyles,
     sliderStyles,
     switchStyles,
     moodStyles,

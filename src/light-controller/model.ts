@@ -148,17 +148,27 @@ export function stepBrightness(value: number, direction: 1 | -1, step = 5): numb
 export function findCircuits(hass: HomeAssistant, entityId: string): string[] {
   const entry = hass.entities[entityId];
   if (!entry?.device_id) return [];
-  return Object.values(hass.entities)
+  const hasMoods = (id: string) => Array.isArray(hass.states[id]?.attributes.effect_list);
+  const others = Object.values(hass.entities)
     .filter(
       (other) =>
         other.device_id === entry.device_id &&
         other.entity_id !== entityId &&
         other.entity_id.startsWith("light.") &&
         (!entry.platform || !other.platform || other.platform === entry.platform) &&
-        hass.states[other.entity_id] !== undefined &&
-        !Array.isArray(hass.states[other.entity_id].attributes.effect_list),
+        hass.states[other.entity_id] !== undefined,
     )
     .map((other) => other.entity_id);
+  // Beside a light with moods, one without them is a circuit itself.
+  if (!hasMoods(entityId) && others.some(hasMoods)) return [];
+  return others.filter((id) => !hasMoods(id));
+}
+
+/** The full page shows all the light has: a plain colour light has more in Home Assistant's dialog. */
+export function hasFullPage(hass: HomeAssistant, entityId: string): boolean {
+  if (findCircuits(hass, entityId).length) return true;
+  const modes = hass.states[entityId]?.attributes.supported_color_modes;
+  return !Array.isArray(modes) || modes.every((mode) => mode === "onoff" || mode === "brightness");
 }
 
 /** Short circuit names: the shared prefix ("Light controller Kitchen …") is dropped. */

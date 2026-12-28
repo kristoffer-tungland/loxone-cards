@@ -1,5 +1,6 @@
 import { LitElement, html, nothing } from "lit";
 
+import { dropOpens, opensSchema } from "../full-card/editor";
 import { localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
 import type { MediaPlayerCardConfig } from "./card";
@@ -25,6 +26,7 @@ const schema = (hass: HomeAssistant, config: MediaPlayerCardConfig) => [
     },
   },
   ...(config.layout === "full" ? [{ name: "activity_log", selector: { boolean: {} } }] : []),
+  ...opensSchema(hass, config.layout !== "full"),
 ];
 
 const LABELS: Record<string, StringKey> = {
@@ -32,6 +34,7 @@ const LABELS: Record<string, StringKey> = {
   volume_entity: "mp_editor_volume_entity",
   name: "editor_name",
   layout: "editor_layout",
+  opens: "editor_opens",
   activity_log: "editor_activity_log",
 };
 
@@ -54,7 +57,7 @@ export class LoxoneMediaPlayerCardEditor extends LitElement {
     return html`
       <ha-form
         .hass=${this.hass}
-        .data=${{ layout: "wide", activity_log: true, ...this._config }}
+        .data=${{ layout: "wide", opens: "full", activity_log: true, ...this._config }}
         .schema=${schema(this.hass, this._config)}
         .computeLabel=${(field: { name: string }) =>
           LABELS[field.name] ? localize(this.hass, LABELS[field.name]) : field.name}
@@ -69,6 +72,7 @@ export class LoxoneMediaPlayerCardEditor extends LitElement {
     ev.stopPropagation();
     const config = { ...ev.detail.value };
     if (config.activity_log !== false) delete config.activity_log;
+    dropOpens(config);
     for (const key of ["name", "volume_entity"] as const) {
       if (!config[key]) delete config[key];
     }

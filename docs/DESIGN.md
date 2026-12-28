@@ -87,7 +87,7 @@ HA's sections grid: 12 columns per section, rows of `--row-height` (56 px) with 
 - **A row made narrower** in the layout menu (`min_columns: 3`) steps down by its own width (`src/row-size.ts`, `row-size` on the host; shared styles for icon + text + controls):
   - `m` (< 300 px): 36 px controls, the mood button without its chevron; the load manager's bar moves to the bottom edge.
   - `s` (≤ 200 px, half): the text keeps its room. One control with the icon, or two buttons without it; a slider gives way to its switch, the mood button to both, the room controller's − / + to the mode.
-  - `xs` (≤ 142 px, a third or less): an icon over one line and no controls. What is only a switch or push button becomes the button itself (hold for more-info); everything else opens more-info. Locks, covers and valves never move by that tap.
+  - `xs` (≤ 142 px, a third or less): an icon over one line and no controls. What is only a switch or push button becomes the button itself (hold for more-info); everything else opens the full card. Locks, covers and valves never move by that tap.
 - Every control card offers `layout: full | tile | row` (old `compact: true` = tile).
 - Cards whose height follows content use `GridSnapper` (`src/grid.ts`): HA sets `layout = "grid"` on cards in a sections view; the card measures its content wrapper (`.full-body`, `.lm-body`) and sets `min-height` to the next whole row. Outside sections nothing is rounded.
 - `:host { display: block; height: 100% }` and `ha-card { height: 100%; box-sizing: border-box }` so a card fills the cell when the user resizes it.
@@ -96,7 +96,8 @@ HA's sections grid: 12 columns per section, rows of `--row-height` (56 px) with 
 
 ## 4. Interaction
 
-- **Tap anything informative → HA more-info** (`hass-more-info` event) of the entity behind it. We do not rebuild graphs or logbooks inside the card; HA's dialog is better ("Room history" was removed for this reason).
+- **Tap a small card → the full card in a dialog** (`src/full-card`), a sheet from the bottom on a phone, with a button on to Home Assistant's own dialog. `opens: more-info` goes straight there. A plain colour light keeps Home Assistant's dialog, which has the colours. The host updates with every `hass` while it is open (`active`), and the closed card stays for a moment to send a debounced change. The control card does the same for the Loxone entities that have a full card, unless it has a `tap_action`.
+- **Tap anything informative in a full card → HA more-info** (`hass-more-info` event) of the entity behind it. Inside the dialog that closes it first. We do not rebuild graphs or logbooks inside the card; HA's dialog is better ("Room history" was removed for this reason).
 - **Menus** for choices (operating mode, timer mode). Inside a full card an absolutely positioned `.menu` is fine; in small layouts use a **popover** (`popover="auto"`, positioned from the button's rect, opens upwards near the bottom) so card clipping and the grid cannot cut it off. Open popovers with `showFrom` and check `closedByButton` first (`src/popover.ts`), so the button that opened one also closes it. Buttons inside a clickable card call `stopPropagation()`.
 - **− / + are debounced**: each tap moves a pending value (shown with "…"/"→ 25.5°"), one service call after 1.2 s.
 - **Scenes as moods** (`src/light-controller/scenes.ts`): the same buttons and lists, but `scene.turn_on`. Default: the scenes of the light's area (for all rooms: those without an area). A scene has no "active", so the last one activated counts as the mood until the light is updated more than 15 s later; picking it again sends it again.
@@ -144,6 +145,7 @@ src/
   localize.ts         en + nb strings and number/time formatters (one file for all cards)
   pager.ts            pages for a full card of limited height
   activity-log/       the Miniserver's activity log, for any card
+  full-card/          the full card in a dialog, opened by the small layouts
   popover.ts          a button that opens and closes its popover
   row-size.ts         the row layout at reduced widths; tap and hold
   grid.ts             sections-grid sizes and GridSnapper

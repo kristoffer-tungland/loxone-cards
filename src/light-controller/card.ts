@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
+import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { localize, type StringKey } from "../localize";
 import { GridSnapper } from "../grid";
 import { composeName, type NameConfig } from "../name";
@@ -13,6 +14,7 @@ import {
   buildLightView,
   circuitNames,
   findCircuits,
+  hasFullPage,
   hsFromPoint,
   kelvinFromY,
   kelvinToRgb,
@@ -56,6 +58,8 @@ export interface LightControllerCardConfig extends LovelaceCardConfig, SceneConf
   page?: "moods" | "individual";
   /** Full layout: the button for the control's activity log (default; needs PyLoxone 0.15.0). */
   activity_log?: boolean;
+  /** Small layouts: what a tap opens (default: the full card in a dialog). */
+  opens?: Opens;
 }
 
 export class LoxoneLightControllerCard extends LitElement {
@@ -101,6 +105,7 @@ export class LoxoneLightControllerCard extends LitElement {
   private _grid = new GridSnapper(this);
   private _rowSize = new RowSize(this);
   private _press = new TapHold();
+  private _full = new FullCard(this);
   private _stepTimer?: number;
   private _pager = new Pager(this, {
     card: "ha-card.full",
@@ -175,7 +180,7 @@ export class LoxoneLightControllerCard extends LitElement {
   }
 
   protected shouldUpdate(changed: PropertyValues): boolean {
-    if (!changed.has("hass") || changed.size > 1) return true;
+    if (this._full.active || !changed.has("hass") || changed.size > 1) return true;
     const old = changed.get("hass") as HomeAssistant | undefined;
     const id = this._config?.entity;
     if (!old || !id || !this.hass || old.locale !== this.hass.locale || old.themes !== this.hass.themes || old.services !== this.hass.services) return true;
@@ -209,6 +214,12 @@ export class LoxoneLightControllerCard extends LitElement {
     );
   }
 
+  /** A tap on a small layout: the full card, or Home Assistant's dialog. */
+  private _openFull(entityId: string | undefined): void {
+    if (this._config!.opens === "more-info" || !entityId || !hasFullPage(this.hass!, entityId)) this._moreInfo(entityId);
+    else this._full.open(this._config!, entityId);
+  }
+
   private _call(service: string, data: Record<string, unknown> = {}, entityId = this._config!.entity): void {
     this.hass?.callService?.("light", service, { entity_id: entityId, ...data });
   }
@@ -219,10 +230,10 @@ export class LoxoneLightControllerCard extends LitElement {
     this._call(view.on ? "turn_off" : "turn_on");
   }
 
-  /** The smallest row is the light's button; hold it for more-info. */
+  /** The smallest row is the light's button; hold it for the full card. */
   private _tapRow(view: LightView): void {
     if (this._rowSize.isButton && view.available) this._toggle(view);
-    else this._moreInfo();
+    else this._openFull(view.entityId);
   }
 
   private _selectMood(view: LightView, mood: string): void {
@@ -275,7 +286,7 @@ export class LoxoneLightControllerCard extends LitElement {
       return html`
         <ha-card
           class="row ${view.on ? "on" : ""}"
-          @pointerdown=${() => this._press.down(this._rowSize.isButton ? () => this._moreInfo() : undefined)}
+          @pointerdown=${() => this._press.down(this._rowSize.isButton ? () => this._openFull(view.entityId) : undefined)}
           @pointerup=${this._press.cancel}
           @pointercancel=${this._press.cancel}
           @pointerleave=${this._press.cancel}
@@ -294,12 +305,13 @@ export class LoxoneLightControllerCard extends LitElement {
           </div>
           ${this._renderMoodPopover(view)}
         </ha-card>
+        ${this._full.template()}
       `;
     }
     // Tile: the mood button next to the mood; at the bottom the slider fills
     // the space left of a right-aligned switch (or the whole width alone).
     return html`
-      <ha-card class="tile ${view.on ? "on" : ""}" @click=${() => this._moreInfo()}>
+      <ha-card class="tile ${view.on ? "on" : ""}" @click=${() => this._openFull(view.entityId)}>
         <div class="head">${icon}<span class="name">${name}</span></div>
         <div class="mood-line">
           <span class="status">${this._status(view)}</span>
@@ -311,6 +323,7 @@ export class LoxoneLightControllerCard extends LitElement {
         </div>
         ${this._renderMoodPopover(view)}
       </ha-card>
+      ${this._full.template()}
     `;
   }
 
@@ -818,6 +831,7 @@ export class LoxoneLightControllerCard extends LitElement {
 
   static styles = [
     activityLogStyles,
+    fullCardStyles,
     pagerStyles,
     sliderStyles,
     switchStyles,

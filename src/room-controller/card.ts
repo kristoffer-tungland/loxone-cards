@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
+import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import {
   formatKw,
   formatMinutes,
@@ -54,6 +55,8 @@ export interface RoomControllerCardConfig extends LovelaceCardConfig {
   hours?: number;
   /** Full layout: the button for the control's activity log (default; needs PyLoxone 0.15.0). */
   activity_log?: boolean;
+  /** Small layouts: what a tap opens (default: the full card in a dialog). */
+  opens?: Opens;
 }
 
 const REFRESH_MS = 5 * 60 * 1000;
@@ -123,6 +126,7 @@ export class LoxoneRoomControllerCard extends LitElement {
 
   layout?: string;
   private _grid = new GridSnapper(this);
+  private _full = new FullCard(this);
 
   private _log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
   private _pager = new Pager(this, {
@@ -212,7 +216,7 @@ export class LoxoneRoomControllerCard extends LitElement {
   }
 
   protected shouldUpdate(changed: PropertyValues): boolean {
-    if (!changed.has("hass") || changed.size > 1) return true;
+    if (this._full.active || !changed.has("hass") || changed.size > 1) return true;
     const old = changed.get("hass") as HomeAssistant | undefined;
     if (!old || !this.hass || !this._config?.entity) return true;
     const view = this._view();
@@ -324,6 +328,12 @@ export class LoxoneRoomControllerCard extends LitElement {
         composed: true,
       }),
     );
+  }
+
+  /** A tap on a small layout: the full card, or Home Assistant's dialog. */
+  private _openFull(entityId: string | undefined): void {
+    if (this._config!.opens === "more-info") this._moreInfo(entityId);
+    else this._full.open(this._config!, entityId);
   }
 
   private _call(service: string, data: Record<string, unknown>): void {
@@ -608,7 +618,7 @@ export class LoxoneRoomControllerCard extends LitElement {
   private _renderRow(view: RoomView, name: string) {
     const status = this._smallStatus(view);
     return html`
-      <ha-card class="row-card" @click=${() => this._moreInfo(view.entityId)}>
+      <ha-card class="row-card" @click=${() => this._openFull(view.entityId)}>
         ${this._bigTemp(view.current, "temp-row")}
         <div class="row-text">
           <span class="row-name">${name}</span>
@@ -617,13 +627,14 @@ export class LoxoneRoomControllerCard extends LitElement {
         <div class="row-steps">${this._steps(view, "square")}</div>
         ${this._modePopover(view)}
       </ha-card>
+      ${this._full.template()}
     `;
   }
 
   private _renderCompact(view: RoomView, name: string) {
     const status = this._smallStatus(view);
     return html`
-      <ha-card class="compact" @click=${() => this._moreInfo(view.entityId)}>
+      <ha-card class="compact" @click=${() => this._openFull(view.entityId)}>
         <div class="compact-head">
           ${this._bigTemp(view.current, "temp-medium")}
           <span class="compact-name">${name}</span>
@@ -632,6 +643,7 @@ export class LoxoneRoomControllerCard extends LitElement {
         <div class="compact-steps">${this._steps(view, "small")}</div>
         ${this._modePopover(view)}
       </ha-card>
+      ${this._full.template()}
     `;
   }
 
@@ -935,6 +947,7 @@ export class LoxoneRoomControllerCard extends LitElement {
   static styles = [
     pagerStyles,
     activityLogStyles,
+    fullCardStyles,
     css`
     :host {
       display: block;

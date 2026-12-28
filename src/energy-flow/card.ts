@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, svg, type PropertyValues } from "lit";
 
+import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { formatNumber, localize, type StringKey } from "../localize";
 import { GridSnapper } from "../grid";
 import { Pager, pagerStyles } from "../pager";
@@ -23,6 +24,8 @@ export interface EnergyFlowCardConfig extends LovelaceCardConfig, EnergyFlowConf
   title?: string;
   /** `full` (default), `tile` or `row`. */
   layout?: "full" | "tile" | "row";
+  /** Small layouts: what a tap opens (default: the full card in a dialog). */
+  opens?: Opens;
 }
 
 /** One circle of the star. */
@@ -61,6 +64,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
   /** The id of the group opened in the card; null on the star. */
   private _group: string | null = null;
   private _grid = new GridSnapper(this);
+  private _full = new FullCard(this);
 
   private _pager = new Pager(this, {
     card: "ha-card.full",
@@ -109,7 +113,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
   }
 
   protected shouldUpdate(changed: PropertyValues): boolean {
-    if (!changed.has("hass") || changed.size > 1) return true;
+    if (this._full.active || !changed.has("hass") || changed.size > 1) return true;
     const old = changed.get("hass") as HomeAssistant | undefined;
     if (!old || !this.hass || !this._config) return true;
     return (
@@ -137,6 +141,12 @@ export class LoxoneEnergyFlowCard extends LitElement {
   private _moreInfo(entityId: string | undefined): void {
     if (!entityId) return;
     this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
+  }
+
+  /** A tap on a small layout: the full card, or Home Assistant's dialog. */
+  private _openFull(entityId: string | undefined): void {
+    if (this._config!.opens === "more-info") this._moreInfo(entityId);
+    else this._full.open(this._config!, entityId);
   }
 
   /** As Loxone: watts below 1 kW, kilowatts above. */
@@ -323,18 +333,19 @@ export class LoxoneEnergyFlowCard extends LitElement {
     const name = html`<span class="small-name">${title}</span>`;
     const power = html`<span class="small-power">${arrow}${this._power(lead)}</span>`;
     const more = html`<span class="small-sources">${sub.join(" · ")}</span>`;
-    return html`<ha-card class="small ${layout}" @click=${() => this._moreInfo(view.gridEntities[0] ?? view.homeEntity)}>
+    return html`<ha-card class="small ${layout}" @click=${() => this._openFull(view.gridEntities[0] ?? view.homeEntity)}>
       ${layout === "tile"
         ? html`<div class="head">${icon}</div>
             ${name}${power}${more}`
         : html`${icon}
             <div class="text">${name}${power}</div>
             <div class="side">${more}</div>`}
-    </ha-card>`;
+    </ha-card>${this._full.template()}`;
   }
 
   static styles = [
     pagerStyles,
+    fullCardStyles,
     css`
       :host {
         display: block;
