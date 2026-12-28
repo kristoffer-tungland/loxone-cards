@@ -209,7 +209,7 @@ export const PLAYGROUNDS: Playground[] = [
   {
     id: "lights",
     title: "Light Controller",
-    text: "A Loxone lighting controller with its moods and circuits. Open the full layout and choose More to reach the circuits; the living room has an LED strip with a color picker.",
+    text: "A Loxone lighting controller with its moods and circuits. Edit saves the light as a mood, and renames, moves, hides or deletes the moods. The living room has an LED strip with a color picker.",
     fields: [
       { key: "entity", label: "Room", type: "select", options: rooms("light") },
       layout(TILE, ROW, FULL),

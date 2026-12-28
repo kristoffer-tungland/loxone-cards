@@ -94,14 +94,19 @@ For the Loxone Lighting Controller (PyLoxone `LightControllerV2`) and its circui
 - The mood button (three circles) opens the controller's moods.
 - `tile` (6 × 2) or `row` (12 × 1) layout; `name` like the built-in cards (default: the area).
 
-**Full layout** (`layout: full`), the controller's own page with two views:
+**Full layout** (`layout: full`), the controller's page as in the new Loxone app:
 
-| Moods | Individual: light circuits |
-|---|---|
-| ![Light Controller full layout, moods](docs/images/light-controller-full-moods.png) | ![Light Controller full layout, light circuits](docs/images/light-controller-full-circuits.png) |
+| The light | Edit moods | Edit mood |
+|---|---|---|
+| ![Light Controller full layout](docs/images/light-controller-full.png) | ![All moods with their tools](docs/images/light-controller-edit-moods.png) | ![One mood with its name and the light circuits](docs/images/light-controller-edit-mood.png) |
 
-- **Moods:** a large round light button (switches the controller), the active mood, the **master brightness** (drag it, or press the small or big sun for steps of 5 %) and the moods as a list with the active one ticked.
-- **Individual ›** (in the page bar when the card is low): the master brightness in the top bar, beside the back button and the light's name, and every **light circuit** of the controller, laid out like the row card (icon, name, brightness or on/off, slider and switch) and as high as the mood rows. RGBW circuits (such as an LED strip) show a colour button in place of their icon; it opens one circle that is either a colour wheel or a white circle (cold to warm), with a button to switch between them, as in the Loxone app. The circuits are the controller's other Loxone lights on the same device.
+- The switch, and the **master brightness** beside it: drag in the field, or press the small or big sun for steps of 5 %.
+- The **moods** as tiles, the active one lit. **+** mixes a mood into the active ones, **−** takes it out.
+- Every **light circuit** of the controller: name, brightness and slider, or a switch. RGBW circuits (such as an LED strip) have a colour button; it opens one circle that is either a colour wheel or a white circle (cold to warm), with a button to switch between them. The circuits are the controller's other Loxone lights on the same device.
+- **Presence detection** on or off, when the controller has it.
+- **Edit** opens all moods: drag to change the order (or arrow keys on the handle), hide or show, edit, delete, and **New mood**, which saves the light as it is now. Editing a mood gives it another name and, if you want, the light as it is now. The sliders there control the light in the room, because PyLoxone does not tell what a mood holds.
+
+Mixing, editing, hidden moods and presence detection need PyLoxone 0.15.0 or newer; with an older version the card shows all moods to choose from. The changes are made in Loxone, so they apply in the Loxone app too. `edit_moods: false` turns editing off, for example on a wall tablet.
 
 ```yaml
 type: custom:loxone-light-controller-card
@@ -109,7 +114,8 @@ entity: light.living_room_lighting_controller
 layout: tile        # optional: tile, row or full
 controls: toggle    # optional: toggle, slider or both
 show_moods: true    # optional
-page: moods         # optional, full layout: moods, or individual for only the individual lights
+page: moods         # optional, full layout: moods (everything), or individual for only the individual lights
+edit_moods: true    # optional, full layout: save, edit and delete moods
 mood_source: effects   # optional: effects (the light's own moods) or scenes
 scenes: [scene.evening, scene.cinema]   # optional, with mood_source: scenes; default: the scenes in the light's area
 ```
@@ -144,6 +150,7 @@ controls: none            # optional: none, toggle, slider or both
 show_moods: false         # optional
 mood_chips: false         # optional, full layout: the moods for all rooms as chips
 group_controls: buttons   # optional, full layout: buttons, toggle, slider or both
+edit_moods: true          # optional, full layout: "Save as mood" in an opened room
 mood_source: effects      # optional: effects or scenes (every room the scenes of its area)
 scenes: [scene.good_night]   # optional, with mood_source: scenes: for all rooms; default: the scenes without an area
 name: Lights              # optional, default: the group's name

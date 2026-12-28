@@ -22,8 +22,6 @@ export interface PagerOptions {
   pinned?: string[];
   /** Items that belong with the one after them. */
   heading?: string;
-  /** A part that moves into the bar, so that every page has it. */
-  action?: { part: string; render: () => unknown };
 }
 
 /** Lines (heights in order) on pages of `room`; a heading never ends a page. */
@@ -94,10 +92,6 @@ export class Pager implements ReactiveController {
     return [...((this.host as unknown as { renderRoot?: ParentNode }).renderRoot?.querySelectorAll<T>(selector) ?? [])];
   }
 
-  private action(): HTMLElement[] {
-    return this.options.action ? this.query(`${this.options.card} ${this.options.action.part}`) : [];
-  }
-
   private layout(): void {
     const [card] = this.query(this.options.card);
     const [body] = this.query(`${this.options.card} ${this.options.body}`);
@@ -136,7 +130,6 @@ export class Pager implements ReactiveController {
       this.bar(card);
       return;
     }
-    for (const part of this.action()) part.toggleAttribute("paged-out", true);
     const signature = [height, this.host.offsetWidth, natural, ...this.query(this.options.items).map((item) => item.offsetHeight)].join();
     if (signature !== this.signature) {
       this.signature = signature;
@@ -208,7 +201,6 @@ export class Pager implements ReactiveController {
     const bar = card.querySelector<HTMLElement>(":scope > .pager");
     if (!bar) return;
     const count = this.pages.length;
-    const action = count && this.action().length ? this.options.action!.render() : nothing;
     const t = (key: "page_previous" | "page_next") => localize(this.host.hass, key);
     const arrow = (step: 1 | -1) => html`<button
       class="pager-arrow"
@@ -223,10 +215,8 @@ export class Pager implements ReactiveController {
     </button>`;
     render(
       count < 2
-        ? action === nothing
-          ? nothing
-          : html`<div class="pager-nav"></div><div class="pager-action">${action}</div>`
-        : html`<div class="pager-nav">${arrow(-1)}
+        ? nothing
+        : html`${arrow(-1)}
             <div class="pager-dots">
               ${Array.from(
                 { length: count },
@@ -241,8 +231,7 @@ export class Pager implements ReactiveController {
                 ></button>`,
               )}
             </div>
-            ${arrow(1)}</div>
-            <div class="pager-action">${action}</div>`,
+            ${arrow(1)}`,
       bar,
     );
   }
@@ -307,25 +296,10 @@ export const pagerStyles = css`
     right: 0;
     bottom: 4px;
     height: 32px;
-    display: grid;
-    /* The pages in the middle, or beside a wide action. */
-    grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(max-content, 1fr);
-    align-items: center;
-  }
-  .pager-nav {
-    grid-column: 2;
-    min-width: 0;
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 4px;
-  }
-  .pager-action {
-    grid-column: 3;
-    justify-self: end;
-    padding-right: 12px;
-  }
-  .pager-action:empty {
-    padding: 0;
   }
   .pager-dots {
     min-width: 0;

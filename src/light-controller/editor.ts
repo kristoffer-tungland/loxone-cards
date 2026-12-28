@@ -11,6 +11,7 @@ const LABELS: Record<string, StringKey> = {
   layout: "editor_layout",
   controls: "editor_controls",
   show_moods: "editor_show_moods",
+  edit_moods: "editor_edit_moods",
   mood_source: "editor_mood_source",
   scenes: "editor_scenes",
 };
@@ -80,13 +81,16 @@ export class LoxoneLightControllerCardEditor extends LitElement {
         ],
       },
       { name: "show_moods", selector: { boolean: {} } },
+      ...(this._config!.layout === "full" && this._config!.mood_source !== "scenes"
+        ? [{ name: "edit_moods", selector: { boolean: {} } }]
+        : []),
       ...sceneSchema(this.hass, this._config!.mood_source),
     ];
   }
 
   protected render() {
     if (!this.hass || !this._config) return nothing;
-    const data = { layout: "tile", controls: "toggle", show_moods: true, mood_source: "effects", ...this._config };
+    const data = { layout: "tile", controls: "toggle", show_moods: true, edit_moods: true, mood_source: "effects", ...this._config };
     return html`
       <ha-form
         .hass=${this.hass}
@@ -103,6 +107,7 @@ export class LoxoneLightControllerCardEditor extends LitElement {
     ev.stopPropagation();
     const config = { ...ev.detail.value };
     if (!config.name) delete config.name;
+    if (config.edit_moods !== false) delete config.edit_moods;
     dropScenes(config);
     this.dispatchEvent(
       new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }),

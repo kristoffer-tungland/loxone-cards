@@ -328,7 +328,7 @@ export class LoxoneLightOverviewCard extends LitElement {
     const card = document.createElement(tag) as EmbeddedCard;
     // The overview sets the mood already: a controller opens on its individual lights.
     const individual = member.opens === "controller" && findCircuits(this.hass!, entity).length > 0;
-    card.setConfig({ type: `custom:${tag}`, entity, layout: "full", name: member.name, ...(individual ? { page: "individual" } : {}), ...(this._config!.mood_source ? { mood_source: this._config!.mood_source } : {}) });
+    card.setConfig({ type: `custom:${tag}`, entity, layout: "full", name: member.name, ...(individual ? { page: "individual" } : {}), ...(this._config!.mood_source ? { mood_source: this._config!.mood_source } : {}), ...(this._config!.edit_moods === false ? { edit_moods: false } : {}) });
     card.hass = this.hass;
     // The individual lights have the back button in their own bar, beside the master brightness.
     if (individual) card.back = () => (this._detail = null);
