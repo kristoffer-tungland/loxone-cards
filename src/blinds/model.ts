@@ -114,20 +114,23 @@ export function directionLabels(kind: BlindKind): Record<Direction, { step: Stri
   }
 }
 
-const cover = (entityId: string, service: string, data: Record<string, unknown> = {}): ServiceCall => ({
+/** One entity or several. */
+type Ids = string | string[];
+
+const cover = (entityId: Ids, service: string, data: Record<string, unknown> = {}): ServiceCall => ({
   domain: "cover",
   service,
   data: { entity_id: entityId, ...data },
 });
-const loxone = (entityId: string, service: string, data: Record<string, unknown> = {}): ServiceCall => ({
+const loxone = (entityId: Ids, service: string, data: Record<string, unknown> = {}): ServiceCall => ({
   ...cover(entityId, service, data),
   domain: "loxone",
 });
 
-export const fullCall = (id: string, direction: Direction): ServiceCall => cover(id, `${direction}_cover`);
-export const stopCall = (id: string): ServiceCall => cover(id, "stop_cover");
-export const shadeCall = (id: string): ServiceCall => loxone(id, "quick_shade");
-export const sunCall = (id: string, on: boolean): ServiceCall =>
+export const fullCall = (id: Ids, direction: Direction): ServiceCall => cover(id, `${direction}_cover`);
+export const stopCall = (id: Ids): ServiceCall => cover(id, "stop_cover");
+export const shadeCall = (id: Ids): ServiceCall => loxone(id, "quick_shade");
+export const sunCall = (id: Ids, on: boolean): ServiceCall =>
   loxone(id, on ? "enable_sun_automation" : "disable_sun_automation");
 export const stepCall = (id: string, direction: Direction, action: "pulse" | "start" | "stop"): ServiceCall =>
   loxone(id, "step_cover", { direction, action });
@@ -136,3 +139,71 @@ export const positionCall = (id: string, kind: BlindKind, value: number): Servic
   cover(id, "set_cover_position", { position: loxonePercent(kind, value) });
 export const slatsCall = (id: string, value: number): ServiceCall =>
   cover(id, "set_cover_tilt_position", { tilt_position: 100 - value });
+
+/** The third button of the small layouts; the app has only down and up. */
+export const EXTRA_BUTTONS = ["shade", "sun", "stop", "slats", "position", "none"] as const;
+export type ExtraButton = (typeof EXTRA_BUTTONS)[number];
+
+export interface Extra {
+  icon: string;
+  label: StringKey;
+  /** The percent in the label. */
+  value?: number;
+  /** Lit: what the button turns on is on. */
+  active: boolean;
+  enabled: boolean;
+  call: ServiceCall;
+}
+
+/** The configured extra button, or null when the blind cannot do that. */
+export function extraButton(id: string, view: BlindView, wanted: ExtraButton, favorite: number): Extra | null {
+  const enabled = view.available;
+  switch (wanted) {
+    case "shade":
+      return view.canShade ? { icon: SHADE_ICON, label: "bl_shade", active: false, enabled, call: shadeCall(id) } : null;
+    case "sun":
+      return view.sun
+        ? { icon: SUN_ICON, label: "bl_sun", active: view.sun.on, enabled, call: sunCall(id, !view.sun.on) }
+        : null;
+    case "stop":
+      return view.canStop
+        ? { icon: STOP_ICON, label: "bl_stop", active: false, enabled: enabled && view.moving !== null, call: stopCall(id) }
+        : null;
+    case "slats": {
+      if (!view.canSetSlats) return null;
+      // Level, and from there closed.
+      const level = view.slats === 0;
+      return {
+        icon: level ? "mdi:blinds-horizontal-closed" : "mdi:blinds-horizontal",
+        label: level ? "bl_slats_close" : "bl_slats_open",
+        active: false,
+        enabled,
+        call: slatsCall(id, level ? 100 : 0),
+      };
+    }
+    case "position":
+      return view.canSetPosition
+        ? {
+            icon: "mdi:star-outline",
+            label: "bl_go_to",
+            value: favorite,
+            active: view.position === favorite,
+            enabled,
+            call: positionCall(id, view.kind, favorite),
+          }
+        : null;
+    default:
+      return null;
+  }
+}
+
+export const SHADE_ICON = "mdi:sun-angle-outline";
+/** Drawn as the letter A, as in the app. */
+export const SUN_ICON = "A";
+export const STOP_ICON = "mdi:stop";
+
+/** A percent from the configuration, as Loxone counts it. */
+export function favoritePosition(value: unknown): number {
+  const number = value === undefined || value === "" ? 50 : Number(value);
+  return Number.isFinite(number) ? Math.round(Math.min(100, Math.max(0, number))) : 50;
+}

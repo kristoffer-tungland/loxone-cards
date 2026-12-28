@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
+import { fitDetail } from "../fit-detail";
 import { GridSnapper } from "../grid";
 import { LC_CARD_TAG, type LightControls } from "../light-controller/card";
 import { buildLightView, findCircuits, type LightView } from "../light-controller/model";
@@ -83,7 +84,7 @@ export class LoxoneLightOverviewCard extends LitElement {
     pinned: [".count", ".mood-chips", ".title", ".all-buttons"],
   });
   /** The opened room fills a card of fixed height, and pages itself. */
-  private _detailSize = new ResizeObserver(() => this._fitDetail());
+  private _detailSize = new ResizeObserver(() => fitDetail(this, this._detail));
 
   constructor() {
     super();
@@ -139,30 +140,10 @@ export class LoxoneLightOverviewCard extends LitElement {
     if (changed.has("hass") && this._detail) this._detail.hass = this.hass;
   }
 
-  /** Give the opened room's card the height left, when this card's height is fixed. */
-  private _fitDetail(): void {
-    const detail = this._detail;
-    const card = this.shadowRoot?.querySelector<HTMLElement>("ha-card.full");
-    if (!detail || !card || !detail.isConnected) return;
-    const { minHeight } = card.style;
-    card.style.minHeight = "";
-    detail.style.display = "none";
-    // Without the room the host only keeps its height when that is fixed.
-    const fixed = this.offsetHeight > card.scrollHeight + 8 || this.offsetHeight > (card.firstElementChild as HTMLElement).offsetHeight + 60;
-    detail.style.display = "";
-    if (fixed) {
-      detail.style.height = `${Math.floor(this.getBoundingClientRect().bottom - detail.getBoundingClientRect().top - 1)}px`;
-    } else {
-      detail.style.height = "";
-      card.style.minHeight = minHeight;
-    }
-    this.toggleAttribute("fixed-height", fixed);
-  }
-
   protected updated(changed: PropertyValues): void {
     if (changed.has("_detail")) {
       this.removeAttribute("fixed-height");
-      this._fitDetail();
+      fitDetail(this, this._detail);
     }
     this.toggleAttribute("light-theme", this.hass?.themes?.darkMode === false);
     this._grid.update(

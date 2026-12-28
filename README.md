@@ -281,7 +281,9 @@ layout: wide                            # optional: wide, full, tile or row
 
 [Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#blinds)
 
-![Blinds cards: blind, awning and a locked window, with rows and tiles, dark theme](docs/images/blinds-dark.png)
+| Full cards | The overview, a roller blind, tiles and rows |
+|---|---|
+| ![Blinds cards: blind, awning and a locked window, dark theme](docs/images/blinds-dark.png) | ![Blinds overview, full card, tiles and rows with different extra buttons, dark theme](docs/images/blinds-overview-dark.png) |
 
 For Loxone blinds, shutters, curtains and awnings (`Jalousie`) and windows (`Window`), with a drawing that follows the position and the slats.
 
@@ -290,7 +292,8 @@ For Loxone blinds, shutters, curtains and awnings (`Jalousie`) and windows (`Win
 - **Shade** moves the blind to Loxone's shading position.
 - **Sun automation** on and off, with Loxone's own text for what it is doing.
 - **Locked**, with the reason. PyLoxone reports this for windows only.
-- Layouts: `full`, `tile` (6 × 2) and `row` (12 × 1). In the small ones ∨ ∧ go all the way, and either one stops a moving blind.
+- Layouts: `full`, `tile` (6 × 2) and `row` (12 × 1). In the small ones ∨ ∧ go all the way, and either one stops a moving blind. Their icon is the app's window, filled as far as the blind is closed, with an arrow while it moves and an A while the sun automation is on. An icon you set on the entity is kept.
+- **The extra button** of a tile or row, which the app does not have, is yours to choose: `shade`, `sun` (automation on / off), `stop`, `slats` (level / closed), `position` (your own, `favorite_position`) or `none`.
 - What the control or your PyLoxone lacks is left out. Steps and hold need PyLoxone 0.16.0 or newer. Covers of other integrations work too, without the Loxone parts.
 
 ```yaml
@@ -298,6 +301,28 @@ type: custom:loxone-blinds-card
 entity: cover.living_room_blinds
 name: Living room   # optional, default: the entity's name
 layout: full        # optional: full, tile or row
+extra_button: shade      # optional, tile and row: shade, sun, stop, slats, position or none
+favorite_position: 50    # optional, for extra_button: position; percent as Loxone counts it
+```
+
+### Blinds Overview (`loxone-blinds-overview-card`)
+
+[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#blinds-overview)
+
+All the blinds together, as Loxone's central shading. PyLoxone does not expose the central block itself, so the card works on a Home Assistant **cover group** or a list of covers, and sends each command to the members.
+
+- **All down, all up, sun automation (A) and shade**, with **stop** in the place of shade while something moves.
+- How many have the sun automation on, and a row per blind. The chevron opens the blind inside the card; `controls: true` gives every row down and up instead (tap the row to open it).
+- `tile` and `row` with down, up and an extra button: `shade`, `sun`, `stop` or `none`.
+
+```yaml
+type: custom:loxone-blinds-overview-card
+entity: cover.all_blinds   # a cover group
+# entities: [cover.blind_1, cover.blind_2]   # or a list, without a group
+name: Shading              # optional, default: the group's name
+layout: full               # optional: full, tile or row
+controls: false            # optional, full layout: down and up on every row
+extra_button: shade        # optional, tile and row: shade, sun, stop or none
 ```
 
 ## Sizes in the sections grid

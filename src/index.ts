@@ -16,6 +16,8 @@ import { LoxoneMediaLibrary, MP_LIBRARY_TAG } from "./media-player/library";
 import { LoxoneMediaPlayerCardEditor } from "./media-player/editor";
 import { BL_CARD_TAG, BL_EDITOR_TAG, LoxoneBlindsCard } from "./blinds/card";
 import { LoxoneBlindsCardEditor } from "./blinds/editor";
+import { BO_CARD_TAG, BO_EDITOR_TAG, LoxoneBlindsOverviewCard } from "./blinds-overview/card";
+import { LoxoneBlindsOverviewCardEditor } from "./blinds-overview/editor";
 
 declare const __VERSION__: string;
 
@@ -46,6 +48,8 @@ define(MP_LIBRARY_TAG, LoxoneMediaLibrary);
 define(MP_EDITOR_TAG, LoxoneMediaPlayerCardEditor);
 define(BL_CARD_TAG, LoxoneBlindsCard);
 define(BL_EDITOR_TAG, LoxoneBlindsCardEditor);
+define(BO_CARD_TAG, LoxoneBlindsOverviewCard);
+define(BO_EDITOR_TAG, LoxoneBlindsOverviewCardEditor);
 
 const hass = (document.querySelector("home-assistant") as unknown as { hass?: never } | null)?.hass;
 const cards: Array<[string, StringKey, StringKey]> = [
@@ -57,6 +61,7 @@ const cards: Array<[string, StringKey, StringKey]> = [
   [EF_CARD_TAG, "ef_card_name", "ef_card_description"],
   [MP_CARD_TAG, "mp_card_name", "mp_card_description"],
   [BL_CARD_TAG, "bl_card_name", "bl_card_description"],
+  [BO_CARD_TAG, "bo_card_name", "bo_card_description"],
 ];
 window.customCards = window.customCards || [];
 for (const [type, name, description] of cards) {

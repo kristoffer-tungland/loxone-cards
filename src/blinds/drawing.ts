@@ -40,15 +40,20 @@ function shade(view: BlindView): SVGTemplateResult {
       )}
     </g>`;
   }
+  if (view.kind === "shutter") {
+    // A roller blind: one plain sheet.
+    return svg`<g class="part" style=${`transform: translateY(${(share - 1) * (H + 3)}px)`}>
+      <rect class="cloth" x=${X} y=${Y} width=${W} height=${H - 2}></rect>
+      <rect class="hem" x=${X} y=${Y + H - 5} width=${W} height="5" rx="1"></rect>
+    </g>`;
+  }
   // All the slats on one sheet, which slides down behind the top of the frame.
   const slats = Math.ceil(H / SLAT);
   // Level slats are seen from the edge; closed ones overlap.
-  const tilt = view.kind === "shutter" ? 0.92 : 0.2 + 0.72 * ((view.slats ?? 100) / 100);
+  const tilt = 0.2 + 0.72 * ((view.slats ?? 100) / 100);
   const top = Y + H - slats * SLAT;
   return svg`<g class="part" style=${`transform: translateY(${(share - 1) * (H + 3)}px)`}>
-    ${view.kind === "blind"
-      ? [0.2, 0.8].map((at) => svg`<path class="cord" d=${`M${X + W * at} ${Y - 5}v${H}`}></path>`)
-      : ""}
+    ${[0.2, 0.8].map((at) => svg`<path class="cord" d=${`M${X + W * at} ${Y - 5}v${H}`}></path>`)}
     ${Array.from({ length: slats }, (_, n) => {
       const middle = top + SLAT * (n + 0.5);
       return svg`<rect class="slat part" x=${X} y=${middle - SLAT / 2} width=${W} height=${SLAT} rx="1"
@@ -98,6 +103,9 @@ export const drawingStyles = css`
   }
   .stripe {
     fill: color-mix(in srgb, var(--bl-shade) 55%, var(--card-background-color, #1c1c1c));
+  }
+  .hem {
+    fill: color-mix(in srgb, var(--primary-text-color) 85%, var(--card-background-color, #1c1c1c));
   }
   .rail {
     fill: var(--bl-shade);

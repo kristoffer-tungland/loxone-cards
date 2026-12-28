@@ -11,10 +11,17 @@ import { RowSize, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import { drawingStyles, renderDrawing } from "./drawing";
 import { HoldToMove } from "./hold";
+import { blindBadge, blindIconStyles, renderBlindIcon } from "./icon";
 import {
+  EXTRA_BUTTONS,
+  SHADE_ICON,
+  STOP_ICON,
+  SUN_ICON,
   blindStatus,
   blindView,
   directionLabels,
+  extraButton,
+  favoritePosition,
   fullCall,
   positionCall,
   shadeCall,
@@ -25,6 +32,7 @@ import {
   sunCall,
   type BlindView,
   type Direction,
+  type ExtraButton,
 } from "./model";
 
 export const BL_CARD_TAG = "loxone-blinds-card";
@@ -35,6 +43,10 @@ export interface BlindsCardConfig extends LovelaceCardConfig {
   /** A string or composed parts, like the built-in cards (default: the entity's name). */
   name?: NameConfig;
   layout?: "full" | "tile" | "row";
+  /** The third button of a tile or row (default: shade). */
+  extra_button?: ExtraButton;
+  /** Where `extra_button: position` goes: percent as Loxone counts it (default: 50). */
+  favorite_position?: number;
 }
 
 type SliderName = "position" | "slats";
@@ -60,6 +72,8 @@ export class LoxoneBlindsCard extends LitElement {
   /** Set by Home Assistant ("grid" in a sections view). */
   layout?: string;
   private _config?: BlindsCardConfig;
+  /** Set by the overview: the header gets a back button. */
+  back?: () => void;
   /** The slider under the finger. */
   private _drag: { name: SliderName; value: number } | null = null;
   private _wanted: Partial<Record<SliderName, Wanted>> = {};
@@ -97,6 +111,9 @@ export class LoxoneBlindsCard extends LitElement {
     if (!config) throw new Error("Invalid configuration");
     if (config.entity && domainOf(String(config.entity)) !== "cover") {
       throw new Error("'entity' must be a cover entity");
+    }
+    if (config.extra_button && !EXTRA_BUTTONS.includes(config.extra_button)) {
+      throw new Error(`'extra_button' must be one of ${EXTRA_BUTTONS.join(", ")}`);
     }
     // What is held or asked for belongs to the old entity.
     this._reset();
@@ -248,10 +265,17 @@ export class LoxoneBlindsCard extends LitElement {
         @click=${this._pager.click}
       >
         <div class="full-body">
-          <button class="header" @click=${this._moreInfo}>
-            <span class="small">${name}</span>
-            <span class="main">${this._status(stateObj, view)}</span>
-          </button>
+          <div class="top">
+            ${this.back
+              ? html`<button class="back" aria-label=${this._t("lc_back")} @click=${this.back}>
+                  <ha-icon icon="mdi:chevron-left"></ha-icon>
+                </button>`
+              : nothing}
+            <button class="header" @click=${this._moreInfo}>
+              <span class="small">${name}</span>
+              <span class="main">${this._status(stateObj, view)}</span>
+            </button>
+          </div>
           ${view.locked !== null
             ? html`<div class="banner">
                 <ha-icon icon="mdi:lock"></ha-icon>
@@ -264,10 +288,10 @@ export class LoxoneBlindsCard extends LitElement {
               ${view.canStep ? html`${this._stepButton(view, "close")}${this._stepButton(view, "open")}` : nothing}
               ${full("close")}${full("open")}
               ${view.canStop
-                ? this._button("mdi:stop", this._t("bl_stop"), view.available, () => this._move(stopCall(id)))
+                ? this._button(STOP_ICON, this._t("bl_stop"), view.available, () => this._move(stopCall(id)))
                 : nothing}
               ${view.canShade
-                ? this._button("mdi:sun-angle-outline", this._t("bl_shade"), view.available, () =>
+                ? this._button(SHADE_ICON, this._t("bl_shade"), view.available, () =>
                     this._move(shadeCall(id)),
                   )
                 : nothing}
@@ -313,18 +337,18 @@ export class LoxoneBlindsCard extends LitElement {
 
   private _renderSmall(stateObj: HassEntityState, view: BlindView, name: string, layout: "tile" | "row") {
     const status = this._status(stateObj, view);
-    const icon = html`<ha-state-icon
-      class="icon ${view.sun?.on ? "on" : ""}"
-      .hass=${this.hass}
-      .stateObj=${stateObj}
-    ></ha-state-icon>`;
+    const icon = renderBlindIcon(view, blindBadge(view), stateObj, this.hass);
     // The reason of a lock is on the full card and in the dialog.
     const mark =
       view.locked !== null
-        ? html`<ha-icon class="mark locked" icon="mdi:lock" title=${this._t("bl_locked")}></ha-icon>`
-        : view.sun?.on
-          ? html`<ha-icon class="mark" icon="mdi:weather-sunny" title=${this._t("bl_sun_on")}></ha-icon>`
-          : nothing;
+        ? html`<ha-icon class="mark" icon="mdi:lock" title=${this._t("bl_locked")}></ha-icon>`
+        : nothing;
+    const extra = extraButton(
+      stateObj.entity_id,
+      view,
+      this._config!.extra_button ?? "shade",
+      favoritePosition(this._config!.favorite_position),
+    );
     const labels = directionLabels(view.kind);
     // As on the control card: either one stops it while it moves.
     const square = (direction: Direction) =>
@@ -335,9 +359,13 @@ export class LoxoneBlindsCard extends LitElement {
         () => this._move(moveCall(stateObj, direction === "open" ? "up" : "down")),
       );
     const controls = html`<div class="controls">
-      ${square("close")}${square("open")}${view.canShade
-        ? this._square("mdi:sun-angle-outline", this._t("bl_shade"), view.available, () =>
-            this._move(shadeCall(stateObj.entity_id)),
+      ${square("close")}${square("open")}${extra
+        ? this._square(
+            extra.icon,
+            this._t(extra.label, { value: extra.value ?? "" }),
+            extra.enabled,
+            () => (this._config!.extra_button === "sun" ? this._setSun(!view.sun!.on) : this._move(extra.call)),
+            extra.active,
           )
         : nothing}
     </div>`;
@@ -397,9 +425,9 @@ export class LoxoneBlindsCard extends LitElement {
     </button>`;
   }
 
-  private _square(icon: string, label: string, enabled: boolean, press: () => void) {
+  private _square(icon: string, label: string, enabled: boolean, press: () => void, active = false) {
     return html`<button
-      class="square"
+      class="square ${active ? "active" : ""}"
       aria-label=${label}
       title=${label}
       ?disabled=${!enabled}
@@ -408,7 +436,7 @@ export class LoxoneBlindsCard extends LitElement {
         press();
       }}
     >
-      <ha-icon .icon=${icon}></ha-icon>
+      ${icon === SUN_ICON ? html`<span class="letter">A</span>` : html`<ha-icon .icon=${icon}></ha-icon>`}
     </button>`;
   }
 
@@ -416,6 +444,7 @@ export class LoxoneBlindsCard extends LitElement {
     sliderStyles,
     switchStyles,
     drawingStyles,
+    blindIconStyles,
     css`
       :host {
         display: block;
@@ -472,15 +501,12 @@ export class LoxoneBlindsCard extends LitElement {
         --mdc-icon-size: 26px;
         color: var(--secondary-text-color);
       }
-      .icon.on,
-      .mark {
+      .icon.on {
         color: var(--lx-green);
       }
       .mark {
         flex: none;
         --mdc-icon-size: 16px;
-      }
-      .mark.locked {
         color: var(--error-color);
       }
 
@@ -504,6 +530,10 @@ export class LoxoneBlindsCard extends LitElement {
       .square:active:not(:disabled) {
         background: color-mix(in srgb, var(--lx-green) 35%, transparent);
       }
+      .square.active {
+        color: var(--lx-green);
+        background: color-mix(in srgb, var(--lx-green) 20%, transparent);
+      }
       .button:disabled,
       .square:disabled {
         opacity: 0.4;
@@ -522,6 +552,24 @@ export class LoxoneBlindsCard extends LitElement {
       .picture {
         all: unset;
         box-sizing: border-box;
+        cursor: pointer;
+      }
+      .top {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .back {
+        all: unset;
+        box-sizing: border-box;
+        flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background: var(--lx-control-bg);
         cursor: pointer;
       }
       .header {
@@ -714,8 +762,6 @@ export class LoxoneBlindsCard extends LitElement {
     `,
     rowSizeStyles,
     css`
-      /* The icon's colour says the same where there is no room. */
-      :host([row-size="s"]) .row .mark:not(.locked),
       :host([row-size="xs"]) .row .mark {
         display: none;
       }

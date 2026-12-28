@@ -267,9 +267,10 @@ export class House {
 
     this.add("cover.garage_door", "closed", { friendly_name: "Garage door", device_class: "garage", supported_features: 15, current_position: 0 }, { area_id: "garage" });
     this.add("cover.living_room_blinds", "open", { friendly_name: "Blinds", device_type: "Jalousie", device_class: "blind", supported_features: 191 | 1024 | 2048, current_position: 30, current_tilt_position: 60, auto_state: "on", automatic_text: "" }, { area_id: "living_room" });
-    this.add("cover.bedroom_shutter", "closed", { friendly_name: "Shutter", device_type: "Jalousie", device_class: "shutter", supported_features: 15, current_position: 0 }, { area_id: "bedroom" });
+    this.add("cover.bedroom_shutter", "open", { friendly_name: "Roller blind", device_type: "Jalousie", device_class: "shutter", supported_features: 15 | 1024, current_position: 19, auto_state: "off", automatic_text: "" }, { area_id: "bedroom" });
     this.add("cover.living_room_curtain", "open", { friendly_name: "Curtain", device_type: "Jalousie", device_class: "curtain", supported_features: 15, current_position: 60 }, { area_id: "living_room" });
     this.add("cover.terrace_awning", "open", { friendly_name: "Awning", device_type: "Jalousie", device_class: "awning", supported_features: 15 | 1024, current_position: 20, auto_state: "off", automatic_text: "Wind alarm" });
+    this.add("cover.all_blinds", "open", { friendly_name: "Shading", supported_features: 15, entity_id: ["cover.living_room_blinds", "cover.living_room_curtain", "cover.bedroom_shutter"] }, { platform: "group" });
     this.add("cover.kitchen_window", "open", { friendly_name: "Window", device_type: "Window", device_class: "window", supported_features: 15, current_position: 40, locked: false, locked_reason: null }, { area_id: "kitchen" });
     this.add("switch.coffee_machine", "off", { friendly_name: "Coffee machine", icon: "mdi:coffee-maker" }, { area_id: "kitchen" });
     this.add("switch.party_mode", "off", { friendly_name: "Party", icon: "mdi:glass-cocktail" }, { area_id: "living_room" });

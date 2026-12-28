@@ -87,6 +87,7 @@ const LOADS = "custom:loxone-load-manager-card";
 const FLOW = "custom:loxone-energy-flow-card";
 const MEDIA = "custom:loxone-media-player-card";
 const BLINDS = "custom:loxone-blinds-card";
+const BLINDS_OVERVIEW = "custom:loxone-blinds-overview-card";
 
 const HEATING = {
   name: "Heating",
@@ -390,7 +391,7 @@ export const PLAYGROUNDS: Playground[] = [
         type: "select",
         options: [
           ["cover.living_room_blinds", "Blinds with slats and sun automation"],
-          ["cover.bedroom_shutter", "Shutter"],
+          ["cover.bedroom_shutter", "Roller blind"],
           ["cover.living_room_curtain", "Curtain"],
           ["cover.terrace_awning", "Awning"],
           ["cover.kitchen_window", "Window"],
@@ -398,6 +399,14 @@ export const PLAYGROUNDS: Playground[] = [
       },
       layout(FULL, TILE, ROW),
       NAME,
+      {
+        key: "extra_button",
+        label: "Extra button",
+        type: "select",
+        options: [["shade", "Shade"], ["sun", "Sun automation"], ["stop", "Stop"], ["slats", "Slats: level / closed"], ["position", "Position (50 %)"], ["none", "None"]],
+        default: "shade",
+        when: isLayout("tile", "row"),
+      },
     ],
     examples: [
       { label: "Full", config: { type: BLINDS, entity: "cover.living_room_blinds", layout: "full" } },
@@ -409,6 +418,30 @@ export const PLAYGROUNDS: Playground[] = [
     situations: [
       { label: "Locked", run: (house, config) => house.setBlind(String(config.entity), { locked: true, locked_reason: "Rain sensor" }) },
       { label: "Not locked", run: (house, config) => house.setBlind(String(config.entity), { locked: false, locked_reason: null }) },
+    ],
+  },
+  {
+    id: "blinds-overview",
+    title: "Blinds Overview",
+    text: "All the blinds together, as Loxone's central shading: down, up, sun automation and shade, with stop in its place while something moves. The chevron opens a blind inside the card.",
+    fields: [
+      layout(FULL, TILE, ROW),
+      NAME,
+      { key: "controls", label: "Down and up on every row", type: "boolean", default: false, when: isLayout("full") },
+      {
+        key: "extra_button",
+        label: "Extra button",
+        type: "select",
+        options: [["shade", "Shade"], ["sun", "Sun automation"], ["stop", "Stop"], ["none", "None"]],
+        default: "shade",
+        when: isLayout("tile", "row"),
+      },
+    ],
+    examples: [
+      { label: "Full", config: { type: BLINDS_OVERVIEW, entity: "cover.all_blinds", layout: "full" } },
+      { label: "Down and up on every row", config: { type: BLINDS_OVERVIEW, entity: "cover.all_blinds", layout: "full", controls: true } },
+      { label: "Tile", config: { type: BLINDS_OVERVIEW, entity: "cover.all_blinds", layout: "tile" } },
+      { label: "Row", config: { type: BLINDS_OVERVIEW, entity: "cover.all_blinds", layout: "row", extra_button: "sun" } },
     ],
   },
 ];

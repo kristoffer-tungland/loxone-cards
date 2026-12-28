@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HoldToMove, type HoldAction } from "../src/blinds/hold";
-import { blindStatus, blindView, positionCall, slatsCall, slatsLevel, stepCall, sunCall } from "../src/blinds/model";
+import { blindStatus, blindView, extraButton, favoritePosition, positionCall, slatsCall, slatsLevel, stepCall, sunCall } from "../src/blinds/model";
 import type { HassEntityState } from "../src/types";
 
 const cover = (state: string, attributes: Record<string, unknown> = {}): HassEntityState => ({
@@ -75,6 +75,30 @@ describe("what the blind and PyLoxone offer", () => {
       service: "step_cover",
       data: { entity_id: "cover.a", direction: "close", action: "start" },
     });
+  });
+});
+
+describe("extra button", () => {
+  const extra = (wanted: Parameters<typeof extraButton>[2], attributes: Record<string, unknown> = {}, state = "open") =>
+    extraButton("cover.a", view(state, { current_position: 70, ...attributes }), wanted, 60);
+  it("does what was chosen", () => {
+    expect(extra("shade")?.call.service).toBe("quick_shade");
+    expect(extra("position")?.call.data).toEqual({ entity_id: "cover.a", position: 40 });
+    expect(extra("sun", { auto_state: "on" })).toMatchObject({ active: true, call: { service: "disable_sun_automation" } });
+    expect(extra("slats", { current_tilt_position: 100 })?.call.data?.tilt_position).toBe(0);
+    expect(extra("slats", { current_tilt_position: 30 })?.call.data?.tilt_position).toBe(100);
+  });
+  it("can only stop what moves", () => {
+    expect(extra("stop")?.enabled).toBe(false);
+    expect(extra("stop", {}, "closing")?.enabled).toBe(true);
+  });
+  it("is left out when the blind cannot do it", () => {
+    expect(extra("sun")).toBeNull();
+    expect(extra("slats")).toBeNull();
+    expect(extra("none")).toBeNull();
+  });
+  it("keeps the position within its limits", () => {
+    expect([undefined, 130, "x", 0].map(favoritePosition)).toEqual([50, 100, 50, 0]);
   });
 });
 
