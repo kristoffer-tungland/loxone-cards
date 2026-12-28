@@ -345,7 +345,7 @@ const STRINGS = {
     le_unconfirmed: "Loxone has not confirmed the change.",
     editor_edit_moods: "Save and edit moods",
     editor_layout_full: "Full",
-    lc_color: "Colour",
+    lc_color: "Color",
     lc_white: "White",
     lx_hvac_mode: "Operating mode",
     lx_hvac_auto: "Auto",

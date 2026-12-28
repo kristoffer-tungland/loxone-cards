@@ -5,7 +5,7 @@ import type { HomeAssistant } from "../types";
 import type { RoomControllerCardConfig } from "./card";
 import { ROOM_CONTROLLER_MODEL } from "./model";
 
-const SCHEMA = [
+const schema = (t: (key: StringKey) => string) => [
   {
     name: "entity",
     selector: {
@@ -22,9 +22,9 @@ const SCHEMA = [
       select: {
         mode: "dropdown",
         options: [
-          { value: "full", label: "Full" },
-          { value: "tile", label: "Tile" },
-          { value: "row", label: "Row" },
+          { value: "full", label: t("editor_layout_full") },
+          { value: "tile", label: t("editor_layout_tile") },
+          { value: "row", label: t("editor_layout_row") },
         ],
       },
     },
@@ -75,7 +75,7 @@ export class LoxoneRoomControllerCardEditor extends LitElement {
       <ha-form
         .hass=${this.hass}
         .data=${data}
-        .schema=${SCHEMA}
+        .schema=${schema((key) => localize(this.hass, key))}
         .computeLabel=${(field: { name: string }) =>
           LABELS[field.name] ? localize(this.hass, LABELS[field.name]) : field.name}
         @value-changed=${this._changed}

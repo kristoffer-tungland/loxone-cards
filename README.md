@@ -29,7 +29,6 @@ The cards read the entities of the [PyLoxone](https://github.com/JoDehli/PyLoxon
 - Chips for locked loads and "max power exceeded".
 - Two small layouts besides the full card (`layout: full | tile | row`): a **tile** (6 × 2) and a **row** (12 × 1) leading with the power still available, as in the Loxone app, plus the power of the maximum and a thin bar. When loads are locked or the maximum is exceeded, that replaces the available power.
 - Tap any value or load for Home Assistant's history dialog.
-- English and Norwegian (bokmål).
 
 Requires the PyLoxone `LoadManager` entities ([JoDehli/PyLoxone#580](https://github.com/JoDehli/PyLoxone/pull/580)).
 
@@ -352,6 +351,10 @@ entity: switch.coffee_machine
 hold_action:
   action: activity-log
 ```
+
+## Language
+
+All cards, their editors and the card picker are in **English and Norwegian** (bokmål). They follow the language of your Home Assistant user profile; there is nothing to set on a card. Any other language shows English. Names that come from Loxone or Home Assistant, such as moods, rooms and entries in the activity log, are shown as they are there.
 
 ## Sizes in the sections grid
 

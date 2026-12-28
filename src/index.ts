@@ -1,4 +1,5 @@
 import { localize, type StringKey } from "./localize";
+import type { HomeAssistant } from "./types";
 import { CARD_TAG, EDITOR_TAG, LoxoneLoadManagerCard } from "./load-manager/card";
 import { LoxoneLoadManagerCardEditor } from "./load-manager/editor";
 import { LoxoneRoomControllerCard, RC_CARD_TAG, RC_EDITOR_TAG } from "./room-controller/card";
@@ -51,7 +52,8 @@ define(BL_EDITOR_TAG, LoxoneBlindsCardEditor);
 define(BO_CARD_TAG, LoxoneBlindsOverviewCard);
 define(BO_EDITOR_TAG, LoxoneBlindsOverviewCardEditor);
 
-const hass = (document.querySelector("home-assistant") as unknown as { hass?: never } | null)?.hass;
+/** Read when the card picker asks, so that its texts follow a change of language. */
+const currentHass = () => (document.querySelector("home-assistant") as unknown as { hass?: HomeAssistant } | null)?.hass;
 const cards: Array<[string, StringKey, StringKey]> = [
   [CARD_TAG, "card_name", "card_description"],
   [RC_CARD_TAG, "rc_card_name", "rc_card_description"],
@@ -68,8 +70,12 @@ for (const [type, name, description] of cards) {
   if (window.customCards.some((card) => card.type === type)) continue;
   window.customCards.push({
     type,
-    name: localize(hass, name),
-    description: localize(hass, description),
+    get name() {
+      return localize(currentHass(), name);
+    },
+    get description() {
+      return localize(currentHass(), description);
+    },
     preview: true,
     documentationURL: "https://github.com/kristoffer-tungland/loxone-cards",
   });

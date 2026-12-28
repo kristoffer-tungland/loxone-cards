@@ -7,6 +7,7 @@ import { LIGHT_CONTROLLER_MODEL } from "./model";
 import { dropScenes, sceneSchema } from "./scene-editor";
 
 const LABELS: Record<string, StringKey> = {
+  name: "editor_name",
   entity: "editor_light",
   layout: "editor_layout",
   controls: "editor_controls",
