@@ -134,7 +134,7 @@ A Home Assistant **light group** in the style of the Loxone app's central light 
 
 - **All on** and **all off**, and how many rooms or lights are on ("On in 5 rooms").
 - A row per member with its icon, name (its room when every member has its own) and mood, brightness or on/off.
-- The chevron opens the light: a Loxone light controller opens its individual lights inside the card (the mood is set from the row), a nested group its own overview, any other light Home Assistant's dialog.
+- The chevron opens the light: a Loxone light controller opens its full card, with brightness, moods and light circuits, inside the card, a nested group its own overview, any other light Home Assistant's dialog.
 - `controls: toggle | slider | both` adds a switch, a dimmer slider or both to every row (tap the row to open the light when the slider takes the chevron's place).
 - `show_moods: true` adds the mood button (three circles) to every Loxone room, and one for all rooms beside all on / all off. That menu lists the moods at least two rooms have, and a mood is only sent to the rooms that have it.
 - `group_controls: toggle | slider | both` (full layout) replaces all on / all off with a switch, a **dimmer slider** or both for the whole group, as on the other cards. The slider dims the group (every light in `entities` without a group); its brightness is shown after the count ("On in 3 rooms · 40 %"): the group's own, or the mean of the lights that are on.

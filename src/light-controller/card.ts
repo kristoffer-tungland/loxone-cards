@@ -80,7 +80,7 @@ export class LoxoneLightControllerCard extends LitElement {
   hass?: HomeAssistant;
   /** Set by Home Assistant ("grid" in a sections view); the sizes are fixed rows. */
   layout?: string;
-  /** Set by a card this one is opened in: the individual lights get a back button that calls it. */
+  /** Set by a card this one is opened in: it gets a back button that calls it. */
   back?: () => void;
   private _config?: LightControllerCardConfig;
   /** Brightness per light while its slider is dragged, before the light reports back. */

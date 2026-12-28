@@ -6,7 +6,7 @@ import { dialogPageChanged, type DialogPage, type PagedCard } from "../dialog/di
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { GridSnapper } from "../grid";
 import { LC_CARD_TAG, type LightControls } from "../light-controller/card";
-import { buildLightView, findCircuits, type LightView } from "../light-controller/model";
+import { buildLightView, type LightView } from "../light-controller/model";
 import { closeMoodMenu, moodStyles, openMoodMenu, renderMoodButton, renderMoodMenu } from "../light-controller/moods";
 import { activeScene, findScenes, sceneNames, type SceneConfig } from "../light-controller/scenes";
 import { renderSlider, sliderStyles } from "../light-controller/slider";
@@ -362,12 +362,10 @@ export class LoxoneLightOverviewCard extends LitElement {
     }
     const tag = member.opens === "controller" ? LC_CARD_TAG : LO_CARD_TAG;
     const card = document.createElement(tag) as EmbeddedCard;
-    // The overview sets the mood already: a controller opens on its individual lights.
-    const individual = member.opens === "controller" && findCircuits(this.hass!, entity).length > 0;
-    card.setConfig({ type: `custom:${tag}`, entity, layout: "full", name: member.name, ...(individual ? { page: "individual" } : {}), ...(this._config!.mood_source ? { mood_source: this._config!.mood_source } : {}), ...(this._config!.edit_moods === false ? { edit_moods: false } : {}), ...(this._config!.activity_log === false ? { activity_log: false } : {}) });
+    card.setConfig({ type: `custom:${tag}`, entity, layout: "full", name: member.name, ...(this._config!.mood_source ? { mood_source: this._config!.mood_source } : {}), ...(this._config!.edit_moods === false ? { edit_moods: false } : {}), ...(this._config!.activity_log === false ? { activity_log: false } : {}) });
     card.hass = this.hass;
-    // The individual lights have the back button in their own bar, beside the master brightness.
-    if (individual) card.back = () => this._show(null);
+    // A light controller has the back button beside its name.
+    if (member.opens === "controller") card.back = () => this._show(null);
     this._show(card, { title: member.name, entity });
   }
 
