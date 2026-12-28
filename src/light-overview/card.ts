@@ -1,6 +1,8 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { fitDetail } from "../fit-detail";
+import type { ActivityLog } from "../activity-log/log";
+import { dialogPageChanged, type DialogPage, type PagedCard } from "../dialog/dialog";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { GridSnapper } from "../grid";
 import { LC_CARD_TAG, type LightControls } from "../light-controller/card";
@@ -58,7 +60,14 @@ export interface LightOverviewCardConfig extends LovelaceCardConfig, Pick<SceneC
   opens?: Opens;
 }
 
-type EmbeddedCard = HTMLElement & { hass?: HomeAssistant; back?: () => void; setConfig(config: LovelaceCardConfig): void };
+type EmbeddedCard = HTMLElement &
+  PagedCard & {
+    hass?: HomeAssistant;
+    back?: () => void;
+    log?: ActivityLog;
+    about?: Omit<DialogPage, "back">;
+    setConfig(config: LovelaceCardConfig): void;
+  };
 
 export class LoxoneLightOverviewCard extends LitElement {
   static properties = {
@@ -329,6 +338,21 @@ export class LoxoneLightOverviewCard extends LitElement {
     else this._full.open(this._config!, entityId, name);
   }
 
+  /** An opened room fills the dialog around the card, which then has its name and buttons. */
+  dialogPage(): DialogPage | undefined {
+    const detail = this._detail;
+    return detail ? (detail.dialogPage?.() ?? { ...detail.about, back: () => this._show(null) }) : undefined;
+  }
+
+  private _show(detail: EmbeddedCard | null, about?: Omit<DialogPage, "back">): void {
+    if (detail) {
+      detail.about = { log: detail.log, ...about };
+      detail.toggleAttribute("in-dialog", this.hasAttribute("in-dialog"));
+    }
+    this._detail = detail;
+    dialogPageChanged(this);
+  }
+
   /** The chevron: the light's own page inside this card, or HA's dialog for a plain light. */
   private _open(member: OverviewMember): void {
     const entity = member.view.entityId;
@@ -343,8 +367,8 @@ export class LoxoneLightOverviewCard extends LitElement {
     card.setConfig({ type: `custom:${tag}`, entity, layout: "full", name: member.name, ...(individual ? { page: "individual" } : {}), ...(this._config!.mood_source ? { mood_source: this._config!.mood_source } : {}), ...(this._config!.edit_moods === false ? { edit_moods: false } : {}), ...(this._config!.activity_log === false ? { activity_log: false } : {}) });
     card.hass = this.hass;
     // The individual lights have the back button in their own bar, beside the master brightness.
-    if (individual) card.back = () => (this._detail = null);
-    this._detail = card;
+    if (individual) card.back = () => this._show(null);
+    this._show(card, { title: member.name, entity });
   }
 
   private _count(view: OverviewView): string {
@@ -382,7 +406,7 @@ export class LoxoneLightOverviewCard extends LitElement {
     );
     if (config.layout === "tile" || config.layout === "row") return this._renderSmall(view, name, config.layout);
     return html`<ha-card class="full" @pointerdown=${this._pager.pointerdown} @pointerup=${this._pager.pointerup} @click=${this._pager.click}>
-      <div class="full-body ${this._detail ? "detail" : ""} ${this._detail?.back ? "own-bar" : ""}">
+      <div class="full-body ${this._detail ? "detail" : ""} ${this._detail?.back || this.hasAttribute("in-dialog") ? "own-bar" : ""}">
         ${this._detail ? this._renderDetail(this._detail) : this._renderOverview(view, name)}
       </div>
       ${this._renderMenu()}
@@ -504,10 +528,11 @@ export class LoxoneLightOverviewCard extends LitElement {
   }
 
   private _renderDetail(card: EmbeddedCard) {
-    if (card.back) return card;
+    // In a dialog the back button is in its header.
+    if (card.back || this.hasAttribute("in-dialog")) return card;
     return html`
       <div class="detail-bar">
-        <button class="back" aria-label=${this._t("lc_back")} @click=${() => (this._detail = null)}>
+        <button class="back" aria-label=${this._t("lc_back")} @click=${() => this._show(null)}>
           <ha-icon icon="mdi:chevron-left"></ha-icon>
         </button>
         <span>${this._t("lo_overview")}</span>

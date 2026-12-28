@@ -14,6 +14,8 @@ import {
 } from "../blinds/model";
 import { domainOf, formatState, moveCall, type ServiceCall } from "../control/model";
 import { fitDetail } from "../fit-detail";
+import type { ActivityLog } from "../activity-log/log";
+import { dialogPageChanged, type DialogPage, type PagedCard } from "../dialog/dialog";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { GridSnapper } from "../grid";
 import { localize, type StringKey } from "../localize";
@@ -58,7 +60,14 @@ export interface BlindsOverviewCardConfig extends LovelaceCardConfig {
   opens?: Opens;
 }
 
-type EmbeddedCard = HTMLElement & { hass?: HomeAssistant; back?: () => void; setConfig(config: LovelaceCardConfig): void };
+type EmbeddedCard = HTMLElement &
+  PagedCard & {
+    hass?: HomeAssistant;
+    back?: () => void;
+    log?: ActivityLog;
+    about?: Omit<DialogPage, "back">;
+    setConfig(config: LovelaceCardConfig): void;
+  };
 
 export class LoxoneBlindsOverviewCard extends LitElement {
   static properties = {
@@ -184,13 +193,28 @@ export class LoxoneBlindsOverviewCard extends LitElement {
     else this._full.open(this._config!, entityId, name);
   }
 
+  /** An opened room fills the dialog around the card, which then has its name and buttons. */
+  dialogPage(): DialogPage | undefined {
+    const detail = this._detail;
+    return detail ? (detail.dialogPage?.() ?? { ...detail.about, back: () => this._show(null) }) : undefined;
+  }
+
+  private _show(detail: EmbeddedCard | null, about?: Omit<DialogPage, "back">): void {
+    if (detail) {
+      detail.about = { log: detail.log, ...about };
+      detail.toggleAttribute("in-dialog", this.hasAttribute("in-dialog"));
+    }
+    this._detail = detail;
+    dialogPageChanged(this);
+  }
+
   /** The blind's own page inside this card. */
   private _open(member: BlindMember): void {
     const card = document.createElement(BL_CARD_TAG) as EmbeddedCard;
     card.setConfig({ type: `custom:${BL_CARD_TAG}`, entity: member.entityId, layout: "full", name: member.name, ...(this._config!.activity_log === false ? { activity_log: false } : {}) });
-    card.back = () => (this._detail = null);
+    card.back = () => this._show(null);
     card.hass = this.hass;
-    this._detail = card;
+    this._show(card, { title: member.name, entity: member.entityId });
   }
 
   // --- Render ------------------------------------------------------------------------

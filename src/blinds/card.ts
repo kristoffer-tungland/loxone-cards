@@ -597,6 +597,7 @@ export class LoxoneBlindsCard extends LitElement {
       }
       /* In a dialog, which has the name and the log button. */
       :host([in-dialog]) .header .small,
+      :host([in-dialog]) .back,
       :host([in-dialog]) ha-card .log-button {
         display: none;
       }

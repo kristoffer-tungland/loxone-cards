@@ -6,6 +6,7 @@
 
 import { css, html, nothing, type ReactiveController, type ReactiveControllerHost, type TemplateResult } from "lit";
 
+import type { ActivityLog } from "../activity-log/log";
 import { localize } from "../localize";
 import type { HomeAssistant } from "../types";
 import { SwipeDown } from "./swipe";
@@ -38,13 +39,24 @@ export interface DialogContent {
   body: unknown;
 }
 
-/** A page of the card inside a dialog: how to go back from it, or nothing on the first page. */
-export type DialogPageEvent = CustomEvent<{ back?: () => void }>;
+/** A page that a full card shows inside a dialog, whose header is its bar. */
+export interface DialogPage {
+  /** Without one the dialog keeps the name of the card. */
+  title?: string;
+  back: () => void;
+  /** Of what the page is about: the buttons in the header. */
+  log?: ActivityLog;
+  entity?: string;
+}
 
-/** Tells the dialog around the card which page it shows; false when there is none. */
-export function showDialogPage(card: HTMLElement, back?: () => void): boolean {
-  const event = new CustomEvent("loxone-dialog-page", { detail: { back }, bubbles: true, composed: true, cancelable: true });
-  return !card.dispatchEvent(event);
+/** A card with pages; none while it shows its first. */
+export interface PagedCard {
+  dialogPage?(): DialogPage | undefined;
+}
+
+/** Tells the dialog around the card, if any, that `dialogPage()` is another. */
+export function dialogPageChanged(card: HTMLElement): void {
+  card.dispatchEvent(new CustomEvent("loxone-dialog-page", { bubbles: true, composed: true }));
 }
 
 export class Dialog implements ReactiveController {

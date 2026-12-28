@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
-import { Dialog, showDialogPage } from "../dialog/dialog";
+import { Dialog, dialogPageChanged, type DialogPage } from "../dialog/dialog";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import {
   formatKw,
@@ -518,8 +518,13 @@ export class LoxoneRoomControllerCard extends LitElement {
   private _goModes(page: ModesPage): void {
     this._modesPage = page;
     if (this._layout() !== "full") return;
-    if (this.hasAttribute("in-dialog")) showDialogPage(this, this._modesBack);
+    if (this.hasAttribute("in-dialog")) dialogPageChanged(this);
     else this._modesDialog.focus();
+  }
+
+  /** In the dialog around the card. */
+  dialogPage(): DialogPage | undefined {
+    return this._modesOpen ? { back: this._modesBack } : undefined;
   }
 
   private _modesBack = (): void => {
@@ -532,7 +537,7 @@ export class LoxoneRoomControllerCard extends LitElement {
     if (this._layout() !== "full") this._modePopoverElement()?.hidePopover?.();
     else if (this.hasAttribute("in-dialog")) {
       this._modesClosed();
-      showDialogPage(this);
+      dialogPageChanged(this);
     } else this._modesDialog.close();
   }
 

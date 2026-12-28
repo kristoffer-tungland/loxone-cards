@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
+import { dialogPageChanged, type DialogPage } from "../dialog/dialog";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { localize, type StringKey } from "../localize";
 import { GridSnapper } from "../grid";
@@ -91,7 +92,7 @@ export class LoxoneLightControllerCard extends LitElement {
   private _editor = new MoodEditor(
     this,
     () => this._config?.entity,
-    () => (this._page = this._moodFrom),
+    () => this._go(this._moodFrom),
   );
   /** The circuit whose colour picker is open. */
   private _colorFor: string | null = null;
@@ -403,12 +404,24 @@ export class LoxoneLightControllerCard extends LitElement {
   private _editMood(mood: Mood | null): void {
     this._moodFrom = this._page === "edit" ? "edit" : "main";
     this._editor.start(mood);
-    this._page = "mood";
+    this._go("mood");
   }
 
   private _leave(page: "main" | "edit"): void {
     this._editor.start();
+    this._go(page);
+  }
+
+  private _go(page: "main" | "edit" | "mood"): void {
     this._page = page;
+    dialogPageChanged(this);
+  }
+
+  /** In the dialog around the card. */
+  dialogPage(): DialogPage | undefined {
+    if (!this._config || !this._canEdit || this._page === "main") return undefined;
+    if (this._page === "edit") return { title: this._t("le_edit"), back: () => this._go("main") };
+    return { title: this._t(this._editor.mood ? "le_edit_mood" : "le_new"), back: () => this._leave(this._moodFrom) };
   }
 
   private _back(back: () => void, icon = "mdi:chevron-left", label = this._t("lc_back")) {
@@ -418,7 +431,7 @@ export class LoxoneLightControllerCard extends LitElement {
   private _renderEditPage(name: string) {
     return html`
       <div class="page-head">
-        ${this._back(() => (this._page = "main"))}
+        ${this._back(() => this._go("main"))}
         <div class="page-text">
           <span class="page-title">${this._t("le_edit")}</span>
           <span class="page-value">${name}</span>
@@ -977,6 +990,8 @@ export class LoxoneLightControllerCard extends LitElement {
     }
     /* In a dialog, which has the name and the log button. */
     :host([in-dialog]) .room,
+    :host([in-dialog]) .page-head > .back:first-child,
+    :host([in-dialog]) .page-title,
     :host([in-dialog]) ha-card .log-button {
       display: none;
     }

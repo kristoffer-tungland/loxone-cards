@@ -7,7 +7,7 @@
 import { css, html, nothing, type CSSResultGroup, type LitElement, type ReactiveController } from "lit";
 
 import { ActivityLog, LOG_ICON, activityLogStyles, type ShowLogEvent } from "../activity-log/log";
-import { Dialog, dialogButton, type DialogHost, type DialogPageEvent } from "../dialog/dialog";
+import { Dialog, dialogButton, type DialogHost, type PagedCard } from "../dialog/dialog";
 import { localize } from "../localize";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 
@@ -15,7 +15,7 @@ import type { HomeAssistant, LovelaceCardConfig } from "../types";
 export type Opens = "full" | "more-info";
 
 /** `in-dialog` on the card: the dialog has its name and its log button. */
-type FullCardElement = LitElement & {
+type FullCardElement = LitElement & PagedCard & {
   hass?: HomeAssistant;
   log?: ActivityLog;
   setConfig(config: LovelaceCardConfig): void;
@@ -34,8 +34,8 @@ export class FullCard implements ReactiveController {
   private log: ActivityLog;
   /** The card's own, or that of a room opened in an overview. */
   private logEntity?: string;
-  /** The card shows a page of its own. */
-  private pageBack?: () => void;
+  /** The card shows a page of its own; its first page was scrolled to there. */
+  private onPage = false;
   private scrolled = 0;
 
   constructor(private readonly host: DialogHost) {
@@ -56,7 +56,7 @@ export class FullCard implements ReactiveController {
     card.setConfig({ ...config, layout: "full" });
     card.hass = this.host.hass;
     this.card = card;
-    this.pageBack = undefined;
+    this.onPage = false;
     this.title = title;
     this.entity = entity;
     this.dialog.open();
@@ -73,7 +73,6 @@ export class FullCard implements ReactiveController {
 
   private closed(): void {
     this.log.hide();
-    this.pageBack = undefined;
     window.clearTimeout(this.lingering);
     this.lingering = window.setTimeout(() => this.drop(), LINGER_MS);
   }
@@ -83,12 +82,12 @@ export class FullCard implements ReactiveController {
     this.host.requestUpdate();
   }
 
-  private moreInfo = (): void => {
+  private moreInfo(entityId: string): void {
     this.dialog.closeNow();
     this.host.dispatchEvent(
-      new CustomEvent("hass-more-info", { detail: { entityId: this.entity }, bubbles: true, composed: true }),
+      new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }),
     );
-  };
+  }
 
   private showLog = (ev: ShowLogEvent): void => {
     ev.preventDefault();
@@ -102,33 +101,34 @@ export class FullCard implements ReactiveController {
   };
 
   /** A page starts at its top; back is where the card was. */
-  private showPage = async (ev: DialogPageEvent): Promise<void> => {
-    ev.preventDefault();
+  private showPage = async (ev: Event): Promise<void> => {
     const body = ev.currentTarget as HTMLElement;
-    const { back } = ev.detail;
-    if (back && !this.pageBack) this.scrolled = body.scrollTop;
-    this.pageBack = back;
+    const onPage = !!this.card?.dialogPage?.();
+    if (onPage && !this.onPage) this.scrolled = body.scrollTop;
+    this.onPage = onPage;
     this.host.requestUpdate();
     this.dialog.focus();
     await this.card?.updateComplete;
-    body.scrollTop = back ? 0 : this.scrolled;
+    body.scrollTop = onPage ? 0 : this.scrolled;
   };
 
   template() {
     const { card, title, log } = this;
-    const back = log.shown ? this.hideLog : this.pageBack;
     if (!card) return nothing;
+    const page = card.dialogPage?.();
+    const name = page?.title ?? title;
+    const about = page ?? { log: card.log, entity: this.entity };
     const { hass } = this.host;
     return this.dialog.template({
-      title: log.shown?.name ?? title,
-      back,
-      actions: back
+      title: log.shown?.name ?? name,
+      back: log.shown ? this.hideLog : page?.back,
+      actions: log.shown
         ? nothing
-        : html`${card.log?.available
-            ? dialogButton(LOG_ICON, localize(hass, "al_title"), () => card.log!.open(title))
+        : html`${about.log?.available
+            ? dialogButton(LOG_ICON, localize(hass, "al_title"), () => about.log!.open(name))
             : nothing}
-          ${this.entity
-            ? dialogButton("mdi:information-outline", localize(hass, "fc_more_info"), this.moreInfo)
+          ${about.entity
+            ? dialogButton("mdi:information-outline", localize(hass, "fc_more_info"), () => this.moreInfo(about.entity!))
             : nothing}`,
       // The card stays, with its page and what it is about to send.
       body: html`<div
