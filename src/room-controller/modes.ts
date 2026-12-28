@@ -2,6 +2,8 @@
  * The room controller's mode menu: comfort, eco, building protection or a
  * fixed setpoint until a time of your choice, and back to the schedule. It only
  * tells the card what was chosen (`room-action`); the card sends it.
+ *
+ * Below them, the temperatures the modes stand for (`temperature-change`).
  */
 
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
@@ -18,12 +20,20 @@ import {
   type RunningMode,
 } from "./model";
 
+import { stepStored, temperatureRows, type StoredValues, type TemperatureKey } from "./temperatures";
+
 export const MODES_TAG = "loxone-room-modes";
 
 /** A PyLoxone service with its data, or `off`. */
 export interface RoomAction {
   service: "set_temperature_mode" | "set_fixed_setpoint" | "return_to_schedule" | "off";
   data: { mode?: string; temperature?: number; until?: string };
+}
+
+/** A new stored value: a temperature, or the offset for eco. */
+export interface TemperatureChange {
+  key: TemperatureKey;
+  value: number;
 }
 
 interface Draft {
@@ -44,22 +54,44 @@ const MODES: Record<RunningMode, { label: StringKey; icon: string; tone: string 
   fixed: { label: "lx_fixed", icon: "mdi:thermometer-lines", tone: "fixed" },
 };
 
+const TEMPERATURES: Record<TemperatureKey, StringKey> = {
+  comfort_heating: "rm_comfort",
+  eco_heating_offset: "rm_eco",
+  frost_protection: "rm_frost",
+  comfort_cooling: "rm_comfort",
+  eco_cooling_offset: "rm_eco",
+  heat_protection: "rm_heat_protection",
+};
+
+const GROUPS = [
+  { group: "heating", label: "rm_heating", icon: "mdi:fire" },
+  { group: "cooling", label: "rm_cooling", icon: "mdi:snowflake" },
+] as const;
+
 export class LoxoneRoomModes extends LitElement {
   static properties = {
     hass: { attribute: false },
     view: { attribute: false },
     offerOff: { attribute: false },
+    temperatures: { attribute: false },
+    temperaturesFailed: { attribute: false },
     _draft: { state: true },
+    _temperaturesOpen: { state: true },
   };
 
   hass?: HomeAssistant;
   view?: RoomView;
   /** Off is a choice here where the card has no menu for the operating mode. */
   offerOff = false;
+  /** The stored temperatures; left out when PyLoxone cannot change them. */
+  temperatures?: StoredValues;
+  /** The controller did not take the last change. */
+  temperaturesFailed = false;
   private _draft: Draft | null = null;
+  private _temperaturesOpen = false;
 
   protected updated(changed: PropertyValues): void {
-    if (changed.has("_draft" as never)) this.dispatchEvent(new CustomEvent("modes-resized"));
+    if (["_draft", "_temperaturesOpen", "temperaturesFailed"].some((key) => changed.has(key as never))) this.dispatchEvent(new CustomEvent("modes-resized"));
   }
 
   private _t(key: StringKey, vars?: Record<string, string | number>): string {
@@ -75,6 +107,7 @@ export class LoxoneRoomModes extends LitElement {
       this._draft = null;
       return;
     }
+    this._temperaturesOpen = false;
     const view = this.view!;
     const running = view.runningMode === mode && (view.until !== null || view.manual);
     this._draft = {
@@ -126,7 +159,64 @@ export class LoxoneRoomModes extends LitElement {
             <ha-icon icon="mdi:power"></ha-icon><span>${this._t("rc_off")}</span>
           </button>`
         : nothing}
+      ${this.temperatures ? this._renderTemperatures(view, this.temperatures) : nothing}
     `;
+  }
+
+  private _renderTemperatures(view: RoomView, values: StoredValues) {
+    const open = this._temperaturesOpen;
+    const rows = temperatureRows(values);
+    return html`
+      <div class="divider"></div>
+      <button
+        class="item"
+        aria-expanded=${open ? "true" : "false"}
+        @click=${() => {
+          this._draft = null;
+          this._temperaturesOpen = !open;
+        }}
+      >
+        <ha-icon icon="mdi:tune-variant"></ha-icon><span>${this._t("rm_temperatures")}</span>
+        <ha-icon icon=${open ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
+      </button>
+      ${open
+        ? html`<div class="panel temperatures">
+            ${GROUPS.map(({ group, label, icon }) => {
+              const members = rows.filter((row) => row.group === group);
+              if (!members.length) return nothing;
+              return html`<div class="group ${group}" role="group" aria-label=${this._t(label)}>
+                <div class="group-title"><ha-icon icon=${icon}></ha-icon>${this._t(label)}</div>
+                ${members.map((row) => this._renderTemperature(view, values, row.key, row.temperature))}
+              </div>`;
+            })}
+            ${this.temperaturesFailed
+              ? html`<div class="error" role="alert">${this._t("rm_temperature_failed")}</div>`
+              : html`<div class="hint">${this._t("rm_temperatures_hint")}</div>`}
+          </div>`
+        : nothing}
+    `;
+  }
+
+  private _renderTemperature(view: RoomView, values: StoredValues, key: TemperatureKey, temperature: number) {
+    const name = this._t(TEMPERATURES[key]);
+    const step = (direction: 1 | -1, icon: string, sign: string) => {
+      const value = stepStored(key, values, direction, view);
+      return html`<button
+        class="step"
+        aria-label=${`${name} ${sign}`}
+        ?disabled=${value === null || value === values[key]}
+        @click=${() =>
+          this.dispatchEvent(new CustomEvent<TemperatureChange>("temperature-change", { detail: { key, value: value! } }))}
+      >
+        <ha-icon icon=${icon}></ha-icon>
+      </button>`;
+    };
+    return html`<div class="line">
+      <span class="name">${name}</span>
+      ${step(-1, "mdi:minus", "−")}
+      <span class="stored">${formatNumber(this.hass, temperature, 1)}°</span>
+      ${step(1, "mdi:plus", "+")}
+    </div>`;
   }
 
   private _renderMode(view: RoomView, mode: RunningMode) {
@@ -281,6 +371,59 @@ export class LoxoneRoomModes extends LitElement {
       border-radius: 8px;
       background: var(--lx-surface);
       --mdc-icon-size: 20px;
+    }
+    .step:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    /* Apart from the modes: below it are settings, which start nothing. */
+    .divider {
+      margin: 4px 0;
+      border-top: 1px solid var(--divider-color);
+    }
+    .group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .group-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.85em;
+      font-weight: 600;
+      color: var(--secondary-text-color);
+      --mdc-icon-size: 16px;
+    }
+    .group.heating ha-icon {
+      color: var(--lx-heat);
+    }
+    .group.cooling ha-icon {
+      color: var(--lx-cool);
+    }
+    /* Room for "Varmebeskyttelse" on one line. */
+    .temperatures .line {
+      gap: 4px;
+    }
+    .temperatures .name {
+      flex: 1;
+      min-width: 0;
+    }
+    .temperatures .step {
+      flex: none;
+      width: 34px;
+    }
+    .temperatures .step ha-icon {
+      color: var(--primary-text-color);
+    }
+    .stored {
+      min-width: 42px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .hint {
+      font-size: 0.85em;
+      color: var(--secondary-text-color);
     }
     .chips {
       display: flex;
