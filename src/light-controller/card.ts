@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
+import { ActivityLog, activityLogStyles } from "../activity-log/log";
 import { localize, type StringKey } from "../localize";
 import { GridSnapper } from "../grid";
 import { composeName, type NameConfig } from "../name";
@@ -53,6 +54,8 @@ export interface LightControllerCardConfig extends LovelaceCardConfig, SceneConf
   edit_moods?: boolean;
   /** Full layout: `individual` shows only the page of the individual lights. */
   page?: "moods" | "individual";
+  /** Full layout: the button for the control's activity log (default; needs PyLoxone 0.15.0). */
+  activity_log?: boolean;
 }
 
 export class LoxoneLightControllerCard extends LitElement {
@@ -94,6 +97,7 @@ export class LoxoneLightControllerCard extends LitElement {
   private _pickerMode: "color" | "white" = "color";
   /** White temperature while the white circle is dragged. */
   private _kelvin: number | null = null;
+  private _log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
   private _grid = new GridSnapper(this);
   private _rowSize = new RowSize(this);
   private _press = new TapHold();
@@ -368,6 +372,7 @@ export class LoxoneLightControllerCard extends LitElement {
         ${this._renderColorPopover()}
         ${this._pager.template()}
       </ha-card>
+      ${this._log.template()}
     `;
   }
 
@@ -432,6 +437,7 @@ export class LoxoneLightControllerCard extends LitElement {
       <div class="room">
         ${this.back ? this._back(this.back) : nothing}
         <button class="room-name" @click=${() => this._moreInfo()}>${name}</button>
+        ${this._log.button(name)}
       </div>
       <div class="light-bar">
         <button
@@ -547,6 +553,7 @@ export class LoxoneLightControllerCard extends LitElement {
           <span class="page-value">${!on ? this._t("lc_off") : value !== null ? `${value} %` : this._t("lc_on")}</span>
         </div>
         ${view.dimmable ? this._renderMasterSlider(view) : nothing}
+        ${this._log.button(name)}
       </div>
       ${this._renderCircuits(
         view,
@@ -810,6 +817,7 @@ export class LoxoneLightControllerCard extends LitElement {
   }
 
   static styles = [
+    activityLogStyles,
     pagerStyles,
     sliderStyles,
     switchStyles,

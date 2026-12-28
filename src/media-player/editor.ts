@@ -5,7 +5,7 @@ import type { HomeAssistant } from "../types";
 import type { MediaPlayerCardConfig } from "./card";
 import { VOLUME_DOMAINS } from "./model";
 
-const schema = (hass: HomeAssistant) => [
+const schema = (hass: HomeAssistant, config: MediaPlayerCardConfig) => [
   { name: "entity", selector: { entity: { filter: [{ domain: "media_player" }] } } },
   { name: "volume_entity", selector: { entity: { filter: [{ domain: VOLUME_DOMAINS }] } } },
   // The built-in name picker: entity, device, area, floor or own text.
@@ -24,6 +24,7 @@ const schema = (hass: HomeAssistant) => [
       },
     },
   },
+  ...(config.layout === "full" ? [{ name: "activity_log", selector: { boolean: {} } }] : []),
 ];
 
 const LABELS: Record<string, StringKey> = {
@@ -31,6 +32,7 @@ const LABELS: Record<string, StringKey> = {
   volume_entity: "mp_editor_volume_entity",
   name: "editor_name",
   layout: "editor_layout",
+  activity_log: "editor_activity_log",
 };
 
 /** Visual editor, built on Home Assistant's own `ha-form`. */
@@ -52,8 +54,8 @@ export class LoxoneMediaPlayerCardEditor extends LitElement {
     return html`
       <ha-form
         .hass=${this.hass}
-        .data=${{ layout: "wide", ...this._config }}
-        .schema=${schema(this.hass)}
+        .data=${{ layout: "wide", activity_log: true, ...this._config }}
+        .schema=${schema(this.hass, this._config)}
         .computeLabel=${(field: { name: string }) =>
           LABELS[field.name] ? localize(this.hass, LABELS[field.name]) : field.name}
         .computeHelper=${(field: { name: string }) =>
@@ -66,6 +68,7 @@ export class LoxoneMediaPlayerCardEditor extends LitElement {
   private _changed(ev: CustomEvent<{ value: MediaPlayerCardConfig }>): void {
     ev.stopPropagation();
     const config = { ...ev.detail.value };
+    if (config.activity_log !== false) delete config.activity_log;
     for (const key of ["name", "volume_entity"] as const) {
       if (!config[key]) delete config[key];
     }

@@ -15,6 +15,7 @@ const LABELS: Record<string, StringKey> = {
   show_moods: "editor_show_moods",
   mood_chips: "editor_mood_chips",
   edit_moods: "editor_edit_moods",
+  activity_log: "editor_activity_log",
   group_controls: "editor_group_controls",
   mood_source: "editor_mood_source",
   scenes: "editor_scenes_all",
@@ -88,6 +89,7 @@ export class LoxoneLightOverviewCardEditor extends LitElement {
             },
             { name: "mood_chips", selector: { boolean: {} } },
             ...(this._config!.mood_source === "scenes" ? [] : [{ name: "edit_moods", selector: { boolean: {} } }]),
+            { name: "activity_log", selector: { boolean: {} } },
           ]),
       ...sceneSchema(this.hass, this._config!.mood_source),
     ];
@@ -98,7 +100,7 @@ export class LoxoneLightOverviewCardEditor extends LitElement {
     return html`
       <ha-form
         .hass=${this.hass}
-        .data=${{ layout: "full", controls: "none", show_moods: false, mood_chips: false, edit_moods: true, group_controls: "buttons", mood_source: "effects", ...this._config }}
+        .data=${{ layout: "full", controls: "none", show_moods: false, mood_chips: false, edit_moods: true, activity_log: true, group_controls: "buttons", mood_source: "effects", ...this._config }}
         .schema=${this._schema()}
         .computeLabel=${(field: { name: string }) =>
           LABELS[field.name] ? localize(this.hass, LABELS[field.name]) : field.name}
@@ -111,6 +113,7 @@ export class LoxoneLightOverviewCardEditor extends LitElement {
     ev.stopPropagation();
     const config = { ...ev.detail.value };
     if (!config.name) delete config.name;
+    if (config.activity_log !== false) delete config.activity_log;
     if (config.edit_moods !== false) delete config.edit_moods;
     dropScenes(config);
     if (!config.entity) delete config.entity;

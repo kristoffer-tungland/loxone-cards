@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
+import { ActivityLog, activityLogStyles } from "../activity-log/log";
 import {
   formatKw,
   formatMinutes,
@@ -50,6 +51,8 @@ export interface RoomControllerCardConfig extends LovelaceCardConfig {
   /** Older spelling of `layout: tile`. */
   compact?: boolean;
   hours?: number;
+  /** Full layout: the button for the control's activity log (default; needs PyLoxone 0.15.0). */
+  activity_log?: boolean;
 }
 
 const REFRESH_MS = 5 * 60 * 1000;
@@ -120,6 +123,7 @@ export class LoxoneRoomControllerCard extends LitElement {
   layout?: string;
   private _grid = new GridSnapper(this);
 
+  private _log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
   private _pager = new Pager(this, {
     card: "ha-card.full",
     body: ".full-body",
@@ -210,7 +214,7 @@ export class LoxoneRoomControllerCard extends LitElement {
       this._config.heating_power,
       ...Object.values(view?.siblings ?? {}),
     ].filter(Boolean) as string[];
-    return old.locale !== this.hass.locale || ids.some((id) => old.states[id] !== this.hass!.states[id]);
+    return old.locale !== this.hass.locale || old.services !== this.hass.services || ids.some((id) => old.states[id] !== this.hass!.states[id]);
   }
 
   protected updated(): void {
@@ -634,7 +638,7 @@ export class LoxoneRoomControllerCard extends LitElement {
     return html`
       <ha-card class="full ${view.activity}" @pointerdown=${this._pager.pointerdown} @pointerup=${this._pager.pointerup} @click=${this._pager.click}>
         <div class="full-body">
-          <div class="room" @click=${() => this._moreInfo(view.entityId)}>${name}</div>
+          <div class="room" @click=${() => this._moreInfo(view.entityId)}>${name}${this._log.button(name)}</div>
           <div class="hero ${view.activity}" @click=${() => this._moreInfo(view.entityId)}>${this._bigTemp(view.current, "temp-hero")}</div>
           ${this._renderPills(view)}
           ${this._renderControl(view)}
@@ -643,6 +647,7 @@ export class LoxoneRoomControllerCard extends LitElement {
         ${this._pager.template()}
         ${supportsEndTime(this.hass!, view.entityId) ? this._timedPopover(view) : nothing}
       </ha-card>
+      ${this._log.template()}
     `;
   }
 
@@ -905,6 +910,7 @@ export class LoxoneRoomControllerCard extends LitElement {
 
   static styles = [
     pagerStyles,
+    activityLogStyles,
     css`
     :host {
       display: block;
@@ -932,10 +938,20 @@ export class LoxoneRoomControllerCard extends LitElement {
       color: inherit;
     }
     .room {
+      position: relative;
       text-align: center;
       font-size: 0.9em;
       color: var(--secondary-text-color);
       cursor: pointer;
+    }
+    /* In the corner, so the name stays in the middle. */
+    .room .log-button {
+      position: absolute;
+      top: -2px;
+      right: 0;
+    }
+    .room:has(.log-button) {
+      padding: 0 28px;
     }
     .hero {
       display: flex;

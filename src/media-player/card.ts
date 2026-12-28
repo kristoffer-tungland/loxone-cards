@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
+import { ActivityLog, activityLogStyles } from "../activity-log/log";
 import { domainOf, formatState, isAvailable, type ServiceCall } from "../control/model";
 import { localize, type StringKey } from "../localize";
 import { composeName, type NameConfig } from "../name";
@@ -31,6 +32,8 @@ export interface MediaPlayerCardConfig extends LovelaceCardConfig {
   name?: NameConfig;
   /** `wide` (default, Loxone's wide favourite), `full` (the library too), `tile` or `row`. */
   layout?: "wide" | "full" | "tile" | "row";
+  /** Full layout: the button for the control's activity log (default; needs PyLoxone 0.15.0). */
+  activity_log?: boolean;
 }
 
 /** Several − / + taps make one change. */
@@ -68,6 +71,7 @@ export class LoxoneMediaPlayerCard extends LitElement {
   private _pending: number | null = null;
   /** A cover that did not load; the player's icon takes its place. */
   private _brokenPicture: string | null = null;
+  private _log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
   private _volumeTimer?: number;
   private _clock?: number;
 
@@ -131,7 +135,7 @@ export class LoxoneMediaPlayerCard extends LitElement {
     if (!changed.has("hass") || changed.size > 1) return true;
     const old = changed.get("hass") as HomeAssistant | undefined;
     if (!old || !this.hass || old.locale !== this.hass.locale || old.themes !== this.hass.themes) return true;
-    if (old.formatEntityState !== this.hass.formatEntityState) return true;
+    if (old.formatEntityState !== this.hass.formatEntityState || old.services !== this.hass.services) return true;
     return [this._config?.entity, this._config?.volume_entity].some(
       (id) => id && old.states[id] !== this.hass!.states[id],
     );
@@ -222,7 +226,9 @@ export class LoxoneMediaPlayerCard extends LitElement {
             ? this._renderFull(stateObj, media, volume, name, title)
             : this._renderWide(stateObj, media, volume, name, title);
     // The full card has buttons all over; its now-playing bar and title open the dialog.
-    if (layout === "full") return html`<ha-card class="full ${media.playing ? "playing" : ""}">${body}</ha-card>`;
+    if (layout === "full") {
+      return html`<ha-card class="full ${media.playing ? "playing" : ""}">${body}</ha-card>${this._log.template()}`;
+    }
     return html`
       <ha-card
         class="${layout} ${media.playing ? "playing" : ""} ${isAvailable(stateObj) ? "" : "unavailable"}"
@@ -315,9 +321,9 @@ export class LoxoneMediaPlayerCard extends LitElement {
           </div>
           ${this._progress(mediaProgress(stateObj, Date.now()))}
         </div>
-        ${volume
+        ${volume || this._log.available
           ? html`<div class="sound">
-              ${volume.mute
+              ${volume?.mute
                 ? this._square(
                     volume.muted ? "mdi:volume-off" : "mdi:volume-high",
                     this._t(volume.muted ? "mp_unmute" : "mp_mute"),
@@ -326,9 +332,12 @@ export class LoxoneMediaPlayerCard extends LitElement {
                     volume.muted ? "mute muted" : "mute",
                   )
                 : html`<span></span>`}
-              <div class="volume">
-                ${this._volumeButton(volume, -1)}${this._volumeValue(volume)}${this._volumeButton(volume, 1)}
-              </div>
+              ${this._log.button(name)}
+              ${volume
+                ? html`<div class="volume">
+                    ${this._volumeButton(volume, -1)}${this._volumeValue(volume)}${this._volumeButton(volume, 1)}
+                  </div>`
+                : nothing}
             </div>`
           : nothing}
       </div>
@@ -466,6 +475,7 @@ export class LoxoneMediaPlayerCard extends LitElement {
   }
 
   static styles = [
+    activityLogStyles,
     css`
       :host {
         display: block;
@@ -774,6 +784,14 @@ export class LoxoneMediaPlayerCard extends LitElement {
       .sound .volume,
       .sound .square {
         border-radius: 22px;
+      }
+      /* Beside mute, in the same size. */
+      .sound .log-button {
+        width: var(--lx-control);
+        height: var(--lx-control);
+        margin: 0 auto 0 6px;
+        background: var(--lx-control-bg);
+        color: var(--primary-text-color);
       }
       .muted {
         color: var(--error-color);

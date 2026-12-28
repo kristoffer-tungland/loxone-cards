@@ -69,6 +69,57 @@ const LIBRARY_PAGES: Array<[string, string, string[]]> = [
 
 export const LOAD_MANAGER_DEVICE = "demo-load-manager";
 
+/** The actions of PyLoxone that the cards use. */
+const SERVICES: HomeAssistant["services"] = {
+  loxone: Object.fromEntries(
+    [
+      "set_temperature_mode", "set_fixed_setpoint", "return_to_schedule",
+      "step_cover", "quick_shade", "enable_sun_automation", "disable_sun_automation",
+      "add_mood", "remove_mood", "create_mood", "save_mood", "rename_mood", "delete_mood", "move_mood", "set_next_mood",
+      "set_presence_detection", "get_control_history",
+    ].map((action) => [action, {}]),
+  ),
+};
+
+/** What stands in the activity logs at the start: hours ago, what, by whom, and what it led to. */
+type Past = [number, string, string, string[]?];
+const PAST: Record<string, Past[]> = {
+  light: [
+    [0.4, "Mood changed", "Anna (app)"],
+    [3.2, "Brightness changed", "Push button by the door"],
+    [9, "Mood changed", "Schedule", ["All light circuits set to the mood"]],
+    [26, "Switched off", "Central command: Good night"],
+    [31, "Mood changed", "Erik (app)"],
+    [55, "Switched on", "Presence detection"],
+  ],
+  climate: [
+    [1.1, "Comfort temperature active", "Schedule"],
+    [8.5, "Fixed setpoint 23.5° for 2 hours", "Anna (app)", ["Heating started"]],
+    [25, "Eco temperature active", "Schedule"],
+    [28, "Window closed", "Window contact", ["Heating started"]],
+    [28.3, "Window opened", "Window contact", ["Heating stopped"]],
+  ],
+  cover: [
+    [0.7, "Position 30 % closed", "Erik (app)", ["Sun automation paused"]],
+    [5, "Shading", "Sun automation"],
+    [13, "Fully open", "Schedule"],
+    [27, "Fully closed", "Central command: Good night"],
+  ],
+  media_player: [
+    [0.2, "Playback started", "Anna (app)"],
+    [14, "Playback stopped", "Central command: Good night"],
+  ],
+  sensor: [
+    [2, "Load released: Water heater", "Load manager"],
+    [2.6, "Load locked: Water heater", "Load manager", ["Maximum power nearly reached"]],
+    [30, "Maximum power changed to 9.5 kW", "Erik (app)"],
+  ],
+  switch: [
+    [4, "Switched off", "Timer"],
+    [4.5, "Switched on", "Anna (app)"],
+  ],
+};
+
 const STATE_NAMES: Record<string, string> = {
   on: "On",
   off: "Off",
@@ -109,6 +160,8 @@ export class House {
   /** Which load scenario runs. */
   private scenario: "normal" | "locked" | "exceeded" = "normal";
   private tick = 0;
+  /** What was done on this page, by entity, in the shape of the Miniserver's activity log. */
+  private done: Record<string, Array<{ ts: number; what: string; trigger: string; impacts: string[] }>> = {};
 
   constructor() {
     this.build();
@@ -131,6 +184,7 @@ export class House {
     this.devices = {};
     this.circuits = {};
     this.saved = {};
+    this.done = {};
     this.scenario = "normal";
     this.build();
     this.changed();
@@ -173,7 +227,7 @@ export class House {
       formatEntityState: this.formatState,
       formatEntityAttributeValue: this.formatAttribute,
       connection: this.connection,
-      services: { loxone: { set_temperature_mode: {}, set_fixed_setpoint: {}, return_to_schedule: {}, step_cover: {}, quick_shade: {}, enable_sun_automation: {}, disable_sun_automation: {}, add_mood: {}, remove_mood: {}, create_mood: {}, save_mood: {}, rename_mood: {}, delete_mood: {}, move_mood: {}, set_next_mood: {}, set_presence_detection: {} } },
+      services: SERVICES,
       callService: this.callService,
       callWS: this.callWS as HomeAssistant["callWS"],
     };
@@ -559,9 +613,21 @@ export class House {
     const ids = ([] as string[]).concat((data.entity_id as string | string[] | undefined) ?? []);
     // A real house answers after a moment.
     await new Promise((resolve) => window.setTimeout(resolve, 120));
+    if (service === "get_control_history") return { response: { entries: this.activity(String(data.device)) } };
+    for (const id of ids) {
+      const words = service.replace(/_/g, " ");
+      (this.done[id] ??= []).push({ ts: Math.floor(Date.now() / 1000), what: words.charAt(0).toUpperCase() + words.slice(1), trigger: "Demo (Home Assistant)", impacts: [] });
+    }
     for (const id of ids) if (this.states[id]) this.apply(domainOf(id), service, id, data);
     return undefined;
   };
+
+  /** The oldest first, as the Miniserver sends it. */
+  private activity(id: string) {
+    const now = Math.floor(Date.now() / 1000);
+    const past = (PAST[domainOf(id)] ?? []).map(([hours, what, trigger, impacts = []]) => ({ ts: now - Math.round(hours * 3600), what, trigger, impacts }));
+    return [...past.reverse(), ...(this.done[id] ?? [])];
+  }
 
   private apply(domain: string, service: string, id: string, data: Data): void {
     const { state, attributes: a } = this.states[id];

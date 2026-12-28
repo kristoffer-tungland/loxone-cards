@@ -39,6 +39,7 @@ const SCHEMA = [
       { name: "hours", selector: { number: { min: 1, max: 168, mode: "box" } } },
     ],
   },
+  { name: "activity_log", selector: { boolean: {} } },
 ];
 
 const LABELS: Record<string, StringKey> = {
@@ -49,6 +50,7 @@ const LABELS: Record<string, StringKey> = {
   show_insights: "editor_show_insights",
   layout: "editor_layout",
   hours: "editor_hours",
+  activity_log: "editor_activity_log",
 };
 
 /** Visual editor, built on Home Assistant's own `ha-form`. */
@@ -68,7 +70,7 @@ export class LoxoneRoomControllerCardEditor extends LitElement {
   protected render() {
     if (!this.hass || !this._config) return nothing;
     const layout = this._config.layout ?? (this._config.compact ? "tile" : "full");
-    const data = { show_insights: true, hours: 24, ...this._config, layout };
+    const data = { show_insights: true, hours: 24, activity_log: true, ...this._config, layout };
     return html`
       <ha-form
         .hass=${this.hass}
@@ -85,6 +87,7 @@ export class LoxoneRoomControllerCardEditor extends LitElement {
     ev.stopPropagation();
     const config = { ...ev.detail.value };
     delete config.compact; // replaced by `layout`
+    if (config.activity_log !== false) delete config.activity_log;
     for (const key of ["name", "heating_power", "heating_energy"] as const) {
       if (!config[key]) delete config[key];
     }
