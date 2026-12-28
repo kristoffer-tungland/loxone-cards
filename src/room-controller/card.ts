@@ -5,6 +5,7 @@ import {
   formatMinutes,
   formatNumber,
   formatTime,
+  formatUntil,
   formatWeekdayTime,
   language,
   localize,
@@ -27,10 +28,12 @@ import {
   samplesFromHistory,
   splitTemperature,
   stepTarget,
+  supportsEndTime,
   temperatureTrend,
   type RoomView,
   type Sample,
 } from "./model";
+import { MODES_TAG, type LoxoneRoomModes, type RoomAction } from "./modes";
 
 export const RC_CARD_TAG = "loxone-room-controller-card";
 export const RC_EDITOR_TAG = "loxone-room-controller-card-editor";
@@ -51,6 +54,8 @@ export interface RoomControllerCardConfig extends LovelaceCardConfig {
 
 const REFRESH_MS = 5 * 60 * 1000;
 const SEND_DELAY_MS = 1200;
+/** How long a mode waits for the controller to leave "off" before it is dropped. */
+const WAIT_FOR_AUTO_MS = 10_000;
 const DAY_MS = 24 * 3_600_000;
 
 const REASON_KEYS: Record<string, StringKey> = {
@@ -107,6 +112,7 @@ export class LoxoneRoomControllerCard extends LitElement {
     _samples: { state: true },
     _energyToday: { state: true },
     _menuOpen: { state: true },
+    _modesOpen: { state: true },
     // Set by Home Assistant: "grid" when the card sits in a sections view.
     layout: { attribute: false },
   };
@@ -133,6 +139,9 @@ export class LoxoneRoomControllerCard extends LitElement {
   private _samples: Sample[] = [];
   private _energyToday: number | null = null;
   private _menuOpen: "hvac" | "preset" | null = null;
+  private _modesOpen = false;
+  /** Sent as soon as the controller is in automatic mode. */
+  private _waiting?: { action: RoomAction; entity: string; expires: number };
   private _sendTimer?: number;
   private _refreshTimer?: number;
   private _loadedFor?: string;
@@ -205,6 +214,7 @@ export class LoxoneRoomControllerCard extends LitElement {
   }
 
   protected updated(): void {
+    this._sendWaiting();
     // The full card follows its content; in a sections view it ends on a grid line.
     this._grid.update(
       this.shadowRoot?.querySelector<HTMLElement>("ha-card.full"),
@@ -310,8 +320,58 @@ export class LoxoneRoomControllerCard extends LitElement {
     this._sendTimer = window.setTimeout(() => {
       const temperature = this._pending;
       this._pending = undefined;
-      if (temperature !== undefined) this._call("set_temperature", { temperature });
+      if (temperature === undefined) return;
+      const live = this._view();
+      // A fixed setpoint with an end keeps its end; Home Assistant's own service would not change it.
+      if (live?.runningMode === "fixed" && live.automatic && live.until && supportsEndTime(this.hass!, live.entityId)) {
+        this._loxone({ service: "set_fixed_setpoint", data: { temperature, until: new Date(live.until).toISOString() } });
+        return;
+      }
+      this._call("set_temperature", { temperature });
     }, SEND_DELAY_MS);
+  }
+
+  private _loxone(action: RoomAction): void {
+    // Home Assistant shows a refused action itself.
+    this.hass?.callService?.("loxone", action.service, { entity_id: this._config!.entity, ...action.data })?.catch(() => undefined);
+  }
+
+  /** A choice from the mode menu. A mode with an end needs an automatic operating mode to return to. */
+  private _startAction(ev: CustomEvent<RoomAction>): void {
+    ev.stopPropagation();
+    this._modePopoverElement()?.hidePopover?.();
+    this._waiting = undefined;
+    const action = ev.detail;
+    const view = this._view();
+    if (!view) return;
+    if (action.service === "off") {
+      this._call("set_hvac_mode", { hvac_mode: "off" });
+    } else if (action.service === "return_to_schedule" || view.automatic || (view.manual && !action.data.until)) {
+      this._loxone(action);
+    } else {
+      this._waiting = { action, entity: view.entityId, expires: Date.now() + WAIT_FOR_AUTO_MS };
+      this._call("set_hvac_mode", { hvac_mode: "auto" });
+    }
+  }
+
+  private _sendWaiting(): void {
+    const waiting = this._waiting;
+    if (!waiting) return;
+    if (waiting.entity !== this._config?.entity || Date.now() > waiting.expires) this._waiting = undefined;
+    else if (this._view()?.automatic) {
+      this._waiting = undefined;
+      this._loxone(waiting.action);
+    }
+  }
+
+  /** "until 22:00" for a running override with an end. */
+  private _untilText(view: RoomView): string | null {
+    return view.until === null ? null : this._t("rm_until", { time: formatUntil(this.hass, new Date(view.until)) });
+  }
+
+  private _withUntil(view: RoomView, text: string): string {
+    const until = this._untilText(view);
+    return until ? `${text} ${until}` : text;
   }
 
   private _modeLabel(mode: string | null): string {
@@ -369,6 +429,7 @@ export class LoxoneRoomControllerCard extends LitElement {
    * layer, so the card's clipping and the grid around it cannot cut it off.
    */
   private _modePopover(view: RoomView) {
+    if (supportsEndTime(this.hass!, view.entityId)) return this._timedPopover(view);
     const current = view.hvacMode === "off" ? "off" : view.presetMode;
     return html`<div class="mode-popover menu" popover="auto" role="listbox" aria-label=${this._t("lx_modes")}>
       ${this._modeChoices(view).map(
@@ -389,11 +450,58 @@ export class LoxoneRoomControllerCard extends LitElement {
     </div>`;
   }
 
-  private _openModePopover(ev: Event): void {
+  /** The modes with an end time (PyLoxone 0.15.0 and newer), for every layout. */
+  private _timedPopover(view: RoomView) {
+    return html`<div
+      class="mode-popover menu timed"
+      popover="auto"
+      @click=${(ev: Event) => ev.stopPropagation()}
+      @pointerdown=${(ev: Event) => ev.stopPropagation()}
+      @pointerup=${(ev: Event) => ev.stopPropagation()}
+      @toggle=${(ev: Event) => {
+        if ((ev as ToggleEvent).newState === "closed") this._modesOpen = false;
+      }}
+    >
+      ${this._modesOpen
+        ? html`<loxone-room-modes
+            ?dark=${this.hass?.themes?.darkMode ?? false}
+            .hass=${this.hass}
+            .view=${view}
+            .offerOff=${this._layout() !== "full"}
+            @room-action=${this._startAction}
+            @modes-resized=${() => this._keepOnScreen()}
+          ></loxone-room-modes>`
+        : nothing}
+    </div>`;
+  }
+
+  private _modePopoverElement(): HTMLElement | null {
+    return this.shadowRoot?.querySelector<HTMLElement>(".mode-popover") ?? null;
+  }
+
+  private _keepOnScreen(): void {
+    const popover = this._modePopoverElement();
+    if (!popover) return;
+    const menu = popover.getBoundingClientRect();
+    if (menu.bottom > window.innerHeight - 8) {
+      popover.style.top = `${Math.max(8, Math.round(window.innerHeight - 8 - menu.height))}px`;
+    }
+    if (menu.right > window.innerWidth - 8) {
+      popover.style.left = `${Math.max(8, Math.round(window.innerWidth - 8 - menu.width))}px`;
+    }
+  }
+
+  private async _openModePopover(ev: Event): Promise<void> {
     ev.stopPropagation();
     const button = ev.currentTarget as HTMLElement;
-    const popover = this.shadowRoot?.querySelector<HTMLElement>(".mode-popover");
+    const popover = this._modePopoverElement();
     if (!popover?.showPopover || closedByButton(button, popover)) return;
+    if (popover.classList.contains("timed")) {
+      this._menuOpen = null;
+      this._modesOpen = true;
+      await this.updateComplete;
+      await popover.querySelector<LoxoneRoomModes>(MODES_TAG)?.updateComplete;
+    }
     const rect = button.getBoundingClientRect();
     popover.style.left = `${Math.round(rect.left)}px`;
     popover.style.top = `${Math.round(rect.bottom + 4)}px`;
@@ -403,6 +511,7 @@ export class LoxoneRoomControllerCard extends LitElement {
     if (menu.bottom > window.innerHeight - 8) {
       popover.style.top = `${Math.max(8, Math.round(rect.top - menu.height - 4))}px`;
     }
+    this._keepOnScreen();
   }
 
   private _selectMode(view: RoomView, mode: string): void {
@@ -447,7 +556,7 @@ export class LoxoneRoomControllerCard extends LitElement {
         ? { icon: "mdi:window-open-variant", tone: "warning", text: this._t("rc_window") }
         : this._pending !== undefined
           ? { icon: "mdi:target", tone: "", text: `→ ${this._temp(target)}` }
-          : { icon: this._modeIcon(view, mode), tone: this._modeTone(view, mode), text: this._shortMode(mode) };
+          : { icon: this._modeIcon(view, mode), tone: this._modeTone(view, mode), text: this._withUntil(view, mode === null && view.until ? this._t("rm_fixed_short") : this._shortMode(mode)) };
   }
 
   private _steps(view: RoomView, cls: string) {
@@ -532,6 +641,7 @@ export class LoxoneRoomControllerCard extends LitElement {
           ${this._config!.show_insights ? this._renderConditions(view) : nothing}
         </div>
         ${this._pager.template()}
+        ${supportsEndTime(this.hass!, view.entityId) ? this._timedPopover(view) : nothing}
       </ha-card>
     `;
   }
@@ -549,6 +659,8 @@ export class LoxoneRoomControllerCard extends LitElement {
     const tone = view.activity === "heating" ? "heat" : view.activity === "cooling" ? "cool" : "";
     const mode = off ? "off" : view.presetMode;
     const presets = view.presetModes.filter((m) => m !== "paused_door_window");
+    const timed = supportsEndTime(this.hass!, view.entityId);
+    const presetOpen = timed ? this._modesOpen : this._menuOpen === "preset";
 
     return html`
       <div class="pills">
@@ -579,19 +691,19 @@ export class LoxoneRoomControllerCard extends LitElement {
               </div>`
             : nothing}
         </div>
-        ${presets.length
+        ${presets.length || timed
           ? html`<div class="menu-anchor">
               <button
                 class="pill"
-                aria-haspopup="listbox"
-                aria-expanded=${this._menuOpen === "preset" ? "true" : "false"}
-                @click=${() => this._toggleMenu("preset")}
+                aria-haspopup=${timed ? "dialog" : "listbox"}
+                aria-expanded=${presetOpen ? "true" : "false"}
+                @click=${(ev: Event) => (timed ? this._openModePopover(ev) : this._toggleMenu("preset"))}
               >
                 <ha-icon icon="mdi:calendar-blank-outline"></ha-icon>
-                <span>${this._modeLabel(mode)}</span>
-                <ha-icon class="chevron" icon=${this._menuOpen === "preset" ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
+                <span>${this._withUntil(view, this._shortMode(mode))}</span>
+                <ha-icon class="chevron" icon=${presetOpen ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
               </button>
-              ${this._menuOpen === "preset"
+              ${this._menuOpen === "preset" && !timed
                 ? html`<div class="menu" role="listbox" aria-label=${this._t("lx_modes")}>
                     ${presets.map(
                       (m) => html`<button
@@ -661,8 +773,11 @@ export class LoxoneRoomControllerCard extends LitElement {
     const segments = modeSegments(this._liveSamples(view), day, now);
     const current = segments[segments.length - 1];
     const mode = view.hvacMode === "off" ? "off" : view.presetMode;
-    const since = current && current.from > day ? formatTime(this.hass, new Date(current.from)) : null;
+    // The history is loaded now and then: a mode just chosen has no start in it yet.
+    const since = current && current.mode === mode && current.from > day ? formatTime(this.hass, new Date(current.from)) : null;
     const nowPos = pos(now);
+    const until = this._untilText(view);
+    const label = since ? this._t("lx_since", { mode: this._modeLabel(mode), time: since }) : this._modeLabel(mode);
     return html`
       <div class="day">
         <div
@@ -677,12 +792,18 @@ export class LoxoneRoomControllerCard extends LitElement {
               title=${this._modeLabel(seg.mode)}
             ></span>`,
           )}
+          ${view.until !== null
+            ? html`<span
+                class="seg planned"
+                style=${`left: ${nowPos}%; width: ${Math.min(pos(view.until), 100) - nowPos}%; background: ${this._modeColor(view, mode)}`}
+              ></span>`
+            : nothing}
           <span class="now" style=${`left: ${nowPos}%`}></span>
         </div>
         <div class="day-axis"><span>00</span><span>24</span></div>
         <div class="legend">
           <span class="dot" style=${`background: ${this._modeColor(view, mode)}`}></span>
-          ${since ? this._t("lx_since", { mode: this._modeLabel(mode), time: since }) : this._modeLabel(mode)}
+          ${until ? `${label} • ${until}` : label}
         </div>
       </div>
     `;
@@ -1117,6 +1238,10 @@ export class LoxoneRoomControllerCard extends LitElement {
       bottom: 0;
       border-radius: 3px;
     }
+    /* From now to the end of the running mode. */
+    .seg.planned {
+      opacity: 0.4;
+    }
     .now {
       position: absolute;
       top: -4px;
@@ -1246,6 +1371,14 @@ export class LoxoneRoomControllerCard extends LitElement {
       margin: 0;
       min-width: 180px;
       color: var(--primary-text-color);
+    }
+    .mode-popover.timed {
+      width: 280px;
+      max-width: calc(100vw - 16px);
+      max-height: calc(100vh - 16px);
+      box-sizing: border-box;
+      overflow-y: auto;
+      cursor: default;
     }
     .mode-popover:not(:popover-open) {
       display: none;

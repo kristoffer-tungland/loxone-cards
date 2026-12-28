@@ -50,6 +50,8 @@ export interface HomeAssistant {
   locale?: { language?: string };
   language?: string;
   themes?: { darkMode?: boolean };
+  /** The services of the instance, by domain. */
+  services?: Record<string, Record<string, unknown>>;
   config?: { unit_system?: { temperature?: string } };
   /** Makes a path of the instance (a cover, for example) a full address. */
   hassUrl?: (path?: string) => string;

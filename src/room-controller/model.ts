@@ -59,6 +59,57 @@ export interface RoomView {
   /** Heating or cooling as the Loxone app shows it (see `activity`). */
   activity: "heating" | "cooling" | "idle" | "off";
   siblings: RoomSiblings;
+  /** End of the running override in ms since the epoch, when it has one. */
+  until: number | null;
+  /** The running mode, whatever the Miniserver calls it; null when PyLoxone does not say. */
+  runningMode: RunningMode | null;
+  /** Operating mode follows the schedule (0-2); manual modes (3-5) and off do not. */
+  automatic: boolean;
+  /** A manual operating mode: a fixed setpoint without an end. */
+  manual: boolean;
+}
+
+/** The modes PyLoxone's `set_temperature_mode` can start until a given time. */
+export const TIMED_MODES = ["comfort", "eco", "building_protection"] as const;
+export type TimedMode = (typeof TIMED_MODES)[number];
+export type RunningMode = TimedMode | "fixed";
+
+/**
+ * The mode behind the climate entity's `active_mode`. The numbers are the same
+ * on every Miniserver, unlike the names. A fixed setpoint carries its
+ * temperature in the number.
+ */
+export function runningMode(active: number | null): RunningMode | null {
+  if (active === null) return null;
+  if (active >= 256 || active === 3 || active === 14 || active === 112) return "fixed";
+  return ({ 0: "eco", 1: "comfort", 2: "building_protection" } as const)[active as 0 | 1 | 2] ?? null;
+}
+
+/** PyLoxone 0.15.0 and newer can start a mode with an end time. */
+export function supportsEndTime(hass: HomeAssistant, entityId: string): boolean {
+  const services = hass.services?.loxone;
+  const platform = hass.entities[entityId]?.platform;
+  return (
+    Boolean(services?.set_temperature_mode && services.set_fixed_setpoint && services.return_to_schedule) &&
+    (!platform || platform === "loxone") &&
+    num(hass.states[entityId]?.attributes.operating_mode) !== null
+  );
+}
+
+/** A local time as `<input type="datetime-local">` writes it. */
+export function toLocalInput(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** The end proposed first: today 23:59 as in the Loxone app, or in an hour when that is near. */
+export function defaultEnd(now: Date): Date {
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59);
+  return end.getTime() - now.getTime() > 5 * 60_000 ? end : new Date(now.getTime() + 3_600_000);
+}
+
+export function tomorrowAt(now: Date, hour: number): Date {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, hour);
 }
 
 const num = (value: unknown): number | null => {
@@ -125,6 +176,8 @@ export function buildRoomView(hass: HomeAssistant, entityId: string): RoomView |
   const siblings = findSiblings(hass, entityId);
   const reasonState = siblings.overrideReason ? hass.states[siblings.overrideReason] : undefined;
   const reason = reasonState && reasonState.state !== OVERRIDE_REASON.none ? reasonState.state : null;
+  const operating = num(a.operating_mode);
+  const until = typeof a.override_until === "string" ? Date.parse(a.override_until) : NaN;
   const preset = typeof a.preset_mode === "string" ? a.preset_mode : null;
   return {
     entityId,
@@ -150,6 +203,10 @@ export function buildRoomView(hass: HomeAssistant, entityId: string): RoomView |
     demand: num(a.demand),
     activity: activity(state.state, a),
     siblings,
+    until: until > Date.now() ? until : null,
+    runningMode: state.state === "off" ? null : runningMode(num(a.active_mode)),
+    automatic: operating !== null && operating >= 0 && operating < 3,
+    manual: operating !== null && operating >= 3,
   };
 }
 

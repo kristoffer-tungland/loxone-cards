@@ -144,6 +144,19 @@ const STRINGS = {
     lx_trend: "Trend",
     lx_modes: "Mode",
     lx_fixed: "Fixed setpoint",
+    rm_fixed_short: "Fixed",
+    rm_comfort: "Comfort",
+    rm_eco: "Eco",
+    rm_protection: "Building protection",
+    rm_end: "End",
+    rm_start: "Start",
+    rm_change: "Change",
+    rm_unlimited: "Unlimited",
+    rm_hours: "{hours} h",
+    rm_tomorrow: "Tomorrow {time}",
+    rm_past: "Choose a time in the future",
+    rm_schedule: "Back to the schedule",
+    rm_until: "until {time}",
     cc_card_name: "Loxone Control",
     cc_card_description: "Any entity in the style of the Loxone app: icon, color, title, status and the buttons you choose.",
     cc_missing: "Entity not found",
@@ -394,6 +407,19 @@ const STRINGS = {
     lx_trend: "Trend",
     lx_modes: "Modus",
     lx_fixed: "Fast settpunkt",
+    rm_fixed_short: "Fast",
+    rm_comfort: "Komfort",
+    rm_eco: "Eco",
+    rm_protection: "Bygningsbeskyttelse",
+    rm_end: "Slutter",
+    rm_start: "Start",
+    rm_change: "Endre",
+    rm_unlimited: "Uten sluttid",
+    rm_hours: "{hours} t",
+    rm_tomorrow: "I morgen {time}",
+    rm_past: "Velg et tidspunkt frem i tid",
+    rm_schedule: "Tilbake til tidsplanen",
+    rm_until: "til {time}",
     cc_card_name: "Loxone kontroll",
     cc_card_description: "Hvilken som helst entitet i stil med Loxone-appen: ikon, farge, tittel, status og knappene du velger.",
     cc_missing: "Fant ikke entiteten",
@@ -567,4 +593,18 @@ export function formatWeekdayTime(
 export function formatTime(hass: Pick<HomeAssistant, "locale" | "language"> | undefined, date: Date): string {
   const lang = language(hass) === "nb" ? "nb-NO" : "en-GB";
   return date.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
+}
+
+/** When something ends: "22:00" today, "Tue 06:00" within a week, else with the date. */
+export function formatUntil(
+  hass: Pick<HomeAssistant, "locale" | "language"> | undefined,
+  end: Date,
+  now = new Date(),
+): string {
+  const midnight = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const days = Math.round((midnight(end) - midnight(now)) / 86_400_000);
+  if (days === 0) return formatTime(hass, end);
+  if (days > 0 && days < 7) return formatWeekdayTime(hass, end);
+  const lang = language(hass) === "nb" ? "nb-NO" : "en-GB";
+  return `${end.toLocaleDateString(lang, { day: "numeric", month: "short" })} ${formatTime(hass, end)}`;
 }

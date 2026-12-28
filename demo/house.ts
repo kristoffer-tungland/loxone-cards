@@ -166,6 +166,7 @@ export class House {
       formatEntityState: this.formatState,
       formatEntityAttributeValue: this.formatAttribute,
       connection: this.connection,
+      services: { loxone: { set_temperature_mode: {}, set_fixed_setpoint: {}, return_to_schedule: {} } },
       callService: this.callService,
       callWS: this.callWS as HomeAssistant["callWS"],
     };
@@ -366,6 +367,9 @@ export class House {
         current_humidity: room === "bathroom" ? 48 : 36,
         hvac_action: temperature < target ? "heating" : "idle",
         is_overridden: false,
+        operating_mode: 0,
+        active_mode: 1,
+        override_until: null,
         demand: 0,
       },
       { ...entry, name: "Room controller" },
@@ -552,7 +556,9 @@ export class House {
         if (service === "set_temperature") this.set(id, state === "off" ? "auto" : state, { temperature: data.temperature, preset_mode: null });
         if (service === "set_preset_mode")
           this.set(id, state === "off" ? "auto" : state, { preset_mode: data.preset_mode, temperature: PRESET_TARGET[String(data.preset_mode)] });
-        if (service === "set_hvac_mode") this.set(id, String(data.hvac_mode), {});
+        if (service === "set_hvac_mode")
+          this.set(id, String(data.hvac_mode), { operating_mode: { auto: 0, heat: 1, off: -1 }[String(data.hvac_mode)] ?? 0, override_until: null });
+        this.applyRoomMode(id, service, data);
         if (service === "turn_on" || service === "turn_off") this.set(id, service === "turn_on" ? "auto" : "off", {});
         this.simulateClimate(id);
         return;
@@ -590,6 +596,21 @@ export class House {
         return;
       default:
         if (service === "turn_on" || service === "turn_off") this.set(id, service === "turn_on" ? "on" : "off");
+    }
+  }
+
+  /** PyLoxone's own services: a mode or a fixed setpoint until a given time. */
+  private applyRoomMode(id: string, service: string, data: Data): void {
+    const until = data.until ?? null;
+    if (service === "set_temperature_mode") {
+      const index = ["comfort", "eco", "building_protection"].indexOf(String(data.mode));
+      const preset_mode = PRESETS[index];
+      this.set(id, "auto", { preset_mode, active_mode: [1, 0, 2][index], temperature: PRESET_TARGET[preset_mode], override_until: until });
+    } else if (service === "set_fixed_setpoint") {
+      const operating_mode = until ? 0 : 3;
+      this.set(id, "auto", { preset_mode: null, active_mode: until ? 56432 : 3, operating_mode, temperature: data.temperature, override_until: until });
+    } else if (service === "return_to_schedule") {
+      this.set(id, "auto", { preset_mode: PRESETS[0], active_mode: 1, operating_mode: 0, temperature: PRESET_TARGET[PRESETS[0]], override_until: null });
     }
   }
 
