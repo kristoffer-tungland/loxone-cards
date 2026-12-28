@@ -332,6 +332,26 @@ controls: false            # optional, full layout: down and up on every row
 extra_button: shade        # optional, tile and row: shade, sun, stop or none
 ```
 
+## Activity log
+
+| The button at the top right | The log |
+|---|---|
+| ![Blinds card with the activity log button](docs/images/activity-log-button.png) | ![Activity log of a room controller: what changed, when and by whom](docs/images/activity-log.png) |
+
+What changed, when and by whom, as in the Loxone app. The clock button is on the **full** layout of the light controller, room controller, blinds, load manager and media player cards, and on a light or blind opened in an overview.
+
+- The Miniserver keeps the log and writes its texts, so they are in the Miniserver's language. It is fetched each time you open it.
+- Needs PyLoxone 0.15.0 or newer and a Loxone entity; otherwise the button is left out.
+- **The log contains user names.** `activity_log: false` removes the button, for example on a wall tablet. It hides the log on that card only; it is no access control.
+- The control card opens the log with a tap, a hold or a button of your own, set in YAML:
+
+```yaml
+type: custom:loxone-control-card
+entity: switch.coffee_machine
+hold_action:
+  action: activity-log
+```
+
 ## Sizes in the sections grid
 
 The cards take the same cells as the built-in cards: the room controller **tile** is 6 columns × 2 rows (120 px, like a tile card with a feature), the **row** 12 columns × 1 row (56 px, like a full-width tile card). The full room controller and the Load Manager card are 12 columns wide; their height follows the content and is rounded up to whole grid rows, so they end on a grid line like the built-in cards. All sizes can be changed in the card's layout settings.

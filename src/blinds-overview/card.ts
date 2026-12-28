@@ -51,6 +51,8 @@ export interface BlindsOverviewCardConfig extends LovelaceCardConfig {
   controls?: boolean;
   /** The third button of a tile or row (default: shade). */
   extra_button?: (typeof EXTRAS)[number];
+  /** Full layout: the button for the activity log in an opened blind (default). */
+  activity_log?: boolean;
 }
 
 type EmbeddedCard = HTMLElement & { hass?: HomeAssistant; back?: () => void; setConfig(config: LovelaceCardConfig): void };
@@ -175,7 +177,7 @@ export class LoxoneBlindsOverviewCard extends LitElement {
   /** The blind's own page inside this card. */
   private _open(member: BlindMember): void {
     const card = document.createElement(BL_CARD_TAG) as EmbeddedCard;
-    card.setConfig({ type: `custom:${BL_CARD_TAG}`, entity: member.entityId, layout: "full", name: member.name });
+    card.setConfig({ type: `custom:${BL_CARD_TAG}`, entity: member.entityId, layout: "full", name: member.name, ...(this._config!.activity_log === false ? { activity_log: false } : {}) });
     card.back = () => (this._detail = null);
     card.hass = this.hass;
     this._detail = card;

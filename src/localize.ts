@@ -2,6 +2,13 @@ import type { HomeAssistant } from "./types";
 
 const STRINGS = {
   en: {
+    al_title: "Activity log",
+    al_close: "Close",
+    al_empty: "No activity yet",
+    al_error: "The activity log could not be loaded",
+    al_today: "Today",
+    al_yesterday: "Yesterday",
+    editor_activity_log: "Show the activity log (contains user names)",
     average_power: "Average power",
     cc_editor_dropdown_scenes: "Scenes in the dropdown",
     editor_scenes_all: "Scenes for all rooms (empty: those without an area)",
@@ -353,6 +360,13 @@ const STRINGS = {
     editor_hours: "Hours of history",
   },
   nb: {
+    al_title: "Aktivitetslogg",
+    al_close: "Lukk",
+    al_empty: "Ingen aktivitet ennå",
+    al_error: "Kunne ikke hente aktivitetsloggen",
+    al_today: "I dag",
+    al_yesterday: "I går",
+    editor_activity_log: "Vis aktivitetsloggen (inneholder brukernavn)",
     average_power: "Snitteffekt",
     cc_editor_dropdown_scenes: "Scener i nedtrekkslisten",
     editor_scenes_all: "Scener for alle rom (tomt: de uten område)",
@@ -783,4 +797,23 @@ export function formatUntil(
   if (days > 0 && days < 7) return formatWeekdayTime(hass, end);
   const lang = language(hass) === "nb" ? "nb-NO" : "en-GB";
   return `${end.toLocaleDateString(lang, { day: "numeric", month: "short" })} ${formatTime(hass, end)}`;
+}
+
+/** A day in a list: "Today", "Yesterday", "Friday 25 December", or with the year when it is another. */
+export function formatDay(
+  hass: Pick<HomeAssistant, "locale" | "language"> | undefined,
+  date: Date,
+  now = new Date(),
+): string {
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (date.toDateString() === now.toDateString()) return localize(hass, "al_today");
+  if (date.toDateString() === yesterday.toDateString()) return localize(hass, "al_yesterday");
+  const nb = language(hass) === "nb";
+  const day = date.toLocaleDateString(nb ? "nb-NO" : "en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+  });
+  return day.charAt(0).toUpperCase() + day.slice(1);
 }

@@ -39,6 +39,7 @@ const schema = (t: (key: StringKey) => string) => [
     },
   },
   { name: "shorten_names", selector: { boolean: {} } },
+  { name: "activity_log", selector: { boolean: {} } },
 ];
 
 const LABELS: Record<string, StringKey> = {
@@ -48,6 +49,7 @@ const LABELS: Record<string, StringKey> = {
   show_loads: "editor_show_loads",
   loads: "editor_loads",
   shorten_names: "editor_shorten_names",
+  activity_log: "editor_activity_log",
 };
 
 /** Visual editor, built on Home Assistant's own `ha-form`. */
@@ -66,7 +68,7 @@ export class LoxoneLoadManagerCardEditor extends LitElement {
 
   protected render() {
     if (!this.hass || !this._config) return nothing;
-    const data = { layout: "full", show_loads: true, loads: "list", shorten_names: true, ...this._config };
+    const data = { layout: "full", show_loads: true, loads: "list", shorten_names: true, activity_log: true, ...this._config };
     return html`
       <ha-form
         .hass=${this.hass}
@@ -83,6 +85,7 @@ export class LoxoneLoadManagerCardEditor extends LitElement {
     ev.stopPropagation();
     const config = { ...ev.detail.value };
     if (!config.title) delete config.title;
+    if (config.activity_log !== false) delete config.activity_log;
     this.dispatchEvent(
       new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }),
     );

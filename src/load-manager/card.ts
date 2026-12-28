@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
+import { ActivityLog, activityLogStyles } from "../activity-log/log";
 import { formatKw, formatNumber, localize } from "../localize";
 import { GridSnapper } from "../grid";
 import { Pager, pagerStyles } from "../pager";
@@ -31,6 +32,8 @@ export interface LoadManagerCardConfig extends LovelaceCardConfig {
   /** `list` (default): every load; `chips`: only those running, as chips. */
   loads?: "list" | "chips";
   shorten_names?: boolean;
+  /** Full layout: the button for the control's activity log (default; needs PyLoxone 0.15.0). */
+  activity_log?: boolean;
 }
 
 const STATUS_KEY: Record<LoadStatus, Parameters<typeof localize>[1]> = {
@@ -52,6 +55,7 @@ export class LoxoneLoadManagerCard extends LitElement {
   hass?: HomeAssistant;
   layout?: string;
   private _config?: LoadManagerCardConfig;
+  private _log = new ActivityLog(this, () => this._logEntity());
   private _grid = new GridSnapper(this);
 
   private _pager = new Pager(this, {
@@ -122,6 +126,7 @@ export class LoxoneLoadManagerCard extends LitElement {
     );
     return (
       old.locale !== this.hass.locale ||
+      old.services !== this.hass.services ||
       this._deviceEntityIds().some((id) => old.states[id] !== this.hass!.states[id]) ||
       ids.some((id) => id && old.states[id] !== this.hass!.states[id])
     );
@@ -141,6 +146,12 @@ export class LoxoneLoadManagerCard extends LitElement {
       device: this._config.device,
       entities: this._config.entities,
     });
+  }
+
+  /** The log is the load manager's, whichever of its values is asked. */
+  private _logEntity(): string | undefined {
+    if (this._config?.activity_log === false) return undefined;
+    return Object.values(this._view()?.entities ?? {}).find((id) => id && this.hass!.states[id]);
   }
 
   private _moreInfo(entityId: string | undefined): void {
@@ -181,6 +192,7 @@ export class LoxoneLoadManagerCard extends LitElement {
           ${view.maxPowerExceeded
             ? html`<div class="chip critical"><span class="long">${t("exceeded")}</span><span class="short">${t("exceeded_short")}</span></div>`
             : nothing}
+          ${this._log.button(title)}
         </div>
 
         <div class="meter">
@@ -237,6 +249,7 @@ export class LoxoneLoadManagerCard extends LitElement {
         </div>
         ${this._pager.template()}
       </ha-card>
+      ${this._log.template()}
     `;
   }
 
@@ -327,6 +340,7 @@ export class LoxoneLoadManagerCard extends LitElement {
 
   static styles = [
     pagerStyles,
+    activityLogStyles,
     css`
     :host {
       --lox-green: var(--success-color, #69c350);

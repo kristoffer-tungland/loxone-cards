@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, svg, type PropertyValues } from "lit";
 
+import { ActivityLog, activityLogStyles } from "../activity-log/log";
 import {
   MOODS_ICON,
   closeMoodMenu,
@@ -44,7 +45,7 @@ import { Templates } from "./templates";
 export const CC_CARD_TAG = "loxone-control-card";
 export const CC_EDITOR_TAG = "loxone-control-card-editor";
 
-/** A Home Assistant action ("more-info", "navigate", "perform-action" …). */
+/** A Home Assistant action ("more-info", "navigate", "perform-action" …), or our own "activity-log". */
 export interface ActionConfig {
   action: string;
   [key: string]: unknown;
@@ -127,6 +128,9 @@ export class LoxoneControlCard extends LitElement {
   private _pending: number | string | null = null;
   private _stepTimer?: number;
   private _clock?: number;
+  /** Whose activity log was asked for. */
+  private _logEntity?: string;
+  private _log = new ActivityLog(this, () => this._logEntity);
   private _press = new TapHold();
   private _rowSize = new RowSize(this);
   private _templates = new Templates(() => this.requestUpdate());
@@ -150,6 +154,7 @@ export class LoxoneControlCard extends LitElement {
     // A change that is not sent yet belongs to the old entity.
     this._dropPending();
     this._drag = null;
+    this._logEntity = undefined;
     this._config = { layout: "tile", ...config };
   }
 
@@ -218,6 +223,15 @@ export class LoxoneControlCard extends LitElement {
     config: { entity?: string; tap_action?: ActionConfig; hold_action?: ActionConfig },
     action: "tap" | "hold",
   ): void {
+    if (config[`${action}_action`]?.action === "activity-log") {
+      this._logEntity = config.entity;
+      if (this._log.available) {
+        this._log.open(String(this.hass!.states[config.entity!]?.attributes.friendly_name ?? config.entity));
+        return;
+      }
+      // No log to show: the entity's own dialog.
+      config = { entity: config.entity, [`${action}_action`]: { action: "more-info" } };
+    }
     this.dispatchEvent(new CustomEvent("hass-action", { detail: { config, action }, bubbles: true, composed: true }));
   }
 
@@ -490,6 +504,7 @@ export class LoxoneControlCard extends LitElement {
             )
           : nothing}
       </ha-card>
+      ${this._log.template()}
     `;
   }
 
@@ -595,6 +610,7 @@ export class LoxoneControlCard extends LitElement {
   }
 
   static styles = [
+    activityLogStyles,
     sliderStyles,
     switchStyles,
     moodStyles,

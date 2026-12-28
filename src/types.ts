@@ -65,6 +65,11 @@ export interface HomeAssistant {
     domain: string,
     service: string,
     data?: Record<string, unknown>,
+    target?: Record<string, unknown>,
+    /** Home Assistant shows an error itself (default). */
+    notifyOnError?: boolean,
+    /** For an action with an answer: `{ response }`. */
+    returnResponse?: boolean,
   ) => Promise<unknown>;
 }
 

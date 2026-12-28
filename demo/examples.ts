@@ -155,6 +155,7 @@ export const PLAYGROUNDS: Playground[] = [
     ],
     examples: [
       { label: "Garage door", config: { type: CONTROL, entity: "cover.garage_door", layout: "tile" } },
+      { label: "Hold for the activity log", config: { type: CONTROL, entity: "switch.coffee_machine", layout: "tile", color: "orange", hold_action: { action: "activity-log" } } },
       { label: "House mode", config: { type: CONTROL, entity: "select.house_mode", layout: "tile", icon: "mdi:home", color: "green" } },
       {
         label: "Switch + fan speed",
@@ -224,6 +225,7 @@ export const PLAYGROUNDS: Playground[] = [
       NAME,
       { key: "mood_source", label: "Moods", type: "select", options: [["effects", "The light's own"], ["scenes", "Home Assistant scenes"]], default: "effects" },
       { key: "show_moods", label: "Show the mood button", type: "boolean", default: true, when: isLayout("tile", "row") },
+      { key: "activity_log", label: "Show the activity log", type: "boolean", default: true, when: isLayout("full") },
     ],
     examples: [
       { label: "Full", config: { type: LIGHT, entity: "light.living_room", layout: "full" } },
@@ -257,6 +259,7 @@ export const PLAYGROUNDS: Playground[] = [
         when: isLayout("full"),
       },
       { key: "mood_chips", label: "Moods for all rooms as chips", type: "boolean", default: false, when: isLayout("full") },
+      { key: "activity_log", label: "Show the activity log", type: "boolean", default: true, when: isLayout("full") },
     ],
     examples: [
       { label: "Rooms", config: { type: OVERVIEW, entity: "light.all_rooms", layout: "full" } },
@@ -277,6 +280,7 @@ export const PLAYGROUNDS: Playground[] = [
       layout(FULL, TILE, ROW),
       NAME,
       { key: "show_insights", label: "Show insights", type: "boolean", default: true, when: isLayout("full") },
+      { key: "activity_log", label: "Show the activity log", type: "boolean", default: true, when: isLayout("full") },
     ],
     examples: [
       {
@@ -310,6 +314,7 @@ export const PLAYGROUNDS: Playground[] = [
       },
       { key: "show_loads", label: "Show loads", type: "boolean", default: true, when: isLayout("full") },
       { key: "shorten_names", label: "Shorten load names", type: "boolean", default: true, when: isLayout("full") },
+      { key: "activity_log", label: "Show the activity log", type: "boolean", default: true, when: isLayout("full") },
     ],
     examples: [
       { label: "Full", config: { type: LOADS, device: LOAD_MANAGER_DEVICE, layout: "full" } },
@@ -371,6 +376,7 @@ export const PLAYGROUNDS: Playground[] = [
       },
       layout(["wide", "Wide"], FULL, TILE, ROW),
       NAME,
+      { key: "activity_log", label: "Show the activity log", type: "boolean", default: true, when: isLayout("full") },
     ],
     examples: [
       { label: "Wide", config: { type: MEDIA, entity: "media_player.living_room", layout: "wide" } },
@@ -407,6 +413,7 @@ export const PLAYGROUNDS: Playground[] = [
         default: "shade",
         when: isLayout("tile", "row"),
       },
+      { key: "activity_log", label: "Show the activity log", type: "boolean", default: true, when: isLayout("full") },
     ],
     examples: [
       { label: "Full", config: { type: BLINDS, entity: "cover.living_room_blinds", layout: "full" } },
@@ -436,6 +443,7 @@ export const PLAYGROUNDS: Playground[] = [
         default: "shade",
         when: isLayout("tile", "row"),
       },
+      { key: "activity_log", label: "Show the activity log", type: "boolean", default: true, when: isLayout("full") },
     ],
     examples: [
       { label: "Full", config: { type: BLINDS_OVERVIEW, entity: "cover.all_blinds", layout: "full" } },
