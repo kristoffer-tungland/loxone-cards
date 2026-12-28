@@ -102,6 +102,8 @@ export class House {
   private queued = false;
   /** Circuits by their controller. */
   private circuits: Record<string, string[]> = {};
+  /** The light saved in a mood, by controller and mood id: the state of every circuit. */
+  private saved: Record<string, Record<number, Array<[string, string, Attributes]>>> = {};
   /** Lights and brightness (0 = off) by scene. */
   private scenes: Record<string, Array<[string, number]>> = {};
   /** Which load scenario runs. */
@@ -128,6 +130,7 @@ export class House {
     this.entities = {};
     this.devices = {};
     this.circuits = {};
+    this.saved = {};
     this.scenario = "normal";
     this.build();
     this.changed();
@@ -170,7 +173,7 @@ export class House {
       formatEntityState: this.formatState,
       formatEntityAttributeValue: this.formatAttribute,
       connection: this.connection,
-      services: { loxone: { set_temperature_mode: {}, set_fixed_setpoint: {}, return_to_schedule: {}, step_cover: {}, quick_shade: {}, enable_sun_automation: {}, disable_sun_automation: {} } },
+      services: { loxone: { set_temperature_mode: {}, set_fixed_setpoint: {}, return_to_schedule: {}, step_cover: {}, quick_shade: {}, enable_sun_automation: {}, disable_sun_automation: {}, add_mood: {}, remove_mood: {}, create_mood: {}, save_mood: {}, rename_mood: {}, delete_mood: {}, move_mood: {}, set_next_mood: {}, set_presence_detection: {} } },
       callService: this.callService,
       callWS: this.callWS as HomeAssistant["callWS"],
     };
@@ -318,6 +321,8 @@ export class House {
     this.device(device, "Lighting controller", "LightControllerV2", room);
     const on = mood !== "Off";
     const level = MOOD_LEVEL[mood] ?? 100;
+    const moods = [...MOODS.slice(0, 4), ...extraMoods].map((name, index) => ({ id: index + 1, name, static: false }));
+    moods.push({ id: 777, name: "All on", static: false }, { id: 778, name: "Off", static: true });
     this.add(
       id,
       on ? "on" : "off",
@@ -326,7 +331,11 @@ export class House {
         supported_color_modes: ["brightness"],
         color_mode: "brightness",
         brightness: on ? Math.round(level * 2.55) : null,
-        effect_list: [...MOODS.slice(0, 4), ...extraMoods, "Off"],
+        effect_list: moods.map(({ name }) => name),
+        moods,
+        active_moods: moods.filter(({ name }) => name === mood).map(({ id }) => id),
+        favorite_moods: moods.filter(({ id }) => id < 777).map(({ id }) => id),
+        presence: 2,
         effect: on ? mood : null,
         selected_scene: mood,
         supported_features: 4,
@@ -559,7 +568,9 @@ export class House {
     if (service === "toggle") service = state === "on" ? "turn_off" : "turn_on";
     switch (domain) {
       case "light":
-        this.applyLight(id, service, data);
+        if (service.endsWith("_mood")) this.applyMood(id, service, data);
+        else if (service === "set_presence_detection") this.set(id, state, { presence: data.enabled ? 2 : 0 });
+        else this.applyLight(id, service, data);
         return;
       case "climate":
         if (service === "set_temperature") this.set(id, state === "off" ? "auto" : state, { temperature: data.temperature, preset_mode: null });
@@ -675,6 +686,41 @@ export class House {
     }
   }
 
+  /** PyLoxone's services for moods. */
+  private applyMood(id: string, service: string, data: Data): void {
+    const { state, attributes: a } = this.states[id];
+    let moods = a.moods as Array<{ id: number; name: string; static: boolean }>;
+    let active = a.active_moods as number[];
+    let favorites = a.favorite_moods as number[];
+    let mood = moods.find((item) => item.id === data.mood_id);
+    if (service === "create_mood") {
+      mood = { id: Math.max(...moods.map((item) => item.id).filter((item) => item < 777)) + 1, name: String(data.name), static: false };
+      moods = [...moods.slice(0, -2), mood, ...moods.slice(-2)];
+      favorites = [...favorites, mood.id];
+    }
+    if (!mood) return;
+    const { id: key } = mood;
+    if (service === "create_mood" || service === "save_mood") {
+      (this.saved[id] ??= {})[key] = this.circuits[id].map((circuit) => [circuit, this.states[circuit].state, { ...this.states[circuit].attributes }]);
+      active = [key];
+    }
+    if (service === "rename_mood") moods = moods.map((item) => (item.id === key ? { ...item, name: String(data.name) } : item));
+    if (service === "delete_mood") {
+      moods = moods.filter((item) => item.id !== key);
+      active = active.filter((item) => item !== key);
+    }
+    if (service === "move_mood") {
+      const moved = mood;
+      moods = moods.filter((item) => item !== moved);
+      moods.splice(Number(data.position), 0, moved);
+    }
+    if (service === "set_next_mood") favorites = [...favorites.filter((item) => item !== key), ...(data.enabled ? [key] : [])];
+    if (service === "add_mood") active = [...active.filter((item) => item !== 778), key];
+    if (service === "remove_mood") active = active.filter((item) => item !== key);
+    const only = active.length === 1 ? (moods.find((item) => item.id === active[0])?.name ?? null) : null;
+    this.set(id, state, { moods, active_moods: active, favorite_moods: favorites, effect_list: moods.map(({ name }) => name), effect: only, selected_scene: only });
+  }
+
   private applyLight(id: string, service: string, data: Data): void {
     const { attributes: a, state } = this.states[id];
     if (Array.isArray(a.entity_id)) {
@@ -688,7 +734,14 @@ export class House {
       const mood = service === "turn_off" ? "Off" : typeof data.effect === "string" ? data.effect : state === "on" ? String(a.effect ?? "Day") : "Day";
       const on = mood !== "Off";
       const level = pct ?? (data.effect || state !== "on" ? (MOOD_LEVEL[mood] ?? 100) : Math.round(Number(a.brightness ?? 255) / 2.55));
-      this.set(id, on ? "on" : "off", { effect: on ? mood : null, selected_scene: mood, brightness: on ? Math.round(level * 2.55) : null });
+      const key = (a.moods as Array<{ id: number; name: string }>).find((item) => item.name === mood)?.id;
+      this.set(id, on ? "on" : "off", { effect: on ? mood : null, selected_scene: mood, brightness: on ? Math.round(level * 2.55) : null, active_moods: key === undefined ? [] : [key] });
+      const saved = data.effect ? this.saved[id]?.[key!] : undefined;
+      if (saved) {
+        for (const [circuit, value, attributes] of saved) this.set(circuit, value, attributes);
+        this.updateGroup();
+        return;
+      }
       for (const circuit of circuits) {
         this.set(circuit, on ? "on" : "off", "brightness" in this.states[circuit].attributes ? { brightness: on ? Math.round(level * 2.55) : null } : {});
       }
@@ -708,11 +761,12 @@ export class House {
       if (controller) {
         const members = this.circuits[controller].map((key) => this.states[key]).filter((item) => item.state === "on");
         const levels = members.map((item) => Number(item.attributes.brightness ?? 255));
-        const old = this.states[controller].attributes;
-        const mood = members.length ? (old.effect ?? "Day") : "Off";
+        // Another light than the mood's: Loxone's manual mood, which has no name.
+        const mood = members.length ? null : "Off";
         this.set(controller, members.length ? "on" : "off", {
-          effect: members.length ? mood : null,
+          effect: null,
           selected_scene: mood,
+          active_moods: members.length ? [] : [778],
           brightness: members.length ? Math.max(...levels) : null,
         });
       }

@@ -20,6 +20,8 @@ import {
   yFromKelvin,
   type LightView,
 } from "./model";
+import { loxoneMoods, shownMoods, type Mood } from "./mood-edit";
+import { MoodEditor, moodEditorStyles } from "./mood-editor";
 import { closeMoodMenu, moodStyles, openMoodMenu, renderMoodButton, renderMoodMenu } from "./moods";
 import { withScenes, type SceneConfig } from "./scenes";
 import { renderSlider, sliderStyles } from "./slider";
@@ -41,12 +43,14 @@ export interface LightControllerCardConfig extends LovelaceCardConfig, SceneConf
   name?: NameConfig;
   /**
    * `tile` (like the Loxone favourites), `row` (like a Loxone room list) or
-   * `full` (the controller's page: moods, and a page with the light circuits).
+   * `full` (the controller's page: brightness, moods and light circuits).
    */
   layout?: "tile" | "row" | "full";
   /** The switch, a dimmer slider, or both. The slider needs a dimmable light. */
   controls?: LightControls;
   show_moods?: boolean;
+  /** Full layout: save the light as a mood and edit the moods (default; needs PyLoxone 0.15.0). */
+  edit_moods?: boolean;
   /** Full layout: `individual` shows only the page of the individual lights. */
   page?: "moods" | "individual";
 }
@@ -73,8 +77,15 @@ export class LoxoneLightControllerCard extends LitElement {
   private _config?: LightControllerCardConfig;
   /** Brightness per light while its slider is dragged, before the light reports back. */
   private _drag: Record<string, number> = {};
-  /** The full layout's page: the moods, or the light circuits. */
-  private _page: "moods" | "circuits" = "moods";
+  /** The full layout's page: the light, all moods to edit, or one of them (or a new one). */
+  private _page: "main" | "edit" | "mood" = "main";
+  /** Where the page for one mood was opened. */
+  private _moodFrom: "main" | "edit" = "main";
+  private _editor = new MoodEditor(
+    this,
+    () => this._config?.entity,
+    () => (this._page = this._moodFrom),
+  );
   /** The circuit whose colour picker is open. */
   private _colorFor: string | null = null;
   /** Hue and saturation while the colour wheel is dragged. */
@@ -90,10 +101,9 @@ export class LoxoneLightControllerCard extends LitElement {
   private _pager = new Pager(this, {
     card: "ha-card.full",
     body: ".full-body",
-    items: ".mood-row, .section-title, .section-sub, .circuit-row",
-    pinned: [".big-status", ".big-light", ".room", ".master"],
-    heading: ".section-title, .section-sub",
-    action: { part: ".footer", render: () => this._renderMore() },
+    items: ".mood-tile, .edit-tile, .edit-option, .section-head, .section-sub, .circuit-row, .presence",
+    pinned: [".edit-field", ".room", ".light-bar"],
+    heading: ".section-head, .section-sub",
   });
 
   static getConfigElement(): HTMLElement {
@@ -119,12 +129,13 @@ export class LoxoneLightControllerCard extends LitElement {
     if (config.entity && !String(config.entity).startsWith("light.")) {
       throw new Error("'entity' must be a light entity");
     }
+    if (config.entity !== this._config?.entity) this._editor.reset();
     this._config = { layout: "tile", controls: "toggle", show_moods: true, ...config };
-    this._page = config.page === "individual" ? "circuits" : "moods";
+    this._page = "main";
   }
 
   getCardSize(): number {
-    if (this._config?.layout === "full") return 8;
+    if (this._config?.layout === "full") return 10;
     return this._config?.layout === "row" ? 1 : 2;
   }
 
@@ -141,6 +152,7 @@ export class LoxoneLightControllerCard extends LitElement {
     super.disconnectedCallback();
     this._grid.disconnect();
     this._press.cancel();
+    this._page = "main";
     window.clearTimeout(this._stepTimer);
     this._drag = {};
   }
@@ -162,7 +174,7 @@ export class LoxoneLightControllerCard extends LitElement {
     if (!changed.has("hass") || changed.size > 1) return true;
     const old = changed.get("hass") as HomeAssistant | undefined;
     const id = this._config?.entity;
-    if (!old || !id || !this.hass || old.locale !== this.hass.locale || old.themes !== this.hass.themes) return true;
+    if (!old || !id || !this.hass || old.locale !== this.hass.locale || old.themes !== this.hass.themes || old.services !== this.hass.services) return true;
     // The full page also shows the circuits.
     const ids = this._config?.layout === "full" ? [id, ...findCircuits(this.hass, id)] : [id];
     if (this._config?.mood_source === "scenes") {
@@ -351,7 +363,7 @@ export class LoxoneLightControllerCard extends LitElement {
     return html`
       <ha-card class="full ${view.on ? "on" : ""}" @pointerdown=${this._pager.pointerdown} @pointerup=${this._pager.pointerup} @click=${this._pager.click}>
         <div class="full-body">
-          ${this._page === "circuits" ? this._renderCircuitsPage(view, name) : this._renderMoodsPage(view, name)}
+          ${this._renderPage(view, name)}
         </div>
         ${this._renderColorPopover()}
         ${this._pager.template()}
@@ -359,79 +371,188 @@ export class LoxoneLightControllerCard extends LitElement {
     `;
   }
 
-  /** Moods page: the light button, the master brightness and the moods. */
-  private _renderMoodsPage(view: LightView, name: string) {
-    const circuits = findCircuits(this.hass!, view.entityId);
+  private _renderPage(view: LightView, name: string) {
+    if (this._canEdit && this._page === "edit") return this._renderEditPage(name);
+    if (this._canEdit && this._page === "mood") return this._renderMoodPage(view, name);
+    return this._config!.page === "individual" ? this._renderIndividual(view, name) : this._renderMain(view, name);
+  }
+
+  /** The moods can be edited: Loxone's own, on a controller, with PyLoxone's actions for it. */
+  private get _canEdit(): boolean {
+    return this._config!.edit_moods !== false && this._config!.mood_source !== "scenes" && this._editor.moods !== null;
+  }
+
+  private _editMood(mood: Mood | null): void {
+    this._moodFrom = this._page === "edit" ? "edit" : "main";
+    this._editor.start(mood);
+    this._page = "mood";
+  }
+
+  private _leave(page: "main" | "edit"): void {
+    this._editor.start();
+    this._page = page;
+  }
+
+  private _back(back: () => void, icon = "mdi:chevron-left", label = this._t("lc_back")) {
+    return html`<button class="back" aria-label=${label} @click=${back}><ha-icon icon=${icon}></ha-icon></button>`;
+  }
+
+  private _renderEditPage(name: string) {
     return html`
-      <div class="room" @click=${() => this._moreInfo()}>${name}</div>
-      <button
-        class="big-light ${view.on ? "on" : ""}"
-        role="switch"
-        aria-checked=${view.on ? "true" : "false"}
-        aria-label=${name}
-        ?disabled=${!view.available}
-        @click=${() => this._toggle(view)}
-      >
-        <ha-state-icon class="icon ${view.on ? "on" : ""}" .hass=${this.hass} .stateObj=${view.stateObj}></ha-state-icon>
-      </button>
-      <div class="big-status">${this._status(view, false)}</div>
-      ${view.dimmable ? this._renderMaster(view) : nothing}
-      ${view.moods.length
-        ? html`<div class="mood-list" role="listbox" aria-label=${this._t("lc_moods")}>
-            ${view.moods.map((mood) => {
-              const selected = mood === view.mood;
-              return html`<button
-                class="mood-row ${selected ? "selected" : ""}"
-                role="option"
-                aria-selected=${selected ? "true" : "false"}
-                ?disabled=${!view.available}
-                @click=${() => this._selectMood(view, mood)}
-              >
-                <span class="radio">${selected ? html`<ha-icon icon="mdi:check"></ha-icon>` : nothing}</span>
-                <span class="mood-name">${mood}</span>
-              </button>`;
-            })}
-          </div>`
-        : nothing}
-      ${circuits.length
-        ? html`<div class="footer">
-            ${this._renderMore()}
-          </div>`
-        : nothing}
+      <div class="page-head">
+        ${this._back(() => (this._page = "main"))}
+        <div class="page-text">
+          <span class="page-title">${this._t("le_edit")}</span>
+          <span class="page-value">${name}</span>
+        </div>
+      </div>
+      ${this._editor.renderAll((mood) => this._editMood(mood))}
     `;
   }
 
-  private _renderMore() {
-    return html`<button class="more" @click=${() => (this._page = "circuits")}>
-      ${this._t("lc_circuits_open")}<ha-icon icon="mdi:chevron-right"></ha-icon>
-    </button>`;
-  }
-
-  /** Circuits page: the master brightness in the bar with the back button, and every light circuit. */
-  private _renderCircuitsPage(view: LightView, name: string) {
-    const ids = findCircuits(this.hass!, view.entityId);
-    const names = circuitNames(this.hass!, ids);
-    const mood = view.mood ?? "";
-    const { value, on } = this._master(view);
-    const back = this._config!.page === "individual" ? this.back : () => (this._page = "moods");
+  /** One mood: its name and, as the moods hold the light of the room, the light circuits. */
+  private _renderMoodPage(view: LightView, name: string) {
     return html`
       <div class="page-head">
-        ${back
-          ? html`<button class="back" aria-label=${this._t("lc_back")} @click=${() => back()}>
-              <ha-icon icon="mdi:chevron-left"></ha-icon>
+        ${this._back(() => this._leave(this._moodFrom), "mdi:close", this._t("le_cancel"))}
+        <div class="page-text">
+          <span class="page-title">${this._t(this._editor.mood ? "le_edit_mood" : "le_new")}</span>
+          <span class="page-value">${name}</span>
+        </div>
+        ${this._editor.renderSave()}
+      </div>
+      ${this._editor.renderOne(view.on, (mood) => this._selectMood(view, mood.name))}
+      ${this._renderCircuits(view, html`<div class="section-sub">${this._t("le_circuits_hint")}</div>`)}
+    `;
+  }
+
+  /** The controller's page, as in the Loxone app: brightness, moods, light circuits and presence. */
+  private _renderMain(view: LightView, name: string) {
+    return html`
+      <div class="room">
+        ${this.back ? this._back(this.back) : nothing}
+        <button class="room-name" @click=${() => this._moreInfo()}>${name}</button>
+      </div>
+      <div class="light-bar">
+        <button
+          class="power ${view.on ? "on" : ""}"
+          role="switch"
+          aria-checked=${view.on ? "true" : "false"}
+          aria-label=${name}
+          ?disabled=${!view.available}
+          @click=${() => this._toggle(view)}
+        >
+          <ha-icon icon="mdi:power"></ha-icon>
+        </button>
+        ${view.dimmable ? this._renderMaster(view) : nothing}
+      </div>
+      ${this._renderMoods(view)} ${this._renderCircuits(view)} ${this._renderPresence(view)}
+    `;
+  }
+
+  /** Loxone's own moods by id when PyLoxone tells them, else the names it offers. */
+  private _renderMoods(view: LightView) {
+    const own = view.scenes ? null : loxoneMoods(this.hass!, view.entityId);
+    if (!view.moods.length) return nothing;
+    const canEdit = this._canEdit;
+    const { saved } = this._editor;
+    const several = (own?.filter((mood) => mood.active).length ?? 0) > 1;
+    const tiles = own
+      ? shownMoods(canEdit ? (this._editor.moods ?? own) : own).map((mood) => this._renderMood(view, mood.name, mood.active, mood, several))
+      : view.moods.map((mood) => this._renderMood(view, mood, mood === view.mood));
+    return html`<div class="section-head">
+        <span class="section-title">${this._t("lc_moods")}</span>
+        ${saved ? this._renderSaved(saved) : nothing}
+        ${canEdit
+          ? html`<button class="more" aria-label=${this._t("le_edit")} @click=${() => this._leave("edit")}>
+              <ha-icon icon="mdi:tune-variant"></ha-icon>${this._t("le_edit_short")}
             </button>`
           : nothing}
+      </div>
+      <div class="mood-grid" role="group" aria-label=${this._t("lc_moods")}>${tiles}</div>`;
+  }
+
+  private _renderSaved(mood: string) {
+    return html`<span class="saved" role="status">${localize(this.hass, "le_saved", { mood })}</span>`;
+  }
+
+  /** A mood to choose; its corner button mixes it into the active ones, or takes it out. */
+  private _renderMood(view: LightView, name: string, active: boolean, mood?: Mood, several = false) {
+    const mix = mood && view.on && (!active || several);
+    const label = `${this._t(active ? "lc_mood_remove" : "lc_mood_add")}: ${name}`;
+    const icon = this.hass!.states[view.scenes?.get(name) ?? ""]?.attributes.icon;
+    return html`<div class="mood-tile ${active ? "selected" : ""}">
+      <button class="mood-pick" aria-pressed=${active ? "true" : "false"} ?disabled=${!view.available} @click=${() => this._selectMood(view, name)}>
+        <ha-icon icon=${typeof icon === "string" ? icon : active ? "mdi:lightbulb-on" : "mdi:lightbulb-on-outline"}></ha-icon>
+        <span class="mood-name">${name}</span>
+      </button>
+      ${mix
+        ? html`<button
+            class="mood-mix"
+            aria-label=${label}
+            title=${label}
+            ?disabled=${!view.available}
+            @click=${() => {
+              this._dropStep(view.entityId);
+              this._loxone(active ? "remove_mood" : "add_mood", { mood_id: mood.id });
+            }}
+          >
+            <ha-icon icon=${active ? "mdi:minus" : "mdi:plus"}></ha-icon>
+          </button>`
+        : nothing}
+    </div>`;
+  }
+
+  /** An action of PyLoxone; Home Assistant shows its errors itself. */
+  private _loxone(service: string, data: Record<string, unknown>): void {
+    this.hass?.callService?.("loxone", service, { entity_id: this._config!.entity, ...data })?.catch(() => undefined);
+  }
+
+  /** The light circuits in one box; `sub` stands under the title. */
+  private _renderCircuits(view: LightView, sub: unknown = nothing, action: unknown = nothing) {
+    const ids = findCircuits(this.hass!, view.entityId);
+    if (!ids.length) return nothing;
+    const names = circuitNames(this.hass!, ids);
+    return html`<div class="section-head"><span class="section-title">${this._t("lc_circuits")}</span>${action}</div>
+      ${sub}
+      <div class="circuits">${ids.map((id, i) => this._renderCircuit(id, names[i]))}</div>`;
+  }
+
+  /** Whether the controller follows its presence detectors: bit 2 of PyLoxone's `presence`. */
+  private _renderPresence(view: LightView) {
+    const { presence } = view.stateObj.attributes;
+    if (typeof presence !== "number" || !this.hass!.services?.loxone?.set_presence_detection) return nothing;
+    const on = (presence & 2) !== 0;
+    const label = this._t("lc_presence");
+    return html`<div class="presence">
+      <ha-icon icon="mdi:motion-sensor"></ha-icon><span>${label}</span>
+      ${this._switchFor(on, view.available, () => this._loxone("set_presence_detection", { enabled: !on }), label)}
+    </div>`;
+  }
+
+  /** Only the individual lights: the master brightness in the bar with the back button, and the light circuits. */
+  private _renderIndividual(view: LightView, name: string) {
+    const { value, on } = this._master(view);
+    const { saved } = this._editor;
+    const save = saved
+      ? this._renderSaved(saved)
+      : this._canEdit
+        ? html`<button class="more" @click=${() => this._editMood(null)}><ha-icon icon="mdi:plus"></ha-icon>${this._t("le_save_as")}</button>`
+        : nothing;
+    return html`
+      <div class="page-head">
+        ${this.back ? this._back(this.back) : nothing}
         <div class="page-text">
           <span class="page-title">${name}</span>
           <span class="page-value">${!on ? this._t("lc_off") : value !== null ? `${value} %` : this._t("lc_on")}</span>
         </div>
         ${view.dimmable ? this._renderMasterSlider(view) : nothing}
       </div>
-      ${ids.length
-        ? html`<div class="section-title">${this._t("lc_circuits")}</div>
-            ${view.mood ? html`<div class="section-sub">${localize(this.hass, "lc_circuits_mood", { mood })}</div>` : nothing}
-            <div class="circuits">${ids.map((id, i) => this._renderCircuit(id, names[i]))}</div>`
-        : nothing}
+      ${this._renderCircuits(
+        view,
+        view.mood ? html`<div class="section-sub">${localize(this.hass, "lc_circuits_mood", { mood: view.mood })}</div>` : nothing,
+        save,
+      )}
     `;
   }
 
@@ -469,7 +590,7 @@ export class LoxoneLightControllerCard extends LitElement {
     return this._sliderFor(view.entityId, view.brightness, this._master(view).on, view.available, this._t("lc_master"));
   }
 
-  /** Master brightness on the moods page: a named box with its value, the slider between two suns that step it. */
+  /** The master brightness: its value between two suns that step it. Drag anywhere between them. */
   private _renderMaster(view: LightView) {
     const { value, on } = this._master(view);
     const sun = (direction: 1 | -1) => html`<button
@@ -480,41 +601,52 @@ export class LoxoneLightControllerCard extends LitElement {
     >
       <ha-icon icon="mdi:white-balance-sunny"></ha-icon>
     </button>`;
-    return html`<div class="circuit master">
-      <div class="circuit-head">
-        <span class="circuit-name">${this._t("lc_master")}</span>
-        <span class="circuit-value">${on && value !== null ? `${value} %` : this._t("lc_off")}</span>
+    return html`<div class="master">
+      ${sun(-1)}
+      <div class="master-value">
+        ${this._renderMasterSlider(view)}
+        <span>${on && value !== null ? `${value} %` : this._t("lc_off")}</span>
       </div>
-      <div class="sun-slider">${sun(-1)}${this._renderMasterSlider(view)}${sun(1)}</div>
+      ${sun(1)}
     </div>`;
   }
 
-  /** A circuit, laid out like the row card: icon, name over status, slider and switch. */
+  /** A light circuit: its name and brightness over the slider, or its switch. */
   private _renderCircuit(entityId: string, name: string) {
     const circuit = buildLightView(this.hass!, entityId);
     if (!circuit) return nothing;
     const value = this._drag[entityId] ?? circuit.brightness;
-    const status = !circuit.on ? this._t("lc_off") : value !== null ? `${value} %` : this._t("lc_on");
+    const on = circuit.on || this._drag[entityId] > 0;
+    const status = !on ? this._t("lc_off") : value !== null ? `${value} %` : this._t("lc_on");
     const colour = circuit.color.hs || circuit.color.temp;
-    // A colour light shows its colour button where other circuits show their icon.
-    return html`<div class="circuit-row" @click=${() => this._moreInfo(entityId)}>
-      ${colour
-        ? this._renderSwatch(circuit, name)
-        : html`<ha-state-icon class="icon ${circuit.on ? "on" : ""}" .hass=${this.hass} .stateObj=${circuit.stateObj}></ha-state-icon>`}
-      <div class="text">
-        <span class="name">${name}</span>
-        <span class="status">${status}</span>
+    return html`<div class="circuit-row ${circuit.dimmable ? "" : "switched"}">
+      <div class="circuit-head">
+        ${colour ? this._renderSwatch(circuit, name) : nothing}
+        <button class="circuit-name" @click=${() => this._moreInfo(entityId)}>${name}</button>
+        ${circuit.dimmable
+          ? html`<span class="circuit-value">${circuit.available ? status : this._t("lo_unavailable")}</span>`
+          : this._switchFor(circuit.on, circuit.available, () => this._callCircuit(circuit.on ? "turn_off" : "turn_on", {}, entityId), name)}
       </div>
-      <div class="controls">
-        ${circuit.dimmable ? this._sliderFor(entityId, circuit.brightness, circuit.on, circuit.available) : nothing}
-        ${this._switchFor(
-          circuit.on,
-          circuit.available,
-          () => this._call(circuit.on ? "turn_off" : "turn_on", {}, entityId),
-          name,
-        )}
-      </div>
+      ${circuit.dimmable
+        ? renderSlider({
+            value: value ?? 0,
+            on,
+            available: circuit.available,
+            label: `${name}: ${this._t("lc_brightness")}`,
+            drag: (pct) => (this._drag = { ...this._drag, [entityId]: pct }),
+            release: (service, data) => {
+              this._endDrag(entityId);
+              this._callCircuit(service, data, entityId);
+            },
+          })
+        : nothing}
     </div>`;
+  }
+
+  /** A change to one light; on the page for a mood it is what the mood shall hold. */
+  private _callCircuit(service: string, data: Record<string, unknown>, entityId: string): void {
+    this._call(service, data, entityId);
+    if (this._page === "mood") this._editor.touched();
   }
 
 
@@ -626,7 +758,7 @@ export class LoxoneLightControllerCard extends LitElement {
       @pointerup=${(ev: PointerEvent) => {
         const value = this._wheelAt(ev);
         this._wheel = null;
-        this._call("turn_on", { hs_color: value }, circuit.entityId);
+        this._callCircuit("turn_on", { hs_color: value }, circuit.entityId);
       }}
     >
       ${hs
@@ -659,7 +791,7 @@ export class LoxoneLightControllerCard extends LitElement {
       @pointerup=${(ev: PointerEvent) => {
         const value = this._whiteAt(ev, minKelvin, maxKelvin);
         this._kelvin = null;
-        this._call("turn_on", { color_temp_kelvin: value }, circuit.entityId);
+        this._callCircuit("turn_on", { color_temp_kelvin: value }, circuit.entityId);
       }}
     >
       ${y !== null
@@ -682,6 +814,7 @@ export class LoxoneLightControllerCard extends LitElement {
     sliderStyles,
     switchStyles,
     moodStyles,
+    moodEditorStyles,
     css`
     :host {
       display: block;
@@ -812,121 +945,255 @@ export class LoxoneLightControllerCard extends LitElement {
     .full {
       cursor: default;
       padding: 16px;
-      /* Mood rows and circuit rows share one height. */
-      --lx-row-height: 56px;
-      --lx-green: #69c350;
       --lx-surface-2: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
     }
-    .full .room {
-      text-align: center;
-      font-size: 0.9em;
-      color: var(--secondary-text-color);
-      cursor: pointer;
-    }
-    .big-light {
-      all: unset;
-      box-sizing: border-box;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 88px;
-      height: 88px;
-      margin: 12px auto 0;
-      border-radius: 50%;
-      background: var(--lx-surface);
-      cursor: pointer;
-    }
-    .big-light .icon {
-      --mdc-icon-size: 40px;
-    }
-    /* On pages: the status beside the button, to leave room for the brightness. */
-    :host([paged]) .big-light {
-      display: inline-flex;
-      width: var(--size);
-      height: var(--size);
-      margin: 6px 0;
-      vertical-align: top;
-    }
-    :host([paged]) .big-light .icon {
-      --mdc-icon-size: calc(var(--size) / 2);
-    }
-    :host([paged]) .room {
-      margin-bottom: 4px;
-    }
-    :host([paged]) .full-body {
-      --size: clamp(44px, calc(var(--pager-room) * 0.22), 64px);
-      text-align: center;
-    }
-    :host([paged]) .full-body > * {
-      text-align: initial;
-    }
-    :host([paged]) .full-body > .room {
-      text-align: center;
-    }
-    :host([paged]) .big-status {
-      display: inline-flex;
-      align-items: center;
-      height: var(--size);
-      margin: 6px 0 6px 12px;
-      vertical-align: top;
-    }
-    .big-light:focus-visible,
-    .mood-row:focus-visible,
-    .more:focus-visible,
-    .back:focus-visible,
-    .dot:focus-visible {
-      outline: 2px solid var(--primary-color);
-    }
-    .big-status {
-      text-align: center;
-      margin: 10px 0 14px;
-      font-weight: 600;
-      color: var(--primary-text-color);
-    }
-    .mood-list {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      margin-top: 12px;
-    }
-    .mood-row {
-      all: unset;
-      box-sizing: border-box;
+    .room {
       display: flex;
       align-items: center;
       gap: 10px;
-      height: var(--lx-row-height);
-      padding: 0 14px;
-      border-radius: 10px;
-      background: var(--lx-surface-2);
+      margin-bottom: 14px;
+    }
+    .room-name {
+      all: unset;
+      min-width: 0;
+      font-size: 1.3em;
+      font-weight: 700;
       color: var(--primary-text-color);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
       cursor: pointer;
     }
-    .mood-row.selected {
-      font-weight: 600;
+    /* The switch, and the master brightness between two suns. */
+    .light-bar {
+      display: flex;
+      gap: 8px;
+      height: 56px;
     }
-    .radio {
-      flex: none;
-      width: 20px;
-      height: 20px;
+    .power,
+    .master {
       box-sizing: border-box;
-      border-radius: 50%;
-      border: 1.5px solid var(--secondary-text-color);
+      border-radius: 12px;
+      background: var(--lx-surface-2);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary-text-color) 7%, transparent);
+    }
+    .power {
+      all: unset;
+      box-sizing: border-box;
+      flex: none;
+      width: 68px;
+      border-radius: 12px;
+      background: var(--lx-surface-2);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary-text-color) 7%, transparent);
       display: flex;
       align-items: center;
       justify-content: center;
-      --mdc-icon-size: 14px;
+      color: var(--secondary-text-color);
+      cursor: pointer;
     }
-    .mood-row.selected .radio {
-      border-color: var(--lx-green);
-      color: var(--lx-green);
+    .power.on {
+      color: var(--lx-light);
     }
-    .footer {
+    .power:only-child {
+      flex: 1;
+    }
+    .master {
+      flex: 1;
+      min-width: 0;
       display: flex;
-      justify-content: flex-end;
-      margin-top: 10px;
+      overflow: hidden;
+    }
+    .master-value {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.15em;
+      font-weight: 700;
+      color: var(--primary-text-color);
+    }
+    .master-value > span {
+      position: relative;
+      pointer-events: none;
+    }
+    /* The whole field is the slider, with a faint fill. */
+    .master-value .slider {
+      position: absolute;
+      inset: 0;
+      height: auto;
+      border-radius: 0;
+      background: none;
+    }
+    .master-value .slider-fill {
+      width: calc(100% * var(--value) / 100);
+      border-radius: 0;
+      background: color-mix(in srgb, var(--lx-light) 22%, transparent);
+    }
+    .master-value .slider-grip {
+      display: none;
+    }
+    .sun {
+      all: unset;
+      box-sizing: border-box;
+      flex: none;
+      width: 52px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: var(--primary-text-color);
+      --mdc-icon-size: 18px;
+    }
+    .sun.big {
+      --mdc-icon-size: 26px;
+    }
+    .sun:active:not(:disabled) {
+      color: var(--lx-light);
+    }
+    .full button:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    .power:focus-visible,
+    .sun:focus-visible,
+    .room-name:focus-visible,
+    .mood-pick:focus-visible,
+    .mood-mix:focus-visible,
+    .circuit-name:focus-visible,
+    .more:focus-visible,
+    .back:focus-visible {
+      outline: 2px solid var(--primary-color);
+      outline-offset: -2px;
+    }
+
+    /* Moods: two tiles beside each other on a phone, more on a wider card. */
+    .mood-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(max(104px, 28%), 1fr));
+      gap: 8px;
+    }
+    .mood-tile {
+      position: relative;
+      min-width: 0;
+      height: 104px;
+      border-radius: 14px;
+      background: var(--lx-surface-2);
+      color: var(--primary-text-color);
+    }
+    .mood-tile.selected {
+      background: color-mix(in srgb, var(--lx-light) 26%, transparent);
+    }
+    .mood-pick {
+      all: unset;
+      box-sizing: border-box;
+      width: 100%;
+      height: 100%;
+      padding: 0 10px;
+      border-radius: inherit;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      --mdc-icon-size: 32px;
+    }
+    .mood-tile.selected ha-icon {
+      color: var(--lx-light);
+    }
+    .mood-name {
+      max-width: 100%;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mood-mix {
+      all: unset;
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: var(--lx-control-bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      --mdc-icon-size: 18px;
+    }
+    /* On pages the tiles are lower, the icon beside the name. */
+    :host([paged]) .mood-tile {
+      height: 56px;
+    }
+    :host([paged]) .mood-pick {
+      flex-direction: row;
+      justify-content: flex-start;
+      padding-right: 44px;
+      --mdc-icon-size: 24px;
+    }
+    :host([paged]) .mood-mix {
+      top: 12px;
+    }
+    :host([paged]) .room {
+      margin-bottom: 8px;
+    }
+    :host([paged]) .light-bar {
+      height: 48px;
+    }
+
+    /* A light on a light theme needs a darker yellow to be seen. */
+    :host([light-theme]) .mood-tile.selected ha-icon,
+    :host([light-theme]) .power.on {
+      color: color-mix(in srgb, var(--lx-light) 70%, #7a4a00);
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 36px;
+      padding: 12px 2px 4px;
+    }
+    .section-title {
+      flex: 1 0 auto;
+      font-size: 0.85em;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      color: var(--secondary-text-color);
+    }
+    .section-sub {
+      font-size: 0.85em;
+      color: var(--secondary-text-color);
+      margin: 0 2px 8px;
+    }
+    .saved {
+      min-width: 0;
+      font-size: 0.85em;
+      color: var(--secondary-text-color);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .more,
+    .back {
+      all: unset;
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      color: var(--primary-text-color);
+      font-size: 0.9em;
+      font-weight: 600;
+      padding: 8px 4px;
+      border-radius: 8px;
+      --mdc-icon-size: 20px;
+    }
     .back {
       all: unset;
       display: inline-flex;
@@ -947,6 +1214,7 @@ export class LoxoneLightControllerCard extends LitElement {
       justify-content: center;
       border-radius: 50%;
       background: var(--lx-surface);
+      --mdc-icon-size: 24px;
     }
     .page-head {
       display: flex;
@@ -958,13 +1226,14 @@ export class LoxoneLightControllerCard extends LitElement {
       flex: none;
     }
     .page-text {
-      flex: 0 1 auto;
+      flex: 1 1 auto;
       min-width: 0;
       display: flex;
       flex-direction: column;
     }
     /* Beside the slider a long name is cut off, not the slider. */
     .page-text:has(+ .slider) {
+      flex-grow: 0;
       max-width: 35%;
     }
     .page-title {
@@ -982,46 +1251,97 @@ export class LoxoneLightControllerCard extends LitElement {
     .page-head .slider {
       margin-left: 4px;
     }
-    .section-title {
-      margin-top: 18px;
-      font-weight: 700;
-      color: var(--primary-text-color);
-    }
-    .section-sub {
-      font-size: 0.85em;
-      color: var(--secondary-text-color);
-      margin-bottom: 8px;
-    }
-    /* All circuit rows share one set of columns, so their sliders line up:
-       icon, name (up to 120 px), slider (at least 64 px), switch. */
+    /* The circuits in one box: a name with its value over a thin slider with a round knob. */
     .circuits {
-      display: grid;
-      grid-template-columns: auto fit-content(120px) minmax(64px, 1fr) auto;
-      row-gap: 6px;
+      padding: 6px 14px;
+      border-radius: 14px;
+      background: var(--lx-surface-2);
+    }
+    /* On pages: no empty box where all rows are on another page. */
+    .circuits:not(:has(.circuit-row:not([paged-out]))) {
+      display: none;
     }
     .circuit-row {
-      grid-column: 1 / -1;
-      display: grid;
-      grid-template-columns: subgrid;
+      padding: 6px 0;
+    }
+    .circuit-head {
+      display: flex;
       align-items: center;
-      gap: 12px;
-      height: var(--lx-row-height);
-      box-sizing: border-box;
-      padding: 0 8px 0 14px;
-      border-radius: 10px;
-      background: var(--lx-surface-2);
+      gap: 10px;
+      min-height: 28px;
+    }
+    .circuit-name {
+      all: unset;
+      flex: 1;
+      min-width: 0;
+      color: var(--primary-text-color);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
       cursor: pointer;
     }
-    .circuit-row .slider {
-      grid-column: 3;
+    .circuit-value {
+      font-size: 0.9em;
+      color: var(--secondary-text-color);
+      font-variant-numeric: tabular-nums;
     }
-    .circuit-row .switch {
-      grid-column: 4;
+    .circuits .slider {
+      height: 32px;
+      background: none;
+      border-radius: 0;
+      --grip-space: 20px;
     }
+    .circuits .slider::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 14px;
+      height: 4px;
+      border-radius: 2px;
+      background: color-mix(in srgb, var(--primary-text-color) 16%, transparent);
+    }
+    .circuits .slider .slider-fill {
+      display: block;
+      inset: 14px auto auto 0;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--primary-text-color);
+    }
+    .circuits .slider .slider-grip {
+      display: block;
+      top: 6px;
+      left: calc((100% - var(--grip-space)) * var(--value) / 100);
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--primary-text-color);
+    }
+    .circuits .slider:not(.on) .slider-fill {
+      display: none;
+    }
+    .circuits .slider:not(.on) .slider-grip {
+      background: var(--secondary-text-color);
+    }
+    .presence {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 12px;
+      padding: 8px 8px 8px 14px;
+      border-radius: 14px;
+      background: var(--lx-surface-2);
+      color: var(--primary-text-color);
+    }
+    .presence span:not(.knob) {
+      flex: 1;
+      min-width: 0;
+    }
+
     /* Colour button: the light's colour in a ring, a hollow ring when off. */
-    /* In the icon's place, the same size as the icon. */
     .swatch {
       all: unset;
+      flex: none;
       box-sizing: border-box;
       width: 26px;
       height: 26px;
@@ -1120,118 +1440,6 @@ export class LoxoneLightControllerCard extends LitElement {
     .mode-switch:focus-visible {
       outline: 2px solid var(--primary-color);
     }
-    .circuit-row .text {
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
-    }
-    .circuit-row .controls {
-      display: contents;
-    }
-    .circuit-row .slider {
-      justify-self: end;
-      width: 100%;
-      max-width: 140px;
-    }
-
-    .circuit {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      padding: 12px 14px;
-      border-radius: 12px;
-      background: var(--lx-surface-2);
-    }
-    .circuit-head {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-height: 28px;
-    }
-    .circuit .icon.small {
-      --mdc-icon-size: 22px;
-      cursor: pointer;
-    }
-    .circuit-name {
-      flex: 1;
-      min-width: 0;
-      color: var(--primary-text-color);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      cursor: pointer;
-    }
-    :host([paged]) .master .circuit-head {
-      min-height: 20px;
-      margin-top: -2px;
-    }
-    :host([paged]) .circuit.master {
-      padding-top: 8px;
-      padding-bottom: 8px;
-    }
-    .master .circuit-name {
-      cursor: default;
-    }
-    .circuit-value {
-      font-size: 0.85em;
-      color: var(--secondary-text-color);
-    }
-    /* The round switch of a circuit, yellow when on. */
-    .dot {
-      all: unset;
-      flex: none;
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
-      background: var(--lx-surface);
-      box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--primary-text-color) 30%, transparent);
-      cursor: pointer;
-    }
-    .dot.on {
-      background: var(--lx-light);
-      box-shadow: none;
-    }
-    .sun-slider {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      color: var(--secondary-text-color);
-    }
-    .sun-slider .sun {
-      all: unset;
-      box-sizing: border-box;
-      flex: none;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      /* Room for a finger, without moving the icon. */
-      width: 36px;
-      height: 40px;
-      margin: 0 -9px;
-      border-radius: 10px;
-      cursor: pointer;
-      --mdc-icon-size: 18px;
-    }
-    .sun-slider .sun.big {
-      margin: 0 -5px;
-    }
-    .sun-slider .sun:active:not(:disabled) {
-      color: var(--lx-light);
-    }
-    .sun-slider .sun:focus-visible {
-      outline: 2px solid var(--primary-color);
-    }
-    .sun-slider .sun:disabled {
-      opacity: 0.4;
-      cursor: default;
-    }
-    .sun-slider .sun.big {
-      --mdc-icon-size: 26px;
-    }
-    .sun-slider .slider {
-      flex: 1;
-    }
-
     .missing {
       padding: 16px;
       color: var(--secondary-text-color);
