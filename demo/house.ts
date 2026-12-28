@@ -655,11 +655,11 @@ export class House {
         else this.applyLight(id, service, data);
         return;
       case "climate":
-        if (service === "set_temperature") this.set(id, state === "off" ? "auto" : state, { temperature: data.temperature, preset_mode: null });
+        if (service === "set_temperature") this.set(id, state === "off" ? "auto" : state, { temperature: data.temperature, preset_mode: null, is_overridden: true });
         if (service === "set_preset_mode")
-          this.set(id, state === "off" ? "auto" : state, { preset_mode: data.preset_mode, temperature: presetTarget(String(data.preset_mode), a) });
+          this.set(id, state === "off" ? "auto" : state, { preset_mode: data.preset_mode, temperature: presetTarget(String(data.preset_mode), a), is_overridden: true });
         if (service === "set_hvac_mode")
-          this.set(id, String(data.hvac_mode), { operating_mode: { auto: 0, heat: 1, off: -1 }[String(data.hvac_mode)] ?? 0, override_until: null });
+          this.set(id, String(data.hvac_mode), { operating_mode: { auto: 0, heat: 1, off: -1 }[String(data.hvac_mode)] ?? 0, override_until: null, is_overridden: false });
         this.applyRoomMode(id, service, data);
         if (service === "turn_on" || service === "turn_off") this.set(id, service === "turn_on" ? "auto" : "off", {});
         this.simulateClimate(id);
@@ -730,7 +730,7 @@ export class House {
       const operating_mode = until ? 0 : 3;
       this.set(id, "auto", { preset_mode: null, active_mode: until ? 56432 : 3, operating_mode, temperature: data.temperature, override_until: until });
     } else if (service === "return_to_schedule") {
-      this.set(id, "auto", { preset_mode: PRESETS[0], active_mode: 1, operating_mode: 0, temperature: presetTarget(PRESETS[0], a), override_until: null });
+      this.set(id, "auto", { preset_mode: PRESETS[0], active_mode: 1, operating_mode: 0, temperature: presetTarget(PRESETS[0], a), override_until: null, is_overridden: false });
     }
   }
 

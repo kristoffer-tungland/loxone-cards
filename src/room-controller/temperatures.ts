@@ -65,11 +65,35 @@ function temperatureOf(setting: Setting, values: StoredValues): number | null {
   return comfort === undefined ? null : comfort + setting.comfort.sign * value;
 }
 
-export function temperatureRows(values: StoredValues): TemperatureRow[] {
-  return SETTINGS.flatMap((setting) => {
+/**
+ * As the app: a room that only heats has no comfort and eco temperature for
+ * cooling (and the other way round), but always both protections.
+ */
+export function temperatureRows(values: StoredValues, hvacModes: string[] = []): TemperatureRow[] {
+  const heats = hvacModes.includes("heat");
+  const cools = hvacModes.includes("cool");
+  const used = (setting: Setting) =>
+    setting.key.endsWith("_protection") || heats === cools || (setting.group === "heating" ? heats : cools);
+  return SETTINGS.filter(used).flatMap((setting) => {
     const temperature = temperatureOf(setting, values);
     return temperature === null ? [] : [{ key: setting.key, group: setting.group, temperature }];
   });
+}
+
+/** The range a mode keeps the room in; an end the room does not have is null. */
+export function modeRange(
+  mode: "comfort" | "eco" | "building_protection",
+  rows: TemperatureRow[],
+): { min: number | null; max: number | null } {
+  const [low, high] = (
+    {
+      comfort: ["comfort_heating", "comfort_cooling"],
+      eco: ["eco_heating_offset", "eco_cooling_offset"],
+      building_protection: ["frost_protection", "heat_protection"],
+    } as const
+  )[mode];
+  const find = (key: TemperatureKey) => rows.find((row) => row.key === key)?.temperature ?? null;
+  return { min: find(low), max: find(high) };
 }
 
 /** PyLoxone 0.15.0 and newer can change the stored temperatures. */

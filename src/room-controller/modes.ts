@@ -1,9 +1,11 @@
 /**
- * The room controller's mode menu: comfort, eco, building protection or a
- * fixed setpoint until a time of your choice, and back to the schedule. It only
+ * The room controller's mode menu, as in the Loxone app: the schedule, or
+ * comfort, eco, building protection or a fixed setpoint until a time of your
+ * choice. It only
  * tells the card what was chosen (`room-action`); the card sends it.
  *
- * Below them, the temperatures the modes stand for (`temperature-change`).
+ * Its second page sets the temperatures the modes stand for, on the app's
+ * scale (`temperature-change`).
  */
 
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
@@ -20,7 +22,7 @@ import {
   type RunningMode,
 } from "./model";
 
-import { stepStored, temperatureRows, type StoredValues, type TemperatureKey } from "./temperatures";
+import { modeRange, stepStored, temperatureRows, type StoredValues, type TemperatureKey, type TemperatureRow } from "./temperatures";
 
 export const MODES_TAG = "loxone-room-modes";
 
@@ -47,26 +49,27 @@ interface Draft {
   invalid: boolean;
 }
 
-const MODES: Record<RunningMode, { label: StringKey; icon: string; tone: string }> = {
-  comfort: { label: "rm_comfort", icon: "mdi:check-circle", tone: "ok" },
-  eco: { label: "rm_eco", icon: "mdi:leaf", tone: "" },
-  building_protection: { label: "rm_protection", icon: "mdi:shield-home", tone: "protect" },
-  fixed: { label: "lx_fixed", icon: "mdi:thermometer-lines", tone: "fixed" },
+const MODES: Record<RunningMode, { label: StringKey; text: StringKey; icon: string }> = {
+  comfort: { label: "rm_comfort", text: "rm_comfort_text", icon: "mdi:thermometer-lines" },
+  eco: { label: "rm_eco", text: "rm_eco_text", icon: "mdi:leaf" },
+  building_protection: { label: "rm_protection", text: "rm_protection_text", icon: "mdi:shield-outline" },
+  fixed: { label: "lx_fixed", text: "rm_fixed_text", icon: "mdi:circle-double" },
 };
 
-const TEMPERATURES: Record<TemperatureKey, StringKey> = {
-  comfort_heating: "rm_comfort",
-  eco_heating_offset: "rm_eco",
-  frost_protection: "rm_frost",
-  comfort_cooling: "rm_comfort",
-  eco_cooling_offset: "rm_eco",
-  heat_protection: "rm_heat_protection",
-};
+/** The scale from warm to cold; comfort is at the inner end of each half. */
+const SCALE: Array<{ group: "heating" | "cooling"; keys: TemperatureKey[] }> = [
+  { group: "cooling", keys: ["heat_protection", "eco_cooling_offset", "comfort_cooling"] },
+  { group: "heating", keys: ["comfort_heating", "eco_heating_offset", "frost_protection"] },
+];
 
-const GROUPS = [
-  { group: "heating", label: "rm_heating", icon: "mdi:fire" },
-  { group: "cooling", label: "rm_cooling", icon: "mdi:snowflake" },
-] as const;
+const TEMPERATURES: Record<TemperatureKey, { label: StringKey; aria: StringKey; dot?: string }> = {
+  comfort_heating: { label: "rm_comfort", aria: "rm_heating", dot: "comfort" },
+  eco_heating_offset: { label: "rm_eco", aria: "rm_heating", dot: "eco" },
+  frost_protection: { label: "rm_frost", aria: "rm_heating" },
+  comfort_cooling: { label: "rm_comfort", aria: "rm_cooling", dot: "comfort" },
+  eco_cooling_offset: { label: "rm_eco", aria: "rm_cooling", dot: "eco" },
+  heat_protection: { label: "rm_heat_protection", aria: "rm_cooling" },
+};
 
 export class LoxoneRoomModes extends LitElement {
   static properties = {
@@ -76,7 +79,8 @@ export class LoxoneRoomModes extends LitElement {
     temperatures: { attribute: false },
     temperaturesFailed: { attribute: false },
     _draft: { state: true },
-    _temperaturesOpen: { state: true },
+    _page: { state: true },
+    _tile: { state: true },
   };
 
   hass?: HomeAssistant;
@@ -88,10 +92,16 @@ export class LoxoneRoomModes extends LitElement {
   /** The controller did not take the last change. */
   temperaturesFailed = false;
   private _draft: Draft | null = null;
-  private _temperaturesOpen = false;
+  private _page: "modes" | "temperatures" = "modes";
+  /** The temperature whose − / + are open; one at a time, as in the app. */
+  private _tile: TemperatureKey | null = null;
 
   protected updated(changed: PropertyValues): void {
-    if (["_draft", "_temperaturesOpen", "temperaturesFailed"].some((key) => changed.has(key as never))) this.dispatchEvent(new CustomEvent("modes-resized"));
+    if (["_draft", "_page", "_tile", "temperaturesFailed"].some((key) => changed.has(key as never))) this.dispatchEvent(new CustomEvent("modes-resized"));
+    // The button that was pressed is gone with its page.
+    if (changed.get("_page" as never) !== undefined) {
+      this.renderRoot.querySelector<HTMLElement>(this._page === "temperatures" ? ".back" : ".to-temperatures")?.focus();
+    }
   }
 
   private _t(key: StringKey, vars?: Record<string, string | number>): string {
@@ -107,7 +117,6 @@ export class LoxoneRoomModes extends LitElement {
       this._draft = null;
       return;
     }
-    this._temperaturesOpen = false;
     const view = this.view!;
     const running = view.runningMode === mode && (view.until !== null || view.manual);
     this._draft = {
@@ -140,70 +149,129 @@ export class LoxoneRoomModes extends LitElement {
     );
   }
 
+  /** 21.5° and 19°, as the app writes them here. */
+  private _degrees(value: number): string {
+    const rounded = Math.round(value * 10) / 10;
+    return `${formatNumber(this.hass, rounded, Number.isInteger(rounded) ? 0 : 1)}°`;
+  }
+
+  /** "> 21.5°", "< 25°" or "15° – 28°" */
+  private _range(mode: RunningMode, rows: TemperatureRow[]): string {
+    if (mode === "fixed") return "";
+    const { min, max } = modeRange(mode, rows);
+    if (min !== null && max !== null) return ` (${this._degrees(min)}\u00a0–\u00a0${this._degrees(max)})`;
+    if (min !== null) return ` (>\u00a0${this._degrees(min)})`;
+    return max !== null ? ` (<\u00a0${this._degrees(max)})` : "";
+  }
+
   protected render() {
     const view = this.view;
     if (!view) return nothing;
-    const overridden = view.until !== null || view.manual || view.presetModes.includes("schedule");
+    if (this._page === "temperatures" && this.temperatures) return this._renderTemperatures(view, this.temperatures);
+    const rows = temperatureRows(this.temperatures ?? {}, view.hvacModes);
+    const off = view.hvacMode === "off";
     return html`
-      ${([...TIMED_MODES, "fixed"] as RunningMode[]).map((mode) => this._renderMode(view, mode))}
-      ${overridden
-        ? html`<button class="item" @click=${() => this._choose({ service: "return_to_schedule", data: {} })}>
-            <ha-icon icon="mdi:calendar-blank-outline"></ha-icon><span>${this._t("rm_schedule")}</span>
-          </button>`
-        : nothing}
+      <button
+        class="item ${view.onSchedule ? "selected" : ""}"
+        aria-current=${view.onSchedule ? "true" : "false"}
+        ?disabled=${view.onSchedule}
+        @click=${() => this._choose({ service: "return_to_schedule", data: {} })}
+      >
+        <ha-icon icon="mdi:calendar-blank-outline"></ha-icon>
+        ${this._renderText(this._t("rc_schedule"), this._t("rm_schedule_text"))}
+        ${view.onSchedule ? this._renderCurrent() : nothing}
+      </button>
+      ${([...TIMED_MODES, "fixed"] as RunningMode[]).map((mode) => this._renderMode(view, mode, rows))}
       ${this.offerOff && view.hvacModes.includes("off")
         ? html`<button
-            class="item ${view.hvacMode === "off" ? "selected" : ""}"
+            class="item ${off ? "selected" : ""}"
+            aria-current=${off ? "true" : "false"}
             @click=${() => this._choose({ service: "off", data: {} })}
           >
-            <ha-icon icon="mdi:power"></ha-icon><span>${this._t("rc_off")}</span>
+            <ha-icon icon="mdi:power"></ha-icon>${this._renderText(this._t("rc_off"))}
+            ${off ? this._renderCurrent() : nothing}
           </button>`
         : nothing}
-      ${this.temperatures ? this._renderTemperatures(view, this.temperatures) : nothing}
+      ${rows.length
+        ? html`<button
+            class="item to-temperatures"
+            @click=${() => {
+              this._draft = null;
+              this._page = "temperatures";
+            }}
+          >
+            <ha-icon icon="mdi:tune-variant"></ha-icon>${this._renderText(this._t("rm_temperatures"))}
+            <ha-icon icon="mdi:chevron-right"></ha-icon>
+          </button>`
+        : nothing}
     `;
+  }
+
+  private _renderText(title: string, text = "") {
+    return html`<span class="text"><span class="title">${title}</span>${text ? html`<span class="about">${text}</span>` : nothing}</span>`;
+  }
+
+  private _renderCurrent() {
+    return html`<span class="current">${this._t("rm_current")}</span>`;
+  }
+
+  private _renderMode(view: RoomView, mode: RunningMode, rows: TemperatureRow[]) {
+    const { label, text, icon } = MODES[mode];
+    const selected = view.runningMode === mode && !view.onSchedule;
+    const open = this._draft?.mode === mode;
+    const about =
+      selected && view.until !== null
+        ? this._t("rm_until", { time: formatUntil(this.hass, new Date(view.until)) })
+        : selected && view.manual
+          ? this._t("rm_unlimited")
+          : `${this._t(text)}${this._range(mode, rows)}`;
+    return html`<div class="mode">
+      <button
+        class="item ${selected ? "selected" : ""}"
+        aria-expanded=${open ? "true" : "false"}
+        aria-current=${selected ? "true" : "false"}
+        @click=${() => this._toggle(mode)}
+      >
+        <ha-icon icon=${icon}></ha-icon>${this._renderText(this._t(label), about)}
+        ${selected ? this._renderCurrent() : nothing}
+      </button>
+      ${open ? this._renderDraft(view, this._draft!) : nothing}
+    </div>`;
   }
 
   private _renderTemperatures(view: RoomView, values: StoredValues) {
-    const open = this._temperaturesOpen;
-    const rows = temperatureRows(values);
+    const rows = temperatureRows(values, view.hvacModes);
     return html`
-      <div class="divider"></div>
-      <button
-        class="item"
-        aria-expanded=${open ? "true" : "false"}
-        @click=${() => {
-          this._draft = null;
-          this._temperaturesOpen = !open;
-        }}
-      >
-        <ha-icon icon="mdi:tune-variant"></ha-icon><span>${this._t("rm_temperatures")}</span>
-        <ha-icon icon=${open ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
-      </button>
-      ${open
-        ? html`<div class="panel temperatures">
-            ${GROUPS.map(({ group, label, icon }) => {
-              const members = rows.filter((row) => row.group === group);
-              if (!members.length) return nothing;
-              return html`<div class="group ${group}" role="group" aria-label=${this._t(label)}>
-                <div class="group-title"><ha-icon icon=${icon}></ha-icon>${this._t(label)}</div>
-                ${members.map((row) => this._renderTemperature(view, values, row.key, row.temperature))}
-              </div>`;
-            })}
-            ${this.temperaturesFailed
-              ? html`<div class="error" role="alert">${this._t("rm_temperature_failed")}</div>`
-              : html`<div class="hint">${this._t("rm_temperatures_hint")}</div>`}
-          </div>`
-        : nothing}
+      <div class="page-head">
+        <button class="back" aria-label=${this._t("lc_back")} @click=${() => (this._page = "modes")}>
+          <ha-icon icon="mdi:chevron-left"></ha-icon>
+        </button>
+        <span>${this._t("rm_temperatures")}</span>
+      </div>
+      ${SCALE.map(({ group, keys }) => {
+        const members = keys.flatMap((key) => rows.find((row) => row.key === key) ?? []);
+        if (!members.length) return nothing;
+        return html`<div class="scale ${group}">
+          <span class="bar"></span>
+          ${members.map((row) => this._renderTemperature(view, values, row))}
+        </div>`;
+      })}
+      ${this.temperaturesFailed
+        ? html`<div class="error" role="alert">${this._t("rm_temperature_failed")}</div>`
+        : html`<div class="hint">${this._t("rm_temperatures_hint")}</div>`}
     `;
   }
 
-  private _renderTemperature(view: RoomView, values: StoredValues, key: TemperatureKey, temperature: number) {
-    const name = this._t(TEMPERATURES[key]);
+  private _renderTemperature(view: RoomView, values: StoredValues, { key, group, temperature }: TemperatureRow) {
+    const { label, aria, dot } = TEMPERATURES[key];
+    const name = this._t(label);
+    const fullName = dot ? `${name}, ${this._t(aria)}` : name;
+    const open = this._tile === key;
     const step = (direction: 1 | -1, icon: string, sign: string) => {
       const value = stepStored(key, values, direction, view);
       return html`<button
         class="step"
-        aria-label=${`${name} ${sign}`}
+        aria-label=${`${fullName} ${sign}`}
         ?disabled=${value === null || value === values[key]}
         @click=${() =>
           this.dispatchEvent(new CustomEvent<TemperatureChange>("temperature-change", { detail: { key, value: value! } }))}
@@ -211,38 +279,19 @@ export class LoxoneRoomModes extends LitElement {
         <ha-icon icon=${icon}></ha-icon>
       </button>`;
     };
-    return html`<div class="line">
-      <span class="name">${name}</span>
-      ${step(-1, "mdi:minus", "−")}
-      <span class="stored">${formatNumber(this.hass, temperature, 1)}°</span>
-      ${step(1, "mdi:plus", "+")}
+    return html`<div class="stop ${dot ?? "protection"}">
+      <span class="tick"></span>
+      <div class="tile">
+        <button class="tile-head" aria-label=${`${fullName} ${this._degrees(temperature)}`} aria-expanded=${open ? "true" : "false"} @click=${() => (this._tile = open ? null : key)}>
+          <span class="stored">
+            ${dot ? html`<ha-icon class=${group} icon=${group === "heating" ? "mdi:fire" : "mdi:snowflake"}></ha-icon>` : nothing}
+            ${this._degrees(temperature)}
+          </span>
+          <span class="kind">${dot ? html`<span class="dot ${dot}"></span>` : nothing}<span>${name}</span></span>
+        </button>
+        ${open ? html`<div class="steps">${step(-1, "mdi:minus", "−")}${step(1, "mdi:plus", "+")}</div>` : nothing}
+      </div>
     </div>`;
-  }
-
-  private _renderMode(view: RoomView, mode: RunningMode) {
-    const { label, icon, tone } = MODES[mode];
-    const selected = view.runningMode === mode;
-    const open = this._draft?.mode === mode;
-    const until = selected
-      ? view.until !== null
-        ? this._t("rm_until", { time: formatUntil(this.hass, new Date(view.until)) })
-        : view.manual
-          ? this._t("rm_unlimited")
-          : ""
-      : "";
-    return html`
-      <button
-        class="item ${selected ? "selected" : ""}"
-        aria-expanded=${open ? "true" : "false"}
-        aria-current=${selected ? "true" : "false"}
-        @click=${() => this._toggle(mode)}
-      >
-        <ha-icon class=${tone} icon=${icon}></ha-icon><span>${this._t(label)}</span>
-        ${until ? html`<span class="until">${until}</span>` : nothing}
-        <ha-icon icon=${open ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
-      </button>
-      ${open ? this._renderDraft(view, this._draft!) : nothing}
-    `;
   }
 
   private _renderDraft(view: RoomView, draft: Draft) {
@@ -295,6 +344,7 @@ export class LoxoneRoomModes extends LitElement {
     :host {
       display: flex;
       flex-direction: column;
+      gap: 6px;
       font-size: 14px;
       font-weight: 400;
       color: var(--primary-text-color);
@@ -310,45 +360,62 @@ export class LoxoneRoomModes extends LitElement {
     .item {
       display: flex;
       align-items: center;
-      gap: 10px;
-      min-height: 42px;
-      padding: 6px 12px;
-      border-radius: 6px;
-      --mdc-icon-size: 20px;
+      gap: 12px;
+      width: 100%;
+      min-height: 46px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: var(--lx-surface);
+      --mdc-icon-size: 22px;
     }
-    .item:hover,
-    .item.selected {
+    .item:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--primary-text-color) 8%, var(--lx-surface));
+    }
+    .item:disabled {
+      cursor: default;
+    }
+    .mode {
+      border-radius: 10px;
       background: var(--lx-surface);
     }
-    .item.selected {
-      font-weight: 600;
+    .mode .item {
+      background: none;
     }
-    .item > span:first-of-type {
+    .text {
       flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
     }
-    .until {
-      font-weight: 400;
+    .selected .title {
+      font-weight: 700;
+    }
+    .about {
       font-size: 0.9em;
+      line-height: 1.3;
       color: var(--secondary-text-color);
+    }
+    .current {
+      flex: none;
+      padding: 7px 10px;
+      border-radius: 7px;
+      background: color-mix(in srgb, var(--lx-green) 26%, transparent);
+      color: color-mix(in srgb, var(--lx-green) 75%, var(--primary-text-color));
+      font-size: 0.75em;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
     }
     ha-icon {
       flex: none;
-      color: var(--secondary-text-color);
-    }
-    ha-icon.ok {
-      color: var(--lx-green);
-    }
-    ha-icon.protect {
-      color: var(--lx-protect);
-    }
-    ha-icon.fixed {
-      color: var(--lx-fixed);
+      color: var(--primary-text-color);
     }
     .panel {
       display: flex;
       flex-direction: column;
       gap: 10px;
-      padding: 10px 12px 12px;
+      padding: 4px 12px 12px;
     }
     .setpoint {
       display: grid;
@@ -369,57 +436,173 @@ export class LoxoneRoomModes extends LitElement {
       align-items: center;
       justify-content: center;
       border-radius: 8px;
-      background: var(--lx-surface);
+      background: color-mix(in srgb, var(--primary-text-color) 9%, transparent);
       --mdc-icon-size: 20px;
     }
     .step:disabled {
       opacity: 0.4;
       cursor: default;
     }
-    /* Apart from the modes: below it are settings, which start nothing. */
-    .divider {
-      margin: 4px 0;
-      border-top: 1px solid var(--divider-color);
+    .page-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 2px 2px 8px;
+      font-size: 1.2em;
+      font-weight: 700;
     }
-    .group {
+    .back {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: var(--lx-surface);
+      --mdc-icon-size: 24px;
+    }
+    /* Comfort and eco to the left of the bar, the protections to the right. */
+    .scale {
+      position: relative;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 10px;
     }
-    .group-title {
+    .scale.cooling {
+      padding: 6px 0 26px;
+    }
+    .scale.heating {
+      padding: 26px 0 6px;
+    }
+    .scale.cooling:has(.comfort) {
+      padding-bottom: 0;
+    }
+    .scale.heating:has(.comfort) {
+      padding-top: 0;
+    }
+    .bar {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: calc(50% - 8px);
+      width: 16px;
+    }
+    .cooling .bar {
+      border-radius: 0 0 8px 8px;
+      background: linear-gradient(to top, var(--lx-cool), color-mix(in srgb, var(--lx-cool) 12%, transparent));
+    }
+    .heating .bar {
+      border-radius: 8px 8px 0 0;
+      background: linear-gradient(to bottom, var(--lx-heat), color-mix(in srgb, var(--lx-heat) 12%, transparent));
+    }
+    /* The dot at the inner end. */
+    .bar::after {
+      content: "";
+      position: absolute;
+      left: 5px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #fff;
+    }
+    .cooling .bar::after {
+      bottom: 5px;
+    }
+    .heating .bar::after {
+      top: 5px;
+    }
+    .stop {
+      position: relative;
+      display: flex;
+    }
+    .stop.protection {
+      justify-content: flex-end;
+    }
+    .tick {
+      position: absolute;
+      top: 50%;
+      left: calc(50% - 3px);
+      width: 6px;
+      height: 3px;
+      margin-top: -1px;
+      border-radius: 2px;
+      background: var(--primary-text-color);
+    }
+    .comfort > .tick {
+      display: none;
+    }
+    .protection > .tick::after {
+      content: "";
+      position: absolute;
+      top: 1px;
+      left: 14px;
+      width: 12px;
+      border-top: 1px solid var(--divider-color);
+    }
+    .tile {
+      box-sizing: border-box;
+      width: calc(50% - 18px);
+      border-radius: 10px;
+      background: var(--lx-surface);
+    }
+    .protection .tile {
+      width: calc(50% - 24px);
+    }
+    .tile-head {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      width: 100%;
+      padding: 9px 10px;
+      border-radius: 10px;
+    }
+    .stored {
       display: flex;
       align-items: center;
       gap: 6px;
-      font-size: 0.85em;
-      font-weight: 600;
-      color: var(--secondary-text-color);
-      --mdc-icon-size: 16px;
+      font-size: 1.2em;
+      font-variant-numeric: tabular-nums;
+      --mdc-icon-size: 18px;
     }
-    .group.heating ha-icon {
+    .stored .heating {
       color: var(--lx-heat);
     }
-    .group.cooling ha-icon {
+    .stored .cooling {
       color: var(--lx-cool);
     }
-    /* Room for "Varmebeskyttelse" on one line. */
-    .temperatures .line {
-      gap: 4px;
+    .kind {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.9em;
+      color: var(--secondary-text-color);
     }
-    .temperatures .name {
-      flex: 1;
-      min-width: 0;
-    }
-    .temperatures .step {
+    .dot {
       flex: none;
-      width: 34px;
+      width: 11px;
+      height: 11px;
+      margin-left: 3px;
+      border-radius: 50%;
     }
-    .temperatures .step ha-icon {
-      color: var(--primary-text-color);
+    .dot.comfort {
+      background: var(--lx-green);
     }
-    .stored {
-      min-width: 42px;
-      text-align: center;
-      font-variant-numeric: tabular-nums;
+    .dot.eco {
+      background: var(--primary-text-color);
+    }
+    .steps {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      padding: 0 8px 8px;
+    }
+    .steps .step {
+      background: color-mix(in srgb, var(--primary-text-color) 9%, transparent);
+    }
+    .hint,
+    .error {
+      padding: 4px 4px 2px;
     }
     .hint {
       font-size: 0.85em;
@@ -433,7 +616,7 @@ export class LoxoneRoomModes extends LitElement {
       flex: 1 1 auto;
       padding: 7px 8px;
       border-radius: 8px;
-      background: var(--lx-surface);
+      background: color-mix(in srgb, var(--primary-text-color) 9%, transparent);
       text-align: center;
       white-space: nowrap;
       font-size: 0.9em;

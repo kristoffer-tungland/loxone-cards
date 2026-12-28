@@ -269,6 +269,16 @@ describe("modes with an end time", () => {
     expect(buildRoomView(hass("None", { operating_mode: -1 }), ID)).toMatchObject({ automatic: false, manual: false });
   });
 
+  it("knows when the schedule runs", () => {
+    const on = (reason: string, climate: Record<string, unknown>) => buildRoomView(hass(reason, climate), ID)!.onSchedule;
+    expect(on("None", { operating_mode: 0 })).toBe(true);
+    expect(on("None", { operating_mode: 0, is_overridden: true })).toBe(false);
+    expect(on("Window Open", { operating_mode: 0 })).toBe(false);
+    expect(on("None", { operating_mode: 0, override_until: new Date(Date.now() + 60_000).toISOString() })).toBe(false);
+    expect(on("None", { operating_mode: 3 })).toBe(false);
+    expect(on("None", {})).toBe(false);
+  });
+
   it("needs PyLoxone's actions, and falls back without them", () => {
     const h = hass("None", { operating_mode: 0 });
     expect(supportsEndTime(h, ID)).toBe(false);

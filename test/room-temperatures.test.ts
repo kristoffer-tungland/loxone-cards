@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   TemperatureChanges,
+  modeRange,
   stepStored,
   storedValues,
   supportsTemperatures,
@@ -44,6 +45,16 @@ describe("stored temperatures", () => {
   it("leaves out what the Miniserver does not report", () => {
     const { comfort_temperature_cool: _, heat_protect_temperature: __, ...older } = ATTRIBUTES;
     expect(temperatureRows(storedValues(older)).map((r) => r.key)).toEqual(["comfort_heating", "eco_heating_offset", "frost_protection"]);
+  });
+
+  it("leaves out comfort and eco for what the room cannot do, as the app", () => {
+    const heating = temperatureRows(storedValues(ATTRIBUTES), ["auto", "off", "heat"]);
+    expect(heating.map((r) => r.key)).toEqual(["comfort_heating", "eco_heating_offset", "frost_protection", "heat_protection"]);
+    expect(modeRange("comfort", heating)).toEqual({ min: 22, max: null });
+    expect(modeRange("building_protection", heating)).toEqual({ min: 7, max: 32 });
+    const both = temperatureRows(storedValues(ATTRIBUTES), ["auto", "off", "heat", "cool", "heat_cool"]);
+    expect(both).toHaveLength(6);
+    expect(modeRange("eco", both)).toEqual({ min: 19, max: 27 });
   });
 
   it("needs the action, a Loxone entity and the values", () => {

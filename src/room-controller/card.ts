@@ -363,6 +363,8 @@ export class LoxoneRoomControllerCard extends LitElement {
     if (!view) return;
     if (action.service === "off") {
       this._call("set_hvac_mode", { hvac_mode: "off" });
+    } else if (action.service === "return_to_schedule" && view.hvacMode === "off") {
+      this._call("set_hvac_mode", { hvac_mode: "auto" });
     } else if (action.service === "return_to_schedule" || view.automatic || (view.manual && !action.data.until)) {
       this._loxone(action);
     } else {
@@ -727,7 +729,7 @@ export class LoxoneRoomControllerCard extends LitElement {
                 @click=${(ev: Event) => (timed ? this._openModePopover(ev) : this._toggleMenu("preset"))}
               >
                 <ha-icon icon="mdi:calendar-blank-outline"></ha-icon>
-                <span>${this._withUntil(view, this._shortMode(mode))}</span>
+                <span>${timed && view.onSchedule ? this._t("rc_schedule") : this._withUntil(view, this._shortMode(mode))}</span>
                 <ha-icon class="chevron" icon=${presetOpen ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
               </button>
               ${this._menuOpen === "preset" && !timed
@@ -977,7 +979,6 @@ export class LoxoneRoomControllerCard extends LitElement {
     }
     .hero {
       display: flex;
-      justify-content: center;
       margin: 2px 0 10px;
       cursor: pointer;
     }
@@ -1411,7 +1412,8 @@ export class LoxoneRoomControllerCard extends LitElement {
       color: var(--primary-text-color);
     }
     .mode-popover.timed {
-      width: 280px;
+      width: 320px;
+      padding: 8px;
       max-width: calc(100vw - 16px);
       max-height: calc(100vh - 16px);
       box-sizing: border-box;
