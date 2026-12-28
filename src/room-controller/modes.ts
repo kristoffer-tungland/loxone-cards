@@ -159,7 +159,7 @@ export class LoxoneRoomModes extends LitElement {
   private _range(mode: RunningMode, rows: TemperatureRow[]): string {
     if (mode === "fixed") return "";
     const { min, max } = modeRange(mode, rows);
-    if (min !== null && max !== null) return ` (${this._degrees(min)}\u00a0–\u00a0${this._degrees(max)})`;
+    if (min !== null && max !== null) return ` (${this._degrees(min)}\u00a0–\u2060\u00a0${this._degrees(max)})`;
     if (min !== null) return ` (>\u00a0${this._degrees(min)})`;
     return max !== null ? ` (<\u00a0${this._degrees(max)})` : "";
   }
