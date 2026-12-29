@@ -13,6 +13,7 @@ import {
   runningMode,
   samplesFromHistory,
   splitTemperature,
+  stepLimit,
   stepTarget,
   supportsEndTime,
   temperatureTrend,
@@ -20,6 +21,7 @@ import {
   tomorrowAt,
   type Sample,
 } from "../src/room-controller/model";
+import { storedValues } from "../src/room-controller/temperatures";
 import type { HassEntityState, HomeAssistant } from "../src/types";
 
 const DEVICE = "dev-bathroom";
@@ -277,6 +279,66 @@ describe("modes with an end time", () => {
     expect(on("None", { operating_mode: 0, override_until: new Date(Date.now() + 60_000).toISOString() })).toBe(false);
     expect(on("None", { operating_mode: 3 })).toBe(false);
     expect(on("None", {})).toBe(false);
+  });
+
+  describe("with heating and cooling", () => {
+    /** As PyLoxone reports it in automatic mode: two limits, no temperature. */
+    const DUAL = {
+      hvac_modes: ["auto", "off", "heat", "cool", "heat_cool"],
+      temperature: null,
+      target_temp_low: 22,
+      target_temp_high: 25,
+      current_temperature: 22.8,
+      operating_mode: 0,
+      active_mode: 1,
+      comfort_temperature: 22,
+      comfort_temperature_cool: 25,
+      absent_min_offset: 3,
+      absent_max_offset: 2,
+      frost_protect_temperature: 7,
+      heat_protect_temperature: 32,
+    };
+    const view = (climate: Record<string, unknown> = {}, options = {}) => buildRoomView(hass("None", { ...DUAL, ...climate }), ID, options)!;
+
+    it("shows the limit the room is at", () => {
+      expect(view()).toMatchObject({ target: 22, limits: { min: 22, max: 25, side: "min" }, activity: "idle" });
+      expect(view({ current_temperature: 24.4 })).toMatchObject({ target: 25, limits: { side: "max" }, activity: "idle" });
+      expect(view({ current_temperature: 24.4, hvac_action: "heating" }).limits!.side).toBe("min");
+      expect(view({ current_temperature: 21.5 })).toMatchObject({ target: 22, activity: "heating" });
+      expect(view({ current_temperature: 25.6 })).toMatchObject({ target: 25, activity: "cooling" });
+      expect(view({ current_temperature: 24.4 }, { side: "min" }).target).toBe(22);
+    });
+
+    it("keeps the single target of a fixed setpoint", () => {
+      const fixed = { temperature: 23, target_temp_low: null, target_temp_high: null, active_mode: 58992 };
+      expect(view(fixed)).toMatchObject({ target: 23, limits: null });
+      expect(buildRoomView({ ...hass("None", DUAL), states: { [ID]: st(ID, "off", DUAL) } }, ID)!.limits).toBeNull();
+    });
+
+    it("takes the limit from the stored temperatures with a single comfort temperature", () => {
+      const single = { target_temp_low: undefined, target_temp_high: undefined };
+      expect(view(single)).toMatchObject({ target: 22, limits: { min: 22, max: null, side: "min" } });
+      expect(view({ ...single, active_mode: 0 }).limits).toMatchObject({ min: 19, max: 27 });
+    });
+
+    it("steps the stored temperature of the running mode", () => {
+      const step = (climate: Record<string, unknown>, direction: 1 | -1) => stepLimit(view(climate), storedValues({ ...DUAL, ...climate }), direction);
+      const eco = { active_mode: 0, target_temp_low: 19, target_temp_high: 27 };
+      expect(step({}, 1)).toEqual({ key: "comfort_heating", value: 22.5 });
+      expect(step({ current_temperature: 24.5 }, -1)).toEqual({ key: "comfort_cooling", value: 24.5 });
+      expect(step({ ...eco, current_temperature: 20 }, 1)).toEqual({ key: "eco_heating_offset", value: 2.5 });
+      expect(step({ ...eco, current_temperature: 26 }, 1)).toEqual({ key: "eco_cooling_offset", value: 2.5 });
+      expect(step({ active_mode: 2, target_temp_low: 7, target_temp_high: 32, current_temperature: 15 }, -1)).toEqual({ key: "frost_protection", value: 6.5 });
+      // The limits never meet.
+      expect(step({ comfort_temperature: 24.5, target_temp_low: 24.5, hvac_action: "heating" }, 1)).toBeNull();
+    });
+
+    it("shows a change before the controller reports it", () => {
+      const stored = { ...storedValues(DUAL), comfort_heating: 23 };
+      expect(view({}, { stored, side: "min" }).limits).toEqual({ min: 23, max: 25, side: "min" });
+      // Eco follows comfort.
+      expect(view({ active_mode: 0, target_temp_low: 19, target_temp_high: 27 }, { stored, side: "min" }).target).toBe(20);
+    });
   });
 
   it("needs PyLoxone's actions, and falls back without them", () => {

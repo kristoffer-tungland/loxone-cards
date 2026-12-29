@@ -29,17 +29,20 @@ import {
   minutesToTarget,
   modeSegments,
   samplesFromHistory,
+  staysApart,
+  stepLimit,
   splitTemperature,
   stepTarget,
   supportsEndTime,
   temperatureTrend,
+  type LimitSide,
   type RoomView,
   type Sample,
 } from "./model";
 // Registers the element, which the types alone do not.
 import "./modes";
 import type { ModesPage, RoomAction, TemperatureChange } from "./modes";
-import { TemperatureChanges, storedValues, supportsTemperatures } from "./temperatures";
+import { TemperatureChanges, storedValues, supportsTemperatures, type StoredValues, type TemperatureKey } from "./temperatures";
 
 export const RC_CARD_TAG = "loxone-room-controller-card";
 export const RC_EDITOR_TAG = "loxone-room-controller-card-editor";
@@ -66,7 +69,11 @@ const REFRESH_MS = 5 * 60 * 1000;
 const SEND_DELAY_MS = 1200;
 /** How long a mode waits for the controller to leave "off" before it is dropped. */
 const WAIT_FOR_AUTO_MS = 10_000;
+/** How long − / + stay on the same limit after a tap. */
+const KEEP_SIDE_MS = 60_000;
 const DAY_MS = 24 * 3_600_000;
+
+const LIMIT_LABELS: Record<LimitSide, StringKey> = { min: "lx_label_min", max: "lx_label_max" };
 
 const REASON_KEYS: Record<string, StringKey> = {
   [OVERRIDE_REASON.presence]: "reason_presence",
@@ -149,6 +156,8 @@ export class LoxoneRoomControllerCard extends LitElement {
   hass?: HomeAssistant;
   private _config?: RoomControllerCardConfig;
   private _pending?: number;
+  /** The limit changed last, kept in view for a while in a room with two. */
+  private _side?: { entity: string; side: LimitSide; expires: number };
   private _samples: Sample[] = [];
   private _energyToday: number | null = null;
   private _menuOpen: "hvac" | "preset" | null = null;
@@ -290,7 +299,15 @@ export class LoxoneRoomControllerCard extends LitElement {
 
   private _view(): RoomView | undefined {
     if (!this.hass || !this._config?.entity) return undefined;
-    return buildRoomView(this.hass, this._config.entity);
+    const entity = this._config.entity;
+    const reported = storedValues(this.hass.states[entity]?.attributes ?? {});
+    const side = this._side?.entity === entity && Date.now() < this._side.expires ? this._side.side : undefined;
+    return buildRoomView(this.hass, entity, { stored: this._temperatures.values(entity, reported), side });
+  }
+
+  /** The stored temperatures as they are shown: with the changes under way. */
+  private _stored(view: RoomView): StoredValues {
+    return this._temperatures.values(view.entityId, storedValues(this.hass!.states[view.entityId].attributes));
   }
 
   /** Samples with the live state appended, so trends follow without a reload. */
@@ -347,9 +364,27 @@ export class LoxoneRoomControllerCard extends LitElement {
     this.hass?.callService?.("climate", service, { entity_id: this._config!.entity, ...data });
   }
 
+  /** What − or + does now: a new stored temperature, a new target, or nothing. */
+  private _step(view: RoomView, direction: 1 | -1): { key: TemperatureKey; value: number } | { target: number } | null {
+    const target = this._pending ?? view.target;
+    if (view.hvacMode === "off" || target === null) return null;
+    // As in the app: the limit of the running mode is stored.
+    if (view.limits && supportsTemperatures(this.hass!, view.entityId)) return stepLimit(view, this._stored(view), direction);
+    const next = stepTarget(view, target + direction * view.step);
+    // Home Assistant takes both limits or none.
+    if (view.limits && (view.limits.min === null || view.limits.max === null || !staysApart(view.limits, next))) return null;
+    return { target: next };
+  }
+
   private _nudge(view: RoomView, direction: 1 | -1): void {
-    const base = this._pending ?? view.target ?? view.current ?? 21;
-    this._pending = stepTarget(view, base + direction * view.step);
+    const step = this._step(view, direction);
+    if (!step) return;
+    if (view.limits) this._side = { entity: view.entityId, side: view.limits.side, expires: Date.now() + KEEP_SIDE_MS };
+    if ("key" in step) {
+      this._temperatures.set(view.entityId, step.key, step.value);
+      return;
+    }
+    this._pending = step.target;
     window.clearTimeout(this._sendTimer);
     this._sendTimer = window.setTimeout(() => {
       const temperature = this._pending;
@@ -359,6 +394,11 @@ export class LoxoneRoomControllerCard extends LitElement {
       // A fixed setpoint with an end keeps its end; Home Assistant's own service would not change it.
       if (live?.runningMode === "fixed" && live.automatic && live.until && supportsEndTime(this.hass!, live.entityId)) {
         this._loxone({ service: "set_fixed_setpoint", data: { temperature, until: new Date(live.until).toISOString() } });
+        return;
+      }
+      if (live?.limits) {
+        const { min, max, side } = live.limits;
+        this._call("set_temperature", { target_temp_low: side === "min" ? temperature : min, target_temp_high: side === "max" ? temperature : max });
         return;
       }
       this._call("set_temperature", { temperature });
@@ -494,7 +534,7 @@ export class LoxoneRoomControllerCard extends LitElement {
   /** The modes with an end time (PyLoxone 0.15.0 and newer), for every layout. */
   private _renderModes(view: RoomView) {
     const temperatures = supportsTemperatures(this.hass!, view.entityId)
-      ? this._temperatures.values(view.entityId, storedValues(this.hass!.states[view.entityId].attributes))
+      ? this._stored(view)
       : undefined;
     return html`<loxone-room-modes
       ?dark=${this.hass?.themes?.darkMode ?? false}
@@ -637,23 +677,29 @@ export class LoxoneRoomControllerCard extends LitElement {
       ? { icon: "mdi:power-plug-off", tone: "critical", text: this._t("rc_load_shedding") }
       : view.windowOpen
         ? { icon: "mdi:window-open-variant", tone: "warning", text: this._t("rc_window") }
-        : this._pending !== undefined
-          ? { icon: "mdi:target", tone: "", text: `→ ${this._temp(target)}` }
+        : this._changing(view)
+          ? { icon: "mdi:target", tone: "", text: `${view.limits ? `${this._t(LIMIT_LABELS[view.limits.side])} ` : ""}→ ${this._temp(target)}` }
           : { icon: this._modeIcon(view, mode), tone: this._modeTone(view, mode), text: this._withUntil(view, mode === null && view.until ? this._t("rm_fixed_short") : this._shortMode(mode)) };
   }
 
+  /** A new target or limit is shown that the controller has yet to report. */
+  private _changing(view: RoomView): boolean {
+    if (this._pending !== undefined) return true;
+    if (!view.limits) return false;
+    const reported = buildRoomView(this.hass!, view.entityId, { side: view.limits.side });
+    return reported?.target !== view.target;
+  }
+
   private _steps(view: RoomView, cls: string) {
-    const off = view.hvacMode === "off";
-    const target = this._pending ?? view.target;
     const stop = (fn: () => void) => (ev: Event) => {
       ev.stopPropagation();
       fn();
     };
     return html`
-      <button class="step ${cls}" ?disabled=${off || target === null} @click=${stop(() => this._nudge(view, -1))} aria-label="−">
+      <button class="step ${cls}" ?disabled=${!this._step(view, -1)} @click=${stop(() => this._nudge(view, -1))} aria-label="−">
         <ha-icon icon="mdi:minus"></ha-icon>
       </button>
-      <button class="step ${cls}" ?disabled=${off || target === null} @click=${stop(() => this._nudge(view, 1))} aria-label="+">
+      <button class="step ${cls}" ?disabled=${!this._step(view, 1)} @click=${stop(() => this._nudge(view, 1))} aria-label="+">
         <ha-icon icon="mdi:plus"></ha-icon>
       </button>
     `;
@@ -827,8 +873,10 @@ export class LoxoneRoomControllerCard extends LitElement {
   private _renderControl(view: RoomView) {
     const off = view.hvacMode === "off";
     const target = this._pending ?? view.target;
-    const label: StringKey =
-      view.hvacAction === "cooling" || view.hvacMode === "cool"
+    const other: LimitSide = view.limits?.side === "min" ? "max" : "min";
+    const label: StringKey = view.limits
+      ? LIMIT_LABELS[view.limits.side]
+      : view.hvacAction === "cooling" || view.hvacMode === "cool"
         ? "lx_label_max"
         : view.hvacMode === "heat" || view.hvacMode === "auto"
           ? "lx_label_min"
@@ -836,14 +884,17 @@ export class LoxoneRoomControllerCard extends LitElement {
     return html`
       <div class="control">
         <div class="setpoint">
-          <button class="step minus" ?disabled=${off || target === null} @click=${() => this._nudge(view, -1)} aria-label="−">
+          <button class="step minus" ?disabled=${!this._step(view, -1)} @click=${() => this._nudge(view, -1)} aria-label="−">
             <ha-icon icon="mdi:minus"></ha-icon>
           </button>
-          <div class="target ${this._pending !== undefined ? "pending" : ""}">
+          <div class="target ${this._changing(view) ? "pending" : ""}">
             ${this._bigTemp(off ? null : target, "temp-target")}
             <span class="target-label">${this._t(label)}</span>
+            ${view.limits && view.limits[other] !== null
+              ? html`<span class="other-limit">${this._t(LIMIT_LABELS[other])} ${this._temp(view.limits[other])}</span>`
+              : nothing}
           </div>
-          <button class="step plus" ?disabled=${off || target === null} @click=${() => this._nudge(view, 1)} aria-label="+">
+          <button class="step plus" ?disabled=${!this._step(view, 1)} @click=${() => this._nudge(view, 1)} aria-label="+">
             <ha-icon icon="mdi:plus"></ha-icon>
           </button>
         </div>
@@ -903,7 +954,9 @@ export class LoxoneRoomControllerCard extends LitElement {
     const windowStart = now - hours * 3_600_000;
     const trend = temperatureTrend(samples, now);
     const target = this._pending ?? view.target;
-    const eta = minutesToTarget(view.current, target, trend);
+    // Between two limits there is nothing to reach.
+    const between = view.limits && view.activity !== "heating" && view.activity !== "cooling";
+    const eta = between ? null : minutesToTarget(view.current, target, trend);
     const share = heatingShare(samples, windowStart, now);
     const covered = samples.length ? Math.round((now - Math.max(samples[0].t, windowStart)) / 60_000) : 0;
     const humidity = humidityLevel(view.humidity);
@@ -938,7 +991,8 @@ export class LoxoneRoomControllerCard extends LitElement {
     }
     if (view.co2 !== null) tiles.push(tile(this._t("lx_co2"), `${Math.round(view.co2)} ppm`, { entity: view.entityId }));
     if (view.comfortTemperature !== null) {
-      const delta = target !== null ? target - view.comfortTemperature : 0;
+      const heatingTarget = view.limits ? view.limits.min : target;
+      const delta = heatingTarget !== null ? heatingTarget - view.comfortTemperature : 0;
       tiles.push(
         tile(this._t("lx_comfort"), this._temp(view.comfortTemperature), {
           hint:
@@ -1319,6 +1373,12 @@ export class LoxoneRoomControllerCard extends LitElement {
       font-weight: 600;
       text-transform: uppercase;
       color: var(--secondary-text-color);
+    }
+    .other-limit {
+      margin-top: 2px;
+      font-size: 0.75em;
+      color: var(--secondary-text-color);
+      white-space: nowrap;
     }
     .day {
       position: relative;

@@ -8,6 +8,7 @@
  */
 
 import type { HassEntityState, HomeAssistant } from "../types";
+import { LIMIT_KEYS, modeRange, stepStored, storedValues, temperatureRows, type StoredValues, type TemperatureKey } from "./temperatures";
 
 export const ROOM_CONTROLLER_MODEL = "RoomControllerV2";
 
@@ -39,7 +40,10 @@ export interface RoomView {
   name: string;
   available: boolean;
   current: number | null;
+  /** The setpoint, or with two limits the one that counts now (`limits.side`). */
   target: number | null;
+  /** Two limits in place of one setpoint: heating below `min`, cooling above `max`. */
+  limits: Limits | null;
   humidity: number | null;
   co2: number | null;
   hvacMode: string | null;
@@ -69,6 +73,60 @@ export interface RoomView {
   onSchedule: boolean;
   /** A manual operating mode: a fixed setpoint without an end. */
   manual: boolean;
+}
+
+export type LimitSide = "min" | "max";
+export interface Limits {
+  min: number | null;
+  max: number | null;
+  side: LimitSide;
+}
+
+/**
+ * The limits of a controller that heats and cools, while a mode runs. PyLoxone
+ * then reports no `temperature` but `target_temp_low` and `target_temp_high`,
+ * and neither when the controller has a single comfort temperature: the lower
+ * limit then comes from the stored temperatures.
+ */
+export function reportedLimits(a: Record<string, unknown>): { min: number | null; max: number | null } | null {
+  if (num(a.temperature) !== null) return null;
+  const min = num(a.target_temp_low);
+  const max = num(a.target_temp_high);
+  if (min !== null || max !== null) return { min, max };
+  const mode = runningMode(num(a.active_mode));
+  if (mode === null || mode === "fixed") return null;
+  const range = modeRange(mode, temperatureRows(storedValues(a)));
+  if (mode === "comfort") range.max = null;
+  return range.min === null && range.max === null ? null : range;
+}
+
+/** The limit the room is at: what the controller works on, else the nearer one. */
+export function limitSide(current: number | null, min: number | null, max: number | null, action: unknown): LimitSide {
+  if (min === null || max === null) return max === null ? "min" : "max";
+  if (action === "heating" || action === "cooling") return action === "cooling" ? "max" : "min";
+  return current !== null && max - current < current - min ? "max" : "min";
+}
+
+/**
+ * The stored temperature behind a limit, one step warmer or colder. Null when
+ * it cannot move: the end of its range, or the other limit.
+ */
+export function stepLimit(
+  view: Pick<RoomView, "limits" | "target" | "runningMode" | "minTemp" | "maxTemp" | "step">,
+  values: StoredValues,
+  direction: 1 | -1,
+): { key: TemperatureKey; value: number } | null {
+  const { limits, runningMode: mode, target } = view;
+  if (!limits || target === null || mode === null || mode === "fixed") return null;
+  if (!staysApart(limits, target + direction * view.step)) return null;
+  const key = LIMIT_KEYS[mode][limits.side];
+  const value = stepStored(key, values, direction, view);
+  return value === null || value === values[key] ? null : { key, value };
+}
+
+/** The limits may not cross. */
+export function staysApart(limits: Limits, value: number): boolean {
+  return limits.side === "min" ? limits.max === null || value < limits.max : limits.min === null || value > limits.min;
 }
 
 /** The modes PyLoxone's `set_temperature_mode` can start until a given time. */
@@ -171,7 +229,15 @@ export function roomName(hass: HomeAssistant, entityId: string): string {
   );
 }
 
-export function buildRoomView(hass: HomeAssistant, entityId: string): RoomView | undefined {
+/**
+ * `stored`: the stored temperatures with changes the controller has yet to
+ * report. `side`: the limit being changed, which stays in view meanwhile.
+ */
+export function buildRoomView(
+  hass: HomeAssistant,
+  entityId: string,
+  { stored, side }: { stored?: StoredValues; side?: LimitSide } = {},
+): RoomView | undefined {
   const state = hass.states[entityId];
   if (!state) return undefined;
   const a = state.attributes;
@@ -181,6 +247,7 @@ export function buildRoomView(hass: HomeAssistant, entityId: string): RoomView |
   const operating = num(a.operating_mode);
   const until = typeof a.override_until === "string" ? Date.parse(a.override_until) : NaN;
   const preset = typeof a.preset_mode === "string" ? a.preset_mode : null;
+  const limits = state.state === "off" ? null : buildLimits(a, stored, side);
   const automatic = operating !== null && operating >= 0 && operating < 3;
   const overridden = Boolean(a.is_overridden) || (reason !== null && reason !== OVERRIDE_REASON.presence);
   return {
@@ -188,7 +255,8 @@ export function buildRoomView(hass: HomeAssistant, entityId: string): RoomView |
     name: roomName(hass, entityId),
     available: state.state !== "unavailable" && state.state !== "unknown",
     current: num(a.current_temperature),
-    target: num(a.temperature),
+    target: limits ? limits[limits.side] : num(a.temperature),
+    limits,
     humidity: num(a.current_humidity),
     co2: num(a.co2),
     hvacMode: state.state,
@@ -215,6 +283,23 @@ export function buildRoomView(hass: HomeAssistant, entityId: string): RoomView |
   };
 }
 
+function buildLimits(a: Record<string, unknown>, stored?: StoredValues, side?: LimitSide): Limits | null {
+  const limits = reportedLimits(a);
+  if (!limits) return null;
+  const { min, max } = limits;
+  const held = side && limits[side] !== null ? side : limitSide(num(a.current_temperature), min, max, a.hvac_action);
+  const mode = runningMode(num(a.active_mode));
+  if (!stored || mode === null || mode === "fixed") return { min, max, side: held };
+  // Move each limit as far as its stored temperature has been moved.
+  const before = modeRange(mode, temperatureRows(storedValues(a)));
+  const after = modeRange(mode, temperatureRows(stored));
+  const moved = (end: LimitSide) => {
+    const [value, from, to] = [limits[end], before[end], after[end]];
+    return value === null || from === null || to === null ? value : Number((value + to - from).toFixed(2));
+  };
+  return { min: moved("min"), max: moved("max"), side: held };
+}
+
 /**
  * The Loxone app shows "Heating" while the room is below its target in a
  * heating mode, also when the integration reports the controller as idle.
@@ -228,6 +313,12 @@ export function activity(
   if (a.hvac_action === "cooling") return "cooling";
   const current = num(a.current_temperature);
   const target = num(a.temperature);
+  const limits = reportedLimits(a);
+  if (limits && current !== null) {
+    if (hvacMode !== "cool" && limits.min !== null && current < limits.min - 0.05) return "heating";
+    if (hvacMode !== "heat" && limits.max !== null && current > limits.max + 0.05) return "cooling";
+    return "idle";
+  }
   // Home Assistant does not record `hvac_modes` in the history; without the
   // list, "auto" is taken to heat (the Loxone room controllers heat by default).
   const modes = Array.isArray(a.hvac_modes) ? (a.hvac_modes as string[]) : null;

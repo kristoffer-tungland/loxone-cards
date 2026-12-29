@@ -35,6 +35,15 @@ const presetTarget = (preset: string, a: Attributes): number => {
   if (preset === PRESETS[0]) return comfort;
   return preset === PRESETS[1] ? comfort - Number(a.absent_min_offset) : Number(a.frost_protect_temperature);
 };
+/** A room that also cools has two limits in place of one target while a mode runs, as in PyLoxone. */
+const withLimits = (a: Attributes): Attributes => {
+  if (!Array.isArray(a.hvac_modes) || !a.hvac_modes.includes("cool")) return a;
+  const preset = a.preset_mode;
+  if (typeof preset !== "string") return { ...a, target_temp_low: null, target_temp_high: null };
+  const cool = Number(a.comfort_temperature_cool);
+  const high = preset === PRESETS[0] ? cool : preset === PRESETS[1] ? cool + Number(a.absent_max_offset) : Number(a.heat_protect_temperature);
+  return { ...a, temperature: null, target_temp_low: presetTarget(preset, a), target_temp_high: high };
+};
 /** The attribute behind each `setting` of `set_temperature_setting`. */
 const TEMPERATURE_ATTRIBUTES: Record<string, string> = {
   comfort_heating: "comfort_temperature",
@@ -224,7 +233,7 @@ export class House {
   }
 
   setHeating(climate: string, heating: boolean): void {
-    const target = Number(this.states[climate].attributes.temperature ?? 22);
+    const target = Number(this.states[climate].attributes.temperature ?? this.states[climate].attributes.target_temp_low ?? 22);
     this.set(climate, "auto", { current_temperature: heating ? target - 1.8 : target + 0.2 });
   }
 
@@ -443,9 +452,9 @@ export class House {
     this.add(
       climate,
       "auto",
-      {
+      withLimits({
         friendly_name: `${name} heating`,
-        hvac_modes: ["auto", "off", "heat"],
+        hvac_modes: room === "living_room" ? ["auto", "off", "heat", "cool", "heat_cool"] : ["auto", "off", "heat"],
         min_temp: 5,
         max_temp: 40,
         target_temp_step: 0.5,
@@ -466,7 +475,7 @@ export class House {
         absent_max_offset: 2,
         frost_protect_temperature: 7,
         heat_protect_temperature: 32,
-      },
+      }),
       { ...entry, name: "Room controller" },
     );
     this.add(`sensor.${room}_override_reason`, "None", { friendly_name: "Override reason", device_class: "enum", options: ["None", "Presence", "Window Open", "Comfort Override", "Load shedding"] }, entry);
@@ -563,11 +572,12 @@ export class House {
   private simulateClimate(id: string): void {
     const { state, attributes: a } = this.states[id];
     const current = Number(a.current_temperature);
-    const target = Number(a.temperature);
+    const target = Number(a.temperature ?? a.target_temp_low);
+    const max = Number(a.target_temp_high ?? target + 0.2);
     const shedding = this.states[`${id.replace("climate.", "sensor.")}_override_reason`]?.state === "Load shedding";
     const heating = state !== "off" && !shedding && current < target - 0.05;
     // Slow enough to watch: a tenth of a degree every few seconds.
-    const step = this.tick % 4 ? 0 : heating ? 0.1 : current > target + 0.2 ? -0.1 : 0;
+    const step = this.tick % 4 ? 0 : heating ? 0.1 : current > max ? -0.1 : 0;
     const action = state === "off" ? "off" : heating ? "heating" : "idle";
     if (step || action !== a.hvac_action) {
       this.set(id, state, { current_temperature: round1(current + step), hvac_action: action });
@@ -611,7 +621,7 @@ export class House {
       [id]: {
         ...old,
         state,
-        attributes: { ...old.attributes, ...attributes },
+        attributes: withLimits({ ...old.attributes, ...attributes }),
         last_changed: old.state === state ? old.last_changed : now,
         last_updated: now,
       },
