@@ -61,6 +61,8 @@ const px = (minutes: number) => (minutes / 60) * HOUR;
 const GAP = 4;
 /** A shorter block has no room for its temperature. */
 const LABEL_MINUTES = 40;
+/** A shorter one has room for one line: both temperatures beside each other. */
+const LINES_MINUTES = 90;
 
 export class LoxoneRoomSchedule extends LitElement {
   static properties = {
@@ -189,7 +191,7 @@ export class LoxoneRoomSchedule extends LitElement {
     };
     const chosen = !edits && this._chosen?.day === day && this._chosen.from === span.from;
     return html`<button
-      class="block ${chosen ? "chosen" : ""}"
+      class="block ${chosen ? "chosen" : ""} ${span.to - span.from < LINES_MINUTES ? "short" : ""}"
       style=${`top: ${px(span.from)}px; height: ${px(span.to - span.from)}px; background: ${periodColor(span)}`}
       aria-pressed=${edits ? nothing : chosen ? "true" : "false"}
       aria-label=${`${this._name(day)} ${this._text(span)}${edits ? `, ${localize(this.hass, entry ? "rs_edit" : "rs_new")}` : ""}`}
@@ -326,6 +328,18 @@ export class LoxoneRoomSchedule extends LitElement {
       font-weight: 700;
       text-shadow: 0 0 2px rgba(0, 0, 0, 0.45);
       --mdc-icon-size: 16px;
+    }
+    .short {
+      padding: 5px 4px;
+    }
+    .short .limits {
+      flex-direction: row;
+      gap: 4px;
+    }
+    .short .limit {
+      gap: 0;
+      font-size: 11.5px;
+      --mdc-icon-size: 12px;
     }
     .now {
       position: absolute;
