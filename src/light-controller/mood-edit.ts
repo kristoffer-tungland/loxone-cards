@@ -62,6 +62,17 @@ export function shownMoods(moods: Mood[]): Mood[] {
   return moods.some((mood) => mood.hidden === false) ? moods.filter((mood) => !mood.hidden || mood.active) : moods;
 }
 
+/** Moods in view before "See all", as in the app. */
+export const FEW_MOODS = 4;
+
+/** The first moods; an active one from behind "See all" takes the last place. */
+export function fewMoods<T>(moods: T[], active: (mood: T) => boolean): T[] {
+  const few = moods.slice(0, FEW_MOODS);
+  const behind = moods.slice(FEW_MOODS).find(active);
+  if (behind !== undefined && !active(few[FEW_MOODS - 1])) few[FEW_MOODS - 1] = behind;
+  return few;
+}
+
 /**
  * The place in Loxone's own list, which also has "Off", for a mood that shall
  * stand at `index` among the moods without it.

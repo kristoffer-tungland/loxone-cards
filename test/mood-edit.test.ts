@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyChange, listPosition, loxoneMoods, moodCall, nameProblem, sameMoods, shownMoods } from "../src/light-controller/mood-edit";
+import { applyChange, fewMoods, listPosition, loxoneMoods, moodCall, nameProblem, sameMoods, shownMoods } from "../src/light-controller/mood-edit";
 import type { HomeAssistant } from "../src/types";
 
 const ID = "light.living";
@@ -55,6 +55,21 @@ describe("moods by id", () => {
     expect(shown({ active_moods: [777] })).toEqual(["Morning", "Day", "Night", "All on"]);
     expect(shown({ favorite_moods: null })).toHaveLength(4);
     expect(shown({ favorite_moods: [] })).toHaveLength(4);
+  });
+});
+
+describe("moods before See all", () => {
+  const few = (active: number[]) => fewMoods([1, 2, 3, 4, 5, 6], (mood) => active.includes(mood));
+  it("are the first four", () => {
+    expect(few([])).toEqual([1, 2, 3, 4]);
+    expect(few([2])).toEqual([1, 2, 3, 4]);
+    expect(fewMoods([1, 2], () => true)).toEqual([1, 2]);
+  });
+  it("give the fourth place to an active one from behind", () => {
+    expect(few([6])).toEqual([1, 2, 3, 6]);
+    expect(few([2, 5, 6])).toEqual([1, 2, 3, 5]);
+    // The fourth is active itself: it stays.
+    expect(few([4, 6])).toEqual([1, 2, 3, 4]);
   });
 });
 
