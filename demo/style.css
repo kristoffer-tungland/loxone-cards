@@ -115,6 +115,8 @@ nav {
   gap: 4px;
   overflow-x: auto;
   flex: 1;
+  /* There is more to scroll to. */
+  mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
   scrollbar-width: none;
 }
 nav a {
@@ -232,6 +234,15 @@ section > p {
 .chip[aria-pressed="true"] {
   border-color: var(--brand);
   background: color-mix(in srgb, var(--brand) 16%, transparent);
+}
+.all-cards {
+  margin: 18px 0 0;
+}
+a.chip {
+  display: inline-flex;
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
 }
 .dialog-chip {
   display: inline-flex;

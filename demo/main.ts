@@ -463,6 +463,9 @@ render(
           This is a simulated house, running in your browser. Switch, dim and drag: the cards are the real ones, only the house
           is made up.
         </p>
+        <div class="chips all-cards" role="group" aria-label="All cards">
+          ${PLAYGROUNDS.map((item) => html`<a class="chip" href=${`#${item.id}`}>${item.title}</a>`)}
+        </div>
       </header>
       <div class="house"></div>
       <div class="house-bar">

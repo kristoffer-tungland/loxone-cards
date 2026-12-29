@@ -497,8 +497,12 @@ export const HOUSE: Config[][] = [
   [
     { type: OVERVIEW, entity: "light.all_rooms", layout: "full", show_moods: true },
     { type: LIGHT, entity: "light.living_room", layout: "row", controls: "slider" },
+    { type: BLINDS_OVERVIEW, entity: "cover.all_blinds", layout: "full" },
   ],
-  [{ type: ROOM, entity: "climate.bathroom", layout: "full", heating_power: "sensor.bathroom_heating_power" }],
+  [
+    { type: ROOM, entity: "climate.bathroom", layout: "full", heating_power: "sensor.bathroom_heating_power" },
+    { type: MEDIA, entity: "media_player.living_room", layout: "wide" },
+  ],
   [
     { type: CONTROL, entity: "cover.garage_door", layout: "tile" },
     { type: CONTROL, entity: "select.house_mode", layout: "tile", icon: "mdi:home", color: "green" },
@@ -509,6 +513,6 @@ export const HOUSE: Config[][] = [
     { type: CONTROL, entity: "sensor.water_meter", layout: "row", color: "blue", state_content: ["state", "total"] },
     { type: CONTROL, entity: "switch.coffee_machine", layout: "row", color: "orange" },
     { type: BLINDS, entity: "cover.living_room_blinds", layout: "row" },
-    { type: MEDIA, entity: "media_player.living_room", layout: "wide" },
+    { type: GATE, entity: "cover.driveway_gate" },
   ],
 ];
