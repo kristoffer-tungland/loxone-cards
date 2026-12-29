@@ -28,6 +28,9 @@ export interface Span extends Period {
   to: number;
 }
 
+/** A period as it is stored, for one operating mode. */
+export type Entry = Span & { day: number };
+
 export interface Schedule {
   /** The operating mode that applies now. */
   active: number | null;
@@ -35,7 +38,7 @@ export interface Schedule {
   modes: Array<{ id: number; name: string }>;
   /** Outside the entries. */
   fallback: Period;
-  entries: Array<Span & { day: number }>;
+  entries: Entry[];
 }
 
 /** Loxone's operating modes for Monday (3) to Sunday (9). */
@@ -91,6 +94,23 @@ export function daySpans(schedule: Schedule, day: number): Span[] {
     at = Math.max(at, entry.to);
   }
   add(at, DAY_MINUTES, schedule.fallback);
+  return spans;
+}
+
+/** The same day with every stored period by itself, and `entry` null in the gaps. */
+export function dayEntries(schedule: Schedule, day: number): Array<Span & { entry: Entry | null }> {
+  const spans: Array<Span & { entry: Entry | null }> = [];
+  let at = 0;
+  const gap = (to: number) => {
+    if (to > at) spans.push({ ...schedule.fallback, from: at, to, entry: null });
+  };
+  for (const entry of schedule.entries.filter((e) => e.day === day).sort((a, b) => a.from - b.from)) {
+    gap(entry.from);
+    const from = Math.max(at, entry.from);
+    if (entry.to > from) spans.push({ ...entry, from, entry });
+    at = Math.max(at, entry.to);
+  }
+  gap(DAY_MINUTES);
   return spans;
 }
 

@@ -1,7 +1,8 @@
 /**
  * The schedule page of the room controller, a calendar as in the Loxone app:
  * a column for each operating mode with the hours down the side, scrolled to
- * the one that applies now. Read only.
+ * the one that applies now. A tap on a block shows its times, or opens the form
+ * (`edit-entry`) where PyLoxone can change the schedule.
  */
 
 import { LitElement, css, html, nothing, unsafeCSS } from "lit";
@@ -9,12 +10,13 @@ import { LitElement, css, html, nothing, unsafeCSS } from "lit";
 import { formatNumber, formatWeekday, localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
 import type { RunningMode } from "./model";
-import { DAY_MINUTES, daySpans, isWeekday, periodLimits, scheduleDays, type Period, type Schedule, type Span } from "./schedule";
+import { DAY_MINUTES, dayEntries, daySpans, isWeekday, periodLimits, scheduleDays, type Entry, type Period, type Schedule, type Span } from "./schedule";
+import { editEntry, editableDays, newEntry, type EntryEdit } from "./schedule-edit";
 import type { TemperatureRow } from "./temperatures";
 
 export const SCHEDULE_TAG = "loxone-room-schedule";
 
-const LABELS: Record<RunningMode, StringKey> = {
+export const MODE_LABELS: Record<RunningMode, StringKey> = {
   comfort: "rm_comfort",
   eco: "rm_eco",
   building_protection: "rm_protection",
@@ -32,13 +34,25 @@ export const periodColor = ({ mode }: Period): string => (mode ? COLORS[mode] : 
 
 /** "Comfort", or "Fixed 22.5°". */
 export function periodLabel(hass: HomeAssistant | undefined, { mode, temperature }: Period): string {
-  const label = mode ? localize(hass, LABELS[mode]) : "–";
+  const label = mode ? localize(hass, MODE_LABELS[mode]) : "–";
   return temperature === null ? label : `${label} ${formatNumber(hass, temperature, Number.isInteger(temperature) ? 0 : 1)}°`;
 }
 
 /** 06:30, and 24:00 for the end of the day. */
 export const clock = (minutes: number): string =>
   `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+
+/** "Monday", or the name of the operating mode in Loxone. */
+export function dayName(hass: HomeAssistant | undefined, schedule: Schedule, day: number): string {
+  if (isWeekday(day)) return formatWeekday(hass, day - 3);
+  return schedule.modes.find((mode) => mode.id === day)?.name ?? String(day);
+}
+
+/** How far the calendar is scrolled. */
+export interface CalendarPosition {
+  left: number;
+  top: number;
+}
 
 /** Pixels for an hour, as in the app. */
 const HOUR = 36;
@@ -53,6 +67,8 @@ export class LoxoneRoomSchedule extends LitElement {
     hass: { attribute: false },
     schedule: { attribute: false },
     rows: { attribute: false },
+    editable: { attribute: false },
+    at: { attribute: false },
     _chosen: { state: true },
   };
 
@@ -60,6 +76,10 @@ export class LoxoneRoomSchedule extends LitElement {
   schedule?: Schedule;
   /** The stored temperatures behind comfort, eco and building protection. */
   rows: TemperatureRow[] = [];
+  /** A tap opens the form. */
+  editable = false;
+  /** Where it was before the form; null for today. */
+  at: CalendarPosition | null = null;
   /** The block that was tapped; its exact times stand below. */
   private _chosen: { day: number; from: number } | null = null;
   private _sized?: ResizeObserver;
@@ -76,6 +96,10 @@ export class LoxoneRoomSchedule extends LitElement {
     this._sized = new ResizeObserver(() => {
       if (!scroller.clientHeight) return;
       this._sized?.disconnect();
+      if (this.at) {
+        scroller.scrollTo(this.at);
+        return;
+      }
       const now = new Date();
       scroller.scrollTop = Math.max(0, px(now.getHours() * 60 + now.getMinutes()) - scroller.clientHeight / 3);
       const today = scroller.querySelector<HTMLElement>(".head .active");
@@ -86,8 +110,7 @@ export class LoxoneRoomSchedule extends LitElement {
   }
 
   private _name(day: number): string {
-    if (isWeekday(day)) return formatWeekday(this.hass, day - 3);
-    return this.schedule!.modes.find((mode) => mode.id === day)?.name ?? String(day);
+    return dayName(this.hass, this.schedule!, day);
   }
 
   private _text(span: Span): string {
@@ -107,11 +130,18 @@ export class LoxoneRoomSchedule extends LitElement {
     ${period.presence ? html`<span class="limit"><ha-icon icon="mdi:motion-sensor"></ha-icon></span>` : nothing}</span>`;
   }
 
+  /** Opens the form: a period, a gap to fill, or neither for the button in the header. */
+  startEdit(edit: EntryEdit = newEntry(this.schedule!, new Date())): void {
+    const { scrollLeft: left = 0, scrollTop: top = 0 } = this.shadowRoot?.querySelector(".scroller") ?? {};
+    this.dispatchEvent(new CustomEvent("edit-entry", { detail: { edit, at: { left, top } } }));
+  }
+
   protected render() {
     const { schedule } = this;
     if (!schedule) return nothing;
     const days = scheduleDays(schedule);
     if (!days.length) return html`<div class="hint">${localize(this.hass, "rs_empty")}</div>`;
+    const editable = this.editable ? editableDays(schedule) : [];
     const now = new Date();
     const chosen = this._chosen;
     const span = chosen ? daySpans(schedule, chosen.day).find((s) => s.from === chosen.from) : undefined;
@@ -128,7 +158,13 @@ export class LoxoneRoomSchedule extends LitElement {
             <div class="axis" aria-hidden="true">
               ${Array.from({ length: 25 }, (_, hour) => html`<span style=${`top: ${hour * HOUR}px`}>${clock(hour * 60)}</span>`)}
             </div>
-            ${days.map((day) => html`<div class="column">${daySpans(schedule, day).map((s) => this._renderBlock(day, s))}</div>`)}
+            ${days.map(
+              (day) => html`<div class="column">
+                ${editable.includes(day)
+                  ? dayEntries(schedule, day).map((s) => this._renderBlock(day, s, s.entry))
+                  : daySpans(schedule, day).map((s) => this._renderBlock(day, s))}
+              </div>`,
+            )}
             <span class="now" style=${`top: ${px(now.getHours() * 60 + now.getMinutes())}px`}></span>
           </div>
         </div>
@@ -144,14 +180,20 @@ export class LoxoneRoomSchedule extends LitElement {
     `;
   }
 
-  private _renderBlock(day: number, span: Span) {
-    const chosen = this._chosen?.day === day && this._chosen.from === span.from;
+  /** `entry` is null for a gap, and left out where nothing can be changed. */
+  private _renderBlock(day: number, span: Span, entry?: Entry | null) {
+    const edits = entry !== undefined;
+    const press = () => {
+      if (edits) this.startEdit(entry ? editEntry(entry) : newEntry(this.schedule!, new Date(), { day, from: span.from, to: span.to }));
+      else this._chosen = chosen ? null : { day, from: span.from };
+    };
+    const chosen = !edits && this._chosen?.day === day && this._chosen.from === span.from;
     return html`<button
       class="block ${chosen ? "chosen" : ""}"
       style=${`top: ${px(span.from)}px; height: ${px(span.to - span.from)}px; background: ${periodColor(span)}`}
-      aria-pressed=${chosen ? "true" : "false"}
-      aria-label=${`${this._name(day)} ${this._text(span)}`}
-      @click=${() => (this._chosen = chosen ? null : { day, from: span.from })}
+      aria-pressed=${edits ? nothing : chosen ? "true" : "false"}
+      aria-label=${`${this._name(day)} ${this._text(span)}${edits ? `, ${localize(this.hass, entry ? "rs_edit" : "rs_new")}` : ""}`}
+      @click=${press}
     >
       ${span.to - span.from >= LABEL_MINUTES ? this._temperatures(span) : nothing}
     </button>`;
