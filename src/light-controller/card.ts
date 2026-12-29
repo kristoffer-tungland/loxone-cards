@@ -512,9 +512,9 @@ export class LoxoneLightControllerCard extends LitElement {
       <div class="mood-box">
         <div class="mood-grid ${tiles.length === FEW_MOODS ? "four" : ""}" role="group" aria-label=${this._t("lc_moods")}>${tiles}</div>
       </div>
-      ${moods.length > FEW_MOODS
+      ${/* The number is the moods behind the button, as in the app. */ moods.length > FEW_MOODS
         ? html`<button class="mood-all" aria-expanded=${this._allMoods ? "true" : "false"} @click=${() => (this._allMoods = !this._allMoods)}>
-            ${this._allMoods ? this._t("lc_moods_few") : localize(this.hass, "lc_moods_all", { count: moods.length })}
+            ${this._allMoods ? this._t("lc_moods_few") : localize(this.hass, "lc_moods_all", { count: moods.length - tiles.length })}
             <ha-icon icon=${this._allMoods ? "mdi:chevron-up" : "mdi:chevron-down"}></ha-icon>
           </button>`
         : nothing}`;
