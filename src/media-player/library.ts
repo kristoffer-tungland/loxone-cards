@@ -3,6 +3,7 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 
+import { noTapZoom } from "../no-tap-zoom";
 import { isAvailable, selectSpec, type ServiceCall } from "../control/model";
 import { dialogButton, dialogPageChanged, type DialogPage } from "../dialog/dialog";
 import { closeMoodMenu, moodStyles, openMoodMenu, renderMoodMenu } from "../light-controller/moods";
@@ -492,6 +493,7 @@ export class LoxoneMediaLibrary extends LitElement {
       }
       button {
         all: unset;
+        touch-action: manipulation;
         box-sizing: border-box;
         cursor: pointer;
         min-width: 0;
@@ -583,6 +585,7 @@ export class LoxoneMediaLibrary extends LitElement {
       }
       input {
         all: unset;
+        touch-action: manipulation;
         flex: 1;
         min-width: 0;
         height: 100%;
@@ -788,5 +791,6 @@ export class LoxoneMediaLibrary extends LitElement {
         }
       }
     `,
+    noTapZoom,
   ];
 }

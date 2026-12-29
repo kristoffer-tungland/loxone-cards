@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
+import { noTapZoom } from "../no-tap-zoom";
 import { BL_CARD_TAG } from "../blinds/card";
 import { GT_CARD_TAG } from "../gate/card";
 import { isGate } from "../gate/model";
@@ -476,6 +477,7 @@ export class LoxoneBlindsOverviewCard extends LitElement {
       }
       .square {
         all: unset;
+        touch-action: manipulation;
         box-sizing: border-box;
         flex: none;
         display: flex;
@@ -621,5 +623,6 @@ export class LoxoneBlindsOverviewCard extends LitElement {
         display: none;
       }
     `,
+    noTapZoom,
   ];
 }

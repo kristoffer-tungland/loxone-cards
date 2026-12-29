@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 
+import { noTapZoom } from "../no-tap-zoom";
 import { dropOpens, opensSchema } from "../full-card/editor";
 import { localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
@@ -217,7 +218,7 @@ export class LoxoneEnergyFlowCardEditor extends LitElement {
     );
   }
 
-  static styles = css`
+  static styles = [css`
     .nodes {
       margin-top: 24px;
     }
@@ -266,6 +267,7 @@ export class LoxoneEnergyFlowCardEditor extends LitElement {
     }
     button {
       all: unset;
+      touch-action: manipulation;
       box-sizing: border-box;
       cursor: pointer;
       color: var(--primary-text-color);
@@ -320,5 +322,5 @@ export class LoxoneEnergyFlowCardEditor extends LitElement {
       font-weight: 500;
       --mdc-icon-size: 18px;
     }
-  `;
+  `, noTapZoom];
 }

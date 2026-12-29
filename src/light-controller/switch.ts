@@ -24,6 +24,7 @@ export const switchStyles = css`
      white on the left when off, coloured on the right when on. */
   .switch {
     all: unset;
+    touch-action: manipulation;
     box-sizing: border-box;
     flex: none;
     position: relative;

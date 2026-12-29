@@ -6,6 +6,7 @@
 
 import { LitElement, css, html, nothing } from "lit";
 
+import { noTapZoom } from "../no-tap-zoom";
 import { localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
 import { isWeekday, type Schedule } from "./schedule";
@@ -152,7 +153,7 @@ export class LoxoneRoomScheduleModes extends LitElement {
     </fieldset>`;
   }
 
-  static styles = css`
+  static styles = [css`
     :host {
       display: block;
       font-size: 14px;
@@ -162,12 +163,14 @@ export class LoxoneRoomScheduleModes extends LitElement {
     }
     fieldset {
       all: unset;
+      touch-action: manipulation;
       display: flex;
       flex-direction: column;
       gap: 20px;
     }
     button {
       all: unset;
+      touch-action: manipulation;
       box-sizing: border-box;
       cursor: pointer;
       -webkit-tap-highlight-color: transparent;
@@ -257,7 +260,7 @@ export class LoxoneRoomScheduleModes extends LitElement {
       opacity: 0.45;
       cursor: default;
     }
-  `;
+  `, noTapZoom];
 }
 
 if (!customElements.get(SCHEDULE_MODES_TAG)) customElements.define(SCHEDULE_MODES_TAG, LoxoneRoomScheduleModes);

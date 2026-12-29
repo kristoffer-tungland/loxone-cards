@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
+import { noTapZoom } from "../no-tap-zoom";
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { formatKw, formatNumber, localize } from "../localize";
@@ -562,6 +563,7 @@ export class LoxoneLoadManagerCard extends LitElement {
     }
     .load {
       all: unset;
+      touch-action: manipulation;
       box-sizing: border-box;
       display: flex;
       align-items: center;
@@ -587,6 +589,7 @@ export class LoxoneLoadManagerCard extends LitElement {
     }
     .load-chip {
       all: unset;
+      touch-action: manipulation;
       box-sizing: border-box;
       display: inline-flex;
       align-items: center;
@@ -784,5 +787,6 @@ export class LoxoneLoadManagerCard extends LitElement {
         padding: 2px 6px 6px;
       }
     `,
+    noTapZoom,
   ];
 }

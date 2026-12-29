@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, svg, type PropertyValues } from "lit";
 
+import { noTapZoom } from "../no-tap-zoom";
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
 import { FullCard, fullCardStyles } from "../full-card/dialog";
 import { fullCardFor } from "../full-card/model";
@@ -707,6 +708,7 @@ export class LoxoneControlCard extends LitElement {
       }
       .square {
         all: unset;
+        touch-action: manipulation;
         box-sizing: border-box;
         display: flex;
         align-items: center;
@@ -858,5 +860,6 @@ export class LoxoneControlCard extends LitElement {
         display: none;
       }
     `,
+    noTapZoom,
   ];
 }

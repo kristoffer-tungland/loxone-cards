@@ -10,6 +10,7 @@
 
 import { LitElement, css, html, nothing } from "lit";
 
+import { noTapZoom } from "../no-tap-zoom";
 import { formatNumber, formatTime, formatUntil, localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
 import {
@@ -397,7 +398,7 @@ export class LoxoneRoomModes extends LitElement {
     </div>`;
   }
 
-  static styles = css`
+  static styles = [css`
     :host {
       display: flex;
       flex-direction: column;
@@ -408,6 +409,7 @@ export class LoxoneRoomModes extends LitElement {
     }
     button {
       all: unset;
+      touch-action: manipulation;
       box-sizing: border-box;
       cursor: pointer;
     }
@@ -727,7 +729,7 @@ export class LoxoneRoomModes extends LitElement {
       font-weight: 600;
       text-align: center;
     }
-  `;
+  `, noTapZoom];
 }
 
 if (!customElements.get(MODES_TAG)) customElements.define(MODES_TAG, LoxoneRoomModes);

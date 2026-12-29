@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
+import { noTapZoom } from "../no-tap-zoom";
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
 import { Dialog, dialogButton, dialogPageChanged, type DialogPage } from "../dialog/dialog";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
@@ -1355,6 +1356,7 @@ export class LoxoneRoomControllerCard extends LitElement {
     }
     .pill {
       all: unset;
+      touch-action: manipulation;
       box-sizing: border-box;
       display: inline-flex;
       align-items: center;
@@ -1470,6 +1472,7 @@ export class LoxoneRoomControllerCard extends LitElement {
     }
     .menu-item {
       all: unset;
+      touch-action: manipulation;
       display: flex;
       align-items: center;
       gap: 10px;
@@ -1512,6 +1515,7 @@ export class LoxoneRoomControllerCard extends LitElement {
     }
     .step {
       all: unset;
+      touch-action: manipulation;
       box-sizing: border-box;
       height: 56px;
       border-radius: 10px;
@@ -1717,6 +1721,7 @@ export class LoxoneRoomControllerCard extends LitElement {
     }
     .mode-button {
       all: unset;
+      touch-action: manipulation;
       box-sizing: border-box;
       cursor: pointer;
       max-width: 100%;
@@ -1898,5 +1903,6 @@ export class LoxoneRoomControllerCard extends LitElement {
       color: var(--secondary-text-color);
     }
   `,
+    noTapZoom,
   ];
 }
