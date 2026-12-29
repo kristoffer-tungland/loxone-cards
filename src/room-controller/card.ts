@@ -255,6 +255,7 @@ export class LoxoneRoomControllerCard extends LitElement {
   }
 
   protected updated(): void {
+    this.toggleAttribute("fills-dialog", this.hasAttribute("in-dialog") && this._scheduleShown());
     this._sendWaiting();
     // The full card follows its content; in a sections view it ends on a grid line.
     this._grid.update(
@@ -573,7 +574,9 @@ export class LoxoneRoomControllerCard extends LitElement {
 
   /** In the dialog around the card. */
   dialogPage(): DialogPage | undefined {
-    return this._modesOpen ? { back: this._modesBack } : undefined;
+    if (!this._modesOpen) return undefined;
+    const view = this._scheduleShown() ? this._view() : undefined;
+    return { back: this._modesBack, ...(view ? { title: this._scheduleTitle(view) } : {}) };
   }
 
   private _modesBack = (): void => {
@@ -600,8 +603,33 @@ export class LoxoneRoomControllerCard extends LitElement {
     this._temperatures.clearFailed();
   }
 
+  /** The calendar is on, and fills the dialog. */
+  private _scheduleShown(): boolean {
+    return this._modesOpen && this._modesPage === "schedule" && !!this._view()?.schedule;
+  }
+
+  private _scheduleTitle(view: RoomView): string {
+    return `${composeName(this.hass!, view.entityId, this._config!.name, () => view.name)} · ${this._t("rc_schedule")}`;
+  }
+
+  private _renderSchedule(view: RoomView) {
+    return html`<loxone-room-schedule
+      fills-dialog
+      .hass=${this.hass}
+      .schedule=${view.schedule}
+      .rows=${temperatureRows(this._stored(view), view.hvacModes)}
+    ></loxone-room-schedule>`;
+  }
+
   private _renderModesDialog(view: RoomView, name: string) {
     if (!this._modesOpen) return nothing;
+    if (this._scheduleShown()) {
+      return this._modesDialog.template({
+        title: this._scheduleTitle(view),
+        back: this._hasModesBack() ? this._modesBack : undefined,
+        body: html`<div class="lx-dialog-body">${this._renderSchedule(view)}</div>`,
+      });
+    }
     return this._modesDialog.template({
       title: name,
       back: this._hasModesBack() ? this._modesBack : undefined,
@@ -611,11 +639,9 @@ export class LoxoneRoomControllerCard extends LitElement {
 
   private _renderModesPage(view: RoomView) {
     return html`<div class="lx-dialog-heading" role="heading" aria-level="2">
-        ${this._t(this._modesPage === "temperatures" ? "rm_temperatures" : this._modesPage === "schedule" ? "rc_schedule" : "lx_modes")}
+        ${this._t(this._modesPage === "temperatures" ? "rm_temperatures" : "lx_modes")}
       </div>
-      ${this._modesPage === "schedule" && view.schedule
-        ? html`<loxone-room-schedule .hass=${this.hass} .schedule=${view.schedule} .rows=${temperatureRows(this._stored(view), view.hvacModes)}></loxone-room-schedule>`
-        : this._renderModes(view)}`;
+      ${this._renderModes(view)}`;
   }
 
   private _modePopoverElement(): HTMLElement | null {
@@ -775,6 +801,7 @@ export class LoxoneRoomControllerCard extends LitElement {
   // --- Full card ----------------------------------------------------------------
 
   private _renderFull(view: RoomView, name: string) {
+    if (this._scheduleShown() && this.hasAttribute("in-dialog")) return html`<ha-card class="schedule-page">${this._renderSchedule(view)}</ha-card>`;
     if (this._modesOpen && this.hasAttribute("in-dialog")) return html`<ha-card class="modes-page">${this._renderModesPage(view)}</ha-card>`;
     return html`
       <ha-card class="full ${view.activity}" @pointerdown=${this._pager.pointerdown} @pointerup=${this._pager.pointerup} @click=${this._pager.click}>
@@ -1587,6 +1614,10 @@ export class LoxoneRoomControllerCard extends LitElement {
     .compact-status .mode-chevron {
       --mdc-icon-size: 16px;
       color: var(--secondary-text-color);
+    }
+    ha-card.schedule-page {
+      padding: 0;
+      overflow: hidden;
     }
     .modes-page {
       box-sizing: border-box;

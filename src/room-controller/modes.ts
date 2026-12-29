@@ -409,8 +409,8 @@ export class LoxoneRoomModes extends LitElement {
       display: flex;
       align-items: center;
       justify-content: center;
-      width: 40px;
-      height: 40px;
+      width: 36px;
+      height: 36px;
       border-radius: 8px;
       background: color-mix(in srgb, var(--primary-text-color) 9%, transparent);
       --mdc-icon-size: 20px;
@@ -430,10 +430,15 @@ export class LoxoneRoomModes extends LitElement {
       line-height: 1.3;
       color: var(--secondary-text-color);
     }
+    /* As high as the pencil beside it. */
     .current {
       flex: none;
-      padding: 7px 10px;
-      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      box-sizing: border-box;
+      height: 36px;
+      padding: 0 10px;
+      border-radius: 8px;
       background: color-mix(in srgb, var(--lx-green) 26%, transparent);
       color: color-mix(in srgb, var(--lx-green) 75%, var(--primary-text-color));
       font-size: 0.75em;

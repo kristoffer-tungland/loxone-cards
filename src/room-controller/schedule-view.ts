@@ -4,7 +4,7 @@
  * the one that applies now. Read only.
  */
 
-import { LitElement, css, html, nothing } from "lit";
+import { LitElement, css, html, nothing, unsafeCSS } from "lit";
 
 import { formatNumber, formatWeekday, localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
@@ -43,6 +43,8 @@ export const clock = (minutes: number): string =>
 /** Pixels for an hour, as in the app. */
 const HOUR = 36;
 const px = (minutes: number) => (minutes / 60) * HOUR;
+/** Between the columns. */
+const GAP = 4;
 /** A shorter block has no room for its temperature. */
 const LABEL_MINUTES = 40;
 
@@ -78,7 +80,7 @@ export class LoxoneRoomSchedule extends LitElement {
       scroller.scrollTop = Math.max(0, px(now.getHours() * 60 + now.getMinutes()) - scroller.clientHeight / 3);
       const today = scroller.querySelector<HTMLElement>(".head .active");
       const axis = scroller.querySelector<HTMLElement>(".corner")!;
-      if (today) scroller.scrollLeft = today.offsetLeft - axis.offsetWidth;
+      if (today) scroller.scrollLeft = today.offsetLeft - axis.offsetWidth - GAP;
     });
     this._sized.observe(scroller);
   }
@@ -133,9 +135,11 @@ export class LoxoneRoomSchedule extends LitElement {
       </div>
       <div class="detail" aria-live="polite">
         ${chosen && span
-          ? html`<span class="dot" style=${`background: ${periodColor(span)}`}></span>
-              <span><b>${this._name(chosen.day)}</b> ${this._text(span)}</span>`
-          : localize(this.hass, "rs_hint")}
+          ? html`<div>
+              <span class="dot" style=${`background: ${periodColor(span)}`}></span>
+              <span><b>${this._name(chosen.day)}</b> ${this._text(span)}</span>
+            </div>`
+          : nothing}
       </div>
     `;
   }
@@ -155,17 +159,18 @@ export class LoxoneRoomSchedule extends LitElement {
 
   static styles = css`
     :host {
-      --axis: 46px;
+      --axis: 54px;
       --surface: var(--lx-dialog-surface, var(--ha-card-background, var(--card-background-color, #fff)));
       display: block;
+      position: relative;
+      height: 100%;
       font-size: 14px;
       font-weight: 400;
       text-align: start;
       color: var(--primary-text-color);
     }
     .scroller {
-      min-height: 220px;
-      max-height: min(720px, calc(100dvh - 250px));
+      height: 100%;
       overflow: auto;
       overscroll-behavior: contain;
       outline: none;
@@ -176,12 +181,12 @@ export class LoxoneRoomSchedule extends LitElement {
     .calendar {
       min-width: 100%;
       width: max-content;
-      padding-bottom: 12px;
+      padding-bottom: 16px;
     }
     .head,
     .body {
       display: flex;
-      gap: 4px;
+      gap: ${unsafeCSS(GAP)}px;
     }
     .head {
       position: sticky;
@@ -208,7 +213,7 @@ export class LoxoneRoomSchedule extends LitElement {
     }
     .axis span {
       position: absolute;
-      left: 0;
+      left: 12px;
       transform: translateY(-50%);
     }
     .axis span:first-child {
@@ -290,13 +295,25 @@ export class LoxoneRoomSchedule extends LitElement {
       background: color-mix(in srgb, var(--primary-text-color) 60%, transparent);
       pointer-events: none;
     }
+    /* Over the calendar, so that it keeps its size. */
     .detail {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      z-index: 4;
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .detail > div {
       display: flex;
       align-items: center;
-      gap: 8px;
-      min-height: 24px;
-      padding: 10px 4px 0;
-      font-size: 0.95em;
+      gap: 10px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--primary-text-color) 12%, var(--surface));
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
     }
     .detail b {
       display: inline-block;
@@ -311,7 +328,7 @@ export class LoxoneRoomSchedule extends LitElement {
       border-radius: 50%;
     }
     .hint {
-      padding: 4px;
+      padding: 16px;
       color: var(--secondary-text-color);
     }
   `;
