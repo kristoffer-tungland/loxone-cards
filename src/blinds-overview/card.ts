@@ -1,6 +1,8 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { BL_CARD_TAG } from "../blinds/card";
+import { GT_CARD_TAG } from "../gate/card";
+import { isGate } from "../gate/model";
 import { blindBadge, blindIconStyles, renderBlindIcon, type BlindBadge } from "../blinds/icon";
 import {
   SHADE_ICON,
@@ -210,8 +212,10 @@ export class LoxoneBlindsOverviewCard extends LitElement {
 
   /** The blind's own page inside this card. */
   private _open(member: BlindMember): void {
-    const card = document.createElement(BL_CARD_TAG) as EmbeddedCard;
-    card.setConfig({ type: `custom:${BL_CARD_TAG}`, entity: member.entityId, layout: "full", name: member.name, ...(this._config!.activity_log === false ? { activity_log: false } : {}) });
+    // A cover group can have a garage door in it.
+    const tag = isGate(member.stateObj) ? GT_CARD_TAG : BL_CARD_TAG;
+    const card = document.createElement(tag) as EmbeddedCard;
+    card.setConfig({ type: `custom:${tag}`, entity: member.entityId, layout: "full", name: member.name, ...(this._config!.activity_log === false ? { activity_log: false } : {}) });
     card.back = () => this._show(null);
     card.hass = this.hass;
     this._show(card, { title: member.name, entity: member.entityId });

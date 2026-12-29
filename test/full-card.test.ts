@@ -41,11 +41,11 @@ describe("the full card of an entity", () => {
     expect(fullCardFor(h, "climate.ac")).toBeUndefined();
   });
 
-  it("is the blinds card for blinds and windows, not for a gate", () => {
+  it("is the blinds card for blinds and windows, and the gate card for a gate", () => {
     const h = hass(["cover.blind", { device_type: "Jalousie" }], ["cover.window", { device_type: "Window" }], ["cover.gate", { device_type: "Gate" }]);
     expect(fullCardFor(h, "cover.blind")?.type).toBe("custom:loxone-blinds-card");
     expect(fullCardFor(h, "cover.window")?.type).toBe("custom:loxone-blinds-card");
-    expect(fullCardFor(h, "cover.gate")).toBeUndefined();
+    expect(fullCardFor(h, "cover.gate")?.type).toBe("custom:loxone-gate-card");
   });
 
   it("is only for Loxone entities that exist and have a full card", () => {

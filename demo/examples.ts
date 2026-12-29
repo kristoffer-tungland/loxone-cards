@@ -88,6 +88,7 @@ const FLOW = "custom:loxone-energy-flow-card";
 const MEDIA = "custom:loxone-media-player-card";
 const BLINDS = "custom:loxone-blinds-card";
 const BLINDS_OVERVIEW = "custom:loxone-blinds-overview-card";
+const GATE = "custom:loxone-gate-card";
 
 const HEATING = {
   name: "Heating",
@@ -450,6 +451,26 @@ export const PLAYGROUNDS: Playground[] = [
       { label: "Down and up on every row", config: { type: BLINDS_OVERVIEW, entity: "cover.all_blinds", layout: "full", controls: true } },
       { label: "Tile", config: { type: BLINDS_OVERVIEW, entity: "cover.all_blinds", layout: "tile" } },
       { label: "Row", config: { type: BLINDS_OVERVIEW, entity: "cover.all_blinds", layout: "row", extra_button: "sun" } },
+    ],
+  },
+  {
+    id: "gate",
+    title: "Gate",
+    text: "A garage door or gate: how far it is open, with open, stop and close. A tap on the control card of a gate opens this card.",
+    fields: [
+      {
+        key: "entity",
+        label: "Entity",
+        type: "select",
+        options: [["cover.garage_door", "Garage door"], ["cover.driveway_gate", "Gate"], ["cover.barn_door", "Folding door"]],
+      },
+      NAME,
+      { key: "activity_log", label: "Show the activity log", type: "boolean", default: true },
+    ],
+    examples: [
+      { label: "Garage door", config: { type: GATE, entity: "cover.garage_door" } },
+      { label: "Gate", config: { type: GATE, entity: "cover.driveway_gate" } },
+      { label: "Folding door", config: { type: GATE, entity: "cover.barn_door" } },
     ],
   },
 ];

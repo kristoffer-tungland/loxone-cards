@@ -332,12 +332,32 @@ controls: false            # optional, full layout: down and up on every row
 extra_button: shade        # optional, tile and row: shade, sun, stop or none
 ```
 
+### Gate (`loxone-gate-card`)
+
+[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#gate)
+
+![Gate cards: a closed garage door, an open gate and a folding door that is partly open, dark theme](docs/images/gate-dark.png)
+
+For Loxone garage doors and gates (`Gate`), with a drawing that follows the position: a garage door rolls up, a gate slides aside and a door folds to both sides.
+
+- **Open, stop and close.** The direction it moves is lit, and the one it cannot go further is dimmed.
+- How far it is open. PyLoxone cannot send a gate to a position, so it is only shown.
+- For a tile or row, use the control card. A tap on it opens this card.
+- Garage doors and gates of other integrations work too, without the activity log.
+
+```yaml
+type: custom:loxone-gate-card
+entity: cover.garage_door
+name: Garage        # optional, default: the entity's name
+activity_log: true  # optional, false removes the button
+```
+
 ## Tapping a small card
 
 A tap on a tile, a row or the wide media player opens the **full card** in a dialog, in place of Home Assistant's own. It looks and works as Home Assistant's: on a phone it comes up from the bottom, and a swipe down closes it. The ⓘ button at its top right goes on to Home Assistant's dialog, with the history and settings.
 
 - To go straight to Home Assistant's dialog, choose it under **A tap opens** in the editor, or set `opens: more-info`.
-- The control card does the same for a Loxone light, room controller, blind, window or media player, unless it has a `tap_action`. `tap_action: { action: more-info }` gives Home Assistant's dialog.
+- The control card does the same for a Loxone light, room controller, blind, window, gate or media player, unless it has a `tap_action`. `tap_action: { action: more-info }` gives Home Assistant's dialog.
 - A single light with colours opens Home Assistant's dialog, which has the colour picker.
 
 ## Activity log
@@ -346,7 +366,7 @@ A tap on a tile, a row or the wide media player opens the **full card** in a dia
 |---|---|
 | ![Blinds card with the activity log button](docs/images/activity-log-button.png) | ![Activity log of a room controller: what changed, when and by whom](docs/images/activity-log.png) |
 
-What changed, when and by whom, as in the Loxone app. The clock button is on the **full** layout of the light controller, room controller, blinds, load manager and media player cards, and on a light or blind opened in an overview.
+What changed, when and by whom, as in the Loxone app. The clock button is on the **full** layout of the light controller, room controller, blinds, gate, load manager and media player cards, and on a light or blind opened in an overview.
 
 - The Miniserver keeps the log and writes its texts, so they are in the Miniserver's language. It is fetched each time you open it.
 - Needs PyLoxone 0.15.0 or newer and a Loxone entity; otherwise the button is left out.

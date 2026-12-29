@@ -18,6 +18,7 @@ export function fullCardFor(hass: HomeAssistant, entityId: string): LovelaceCard
         ? card("room-controller")
         : undefined;
     case "cover":
+      if (stateObj.attributes.device_type === "Gate") return card("gate");
       return ["Jalousie", "Window"].includes(String(stateObj.attributes.device_type)) ? card("blinds") : undefined;
     case "media_player":
       return card("media-player");
