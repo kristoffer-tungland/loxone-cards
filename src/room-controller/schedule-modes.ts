@@ -239,7 +239,10 @@ export class LoxoneRoomScheduleModes extends LitElement {
       display: flex;
       flex-direction: column;
       gap: 8px;
-      padding: 10px 0;
+      /* Covers the space below the page, where the list would show. */
+      margin-bottom: -24px;
+      padding: 10px 0 24px;
+      box-shadow: 0 24px 0 var(--lx-dialog-surface, var(--ha-card-background, var(--card-background-color, #fff)));
       background: var(--lx-dialog-surface, var(--ha-card-background, var(--card-background-color, #fff)));
     }
     .save {
