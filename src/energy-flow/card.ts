@@ -396,6 +396,10 @@ export class LoxoneEnergyFlowCard extends LitElement {
         margin-bottom: 4px;
       }
 
+      /* The card itself is transparent there; the circles cover the lines. */
+      :host([in-dialog]) {
+        --ef-bg: var(--lx-dialog-surface);
+      }
       /* In a dialog, which has the name and the back button. */
       :host([in-dialog]) .title,
       :host([in-dialog]) .detail-bar {
