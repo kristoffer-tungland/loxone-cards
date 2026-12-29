@@ -50,6 +50,9 @@ const OFF_SCHEDULE: ReadonlySet<string> = new Set([
   OVERRIDE_REASON.locked,
 ]);
 
+/** The names of PyLoxone's action `set_operating_mode`. */
+export type OperatingMode = "auto" | "cooling" | "heating" | "off";
+
 export interface RoomSiblings {
   overrideReason?: string;
   comfortTemperature?: string;
@@ -91,6 +94,8 @@ export interface RoomView {
   runningMode: RunningMode | null;
   /** Operating mode follows the schedule (0-2); manual modes (3-5) and off do not. */
   automatic: boolean;
+  /** What the room may do at all: heat and cool, one of them, or nothing. */
+  operatingMode: OperatingMode | null;
   /** Nothing overrides the schedule. */
   onSchedule: boolean;
   /** A manual operating mode: a fixed setpoint without an end. */
@@ -167,6 +172,29 @@ export function runningMode(active: number | null): RunningMode | null {
   if (active === null) return null;
   if (active >= 256 || active === 3 || active === 14 || active === 112) return "fixed";
   return ({ 0: "eco", 1: "comfort", 2: "building_protection" } as const)[active as 0 | 1 | 2] ?? null;
+}
+
+/** Loxone's operating modes: 0-2 follow the schedule, 3-5 are the same without it, -1 is off. */
+export function operatingMode(value: number | null): OperatingMode | null {
+  if (value === null) return null;
+  return value < 0 ? "off" : ((["auto", "heating", "cooling"] as const)[value % 3] ?? null);
+}
+
+/** The choices of the operating mode, in the app's order. */
+export function operatingModes(view: Pick<RoomView, "hvacModes" | "operatingMode">): OperatingMode[] {
+  const offered: Record<OperatingMode, boolean> = {
+    // With only one of the two, auto is no choice of its own.
+    auto: view.hvacModes.includes("cool") && view.hvacModes.includes("heat"),
+    cooling: view.hvacModes.includes("cool"),
+    heating: view.hvacModes.includes("heat"),
+    off: view.hvacModes.includes("off"),
+  };
+  return (Object.keys(offered) as OperatingMode[]).filter((mode) => offered[mode] || mode === view.operatingMode);
+}
+
+/** PyLoxone can choose heating or cooling only and keep the schedule. */
+export function supportsOperatingMode(hass: HomeAssistant, entityId: string): boolean {
+  return Boolean(hass.services?.loxone?.set_operating_mode) && supportsEndTime(hass, entityId);
 }
 
 /** PyLoxone 0.15.0 and newer can start a mode with an end time. */
@@ -304,6 +332,7 @@ export function buildRoomView(
     until: until > Date.now() ? until : null,
     runningMode: state.state === "off" ? null : runningMode(num(a.active_mode)),
     automatic,
+    operatingMode: operatingMode(operating),
     onSchedule: state.state !== "off" && automatic && !overridden && !(until > Date.now()),
     manual: operating !== null && operating >= 3,
     schedule: readSchedule(a),
@@ -338,6 +367,10 @@ export function activity(
   if (hvacMode === "off") return "off";
   if (a.hvac_action === "heating") return "heating";
   if (a.hvac_action === "cooling") return "cooling";
+  // An automatic room says "auto" also when it may only heat or only cool.
+  const only = operatingMode(num(a.operating_mode));
+  if (only === "heating") hvacMode = "heat";
+  else if (only === "cooling") hvacMode = "cool";
   const current = num(a.current_temperature);
   const target = num(a.temperature);
   const limits = reportedLimits(a);

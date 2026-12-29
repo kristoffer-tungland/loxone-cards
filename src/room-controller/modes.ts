@@ -15,9 +15,11 @@ import type { HomeAssistant } from "../types";
 import {
   TIMED_MODES,
   defaultEnd,
+  operatingModes,
   stepTarget,
   toLocalInput,
   tomorrowAt,
+  type OperatingMode,
   type RoomView,
   type RunningMode,
 } from "./model";
@@ -28,7 +30,7 @@ export const MODES_TAG = "loxone-room-modes";
 
 /** A PyLoxone service with its data, or `off`. */
 export interface RoomAction {
-  service: "set_temperature_mode" | "set_fixed_setpoint" | "return_to_schedule" | "off";
+  service: "set_temperature_mode" | "set_fixed_setpoint" | "return_to_schedule" | "set_operating_mode" | "off";
   data: { mode?: string; temperature?: number; until?: string };
 }
 
@@ -56,6 +58,13 @@ const MODES: Record<RunningMode, { label: StringKey; text: StringKey; icon: stri
   fixed: { label: "lx_fixed", text: "rm_fixed_text", icon: "mdi:circle-double" },
 };
 
+export const OPERATING: Record<OperatingMode, { label: StringKey; text?: StringKey; icon: string }> = {
+  auto: { label: "lx_hvac_auto", text: "ro_auto_text", icon: "mdi:sun-snowflake-variant" },
+  cooling: { label: "ro_cooling", text: "ro_cooling_text", icon: "mdi:snowflake" },
+  heating: { label: "ro_heating", text: "ro_heating_text", icon: "mdi:fire" },
+  off: { label: "rc_off", icon: "mdi:power" },
+};
+
 /** The scale from warm to cold; comfort is at the inner end of each half. */
 const SCALE: Array<{ group: "heating" | "cooling"; keys: TemperatureKey[] }> = [
   { group: "cooling", keys: ["heat_protection", "eco_cooling_offset", "comfort_cooling"] },
@@ -71,13 +80,14 @@ const TEMPERATURES: Record<TemperatureKey, { label: StringKey; aria: StringKey; 
   heat_protection: { label: "rm_heat_protection", aria: "rm_cooling" },
 };
 
-export type ModesPage = "modes" | "temperatures" | "schedule";
+export type ModesPage = "modes" | "temperatures" | "schedule" | "operating";
 
 export class LoxoneRoomModes extends LitElement {
   static properties = {
     hass: { attribute: false },
     view: { attribute: false },
     offerOff: { attribute: false },
+    offerOperating: { attribute: false },
     temperatures: { attribute: false },
     temperaturesFailed: { attribute: false },
     hasSchedule: { attribute: false },
@@ -90,6 +100,8 @@ export class LoxoneRoomModes extends LitElement {
   view?: RoomView;
   /** Off is a choice here where the card has no menu for the operating mode. */
   offerOff = false;
+  /** The same, for all operating modes: a row that opens their page. */
+  offerOperating = false;
   /** The stored temperatures; left out when PyLoxone cannot change them. */
   temperatures?: StoredValues;
   /** The controller did not take the last change. */
@@ -169,6 +181,7 @@ export class LoxoneRoomModes extends LitElement {
   protected render() {
     const view = this.view;
     if (!view) return nothing;
+    if (this.page === "operating") return this._renderOperating(view);
     if (this.page === "temperatures" && this.temperatures) return this._renderTemperatures(view, this.temperatures);
     const rows = temperatureRows(this.temperatures ?? {}, view.hvacModes);
     const off = view.hvacMode === "off";
@@ -199,6 +212,19 @@ export class LoxoneRoomModes extends LitElement {
         ${view.onSchedule ? this._renderCurrent() : nothing}
       </div>
       ${([...TIMED_MODES, "fixed"] as RunningMode[]).map((mode) => this._renderMode(view, mode, rows))}
+      ${this.offerOperating && view.operatingMode
+        ? html`<button
+            class="item ${off ? "selected" : ""}"
+            @click=${() => {
+              this._draft = null;
+              this._go("operating");
+            }}
+          >
+            <ha-icon icon=${OPERATING[view.operatingMode].icon}></ha-icon>
+            ${this._renderText(this._t("ro_title"), this._t(OPERATING[view.operatingMode].label))}
+            <ha-icon icon="mdi:chevron-right"></ha-icon>
+          </button>`
+        : nothing}
       ${this.offerOff && view.hvacModes.includes("off")
         ? html`<button
             class="item ${off ? "selected" : ""}"
@@ -222,6 +248,24 @@ export class LoxoneRoomModes extends LitElement {
           </button>`
         : nothing}
     `;
+  }
+
+  /** What the room may do; the schedule or the chosen mode stays. */
+  private _renderOperating(view: RoomView) {
+    return operatingModes(view).map((mode) => {
+      const { label, text, icon } = OPERATING[mode];
+      const selected = mode === view.operatingMode;
+      const about = mode === "auto" && !view.hvacModes.includes("cool") ? undefined : text;
+      return html`<button
+        class="item ${selected ? "selected" : ""}"
+        aria-current=${selected ? "true" : "false"}
+        ?disabled=${selected && !view.manual}
+        @click=${() => this._choose({ service: "set_operating_mode", data: { mode } })}
+      >
+        <ha-icon icon=${icon}></ha-icon>${this._renderText(this._t(label), about ? this._t(about) : "")}
+        ${selected ? this._renderCurrent() : nothing}
+      </button>`;
+    });
   }
 
   private _renderText(title: string, text = "") {

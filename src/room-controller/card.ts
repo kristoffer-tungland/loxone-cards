@@ -34,6 +34,7 @@ import {
   splitTemperature,
   stepTarget,
   supportsEndTime,
+  supportsOperatingMode,
   temperatureTrend,
   type LimitSide,
   type RoomView,
@@ -41,7 +42,7 @@ import {
 } from "./model";
 // Registers the element, which the types alone do not.
 import "./modes";
-import type { ModesPage, RoomAction, TemperatureChange } from "./modes";
+import { OPERATING, type ModesPage, type RoomAction, type TemperatureChange } from "./modes";
 import { DAY_MINUTES, restOfDay } from "./schedule";
 import { editableDays, supportsScheduleEdit, supportsScheduleModes, type DayData, type EntryEdit } from "./schedule-edit";
 import "./schedule-form";
@@ -117,6 +118,13 @@ const HVAC_KEYS: Record<string, StringKey> = {
   off: "rc_off",
 };
 
+const MODES_TITLES: Record<ModesPage, StringKey> = {
+  modes: "lx_modes",
+  temperatures: "rm_temperatures",
+  schedule: "rc_schedule",
+  operating: "ro_title",
+};
+
 /** Auto first and off last, like Home Assistant's own mode menu. */
 const HVAC_ORDER = ["auto", "heat", "cool", "heat_cool", "off"];
 const hvacOrder = (mode: string) => {
@@ -174,7 +182,7 @@ export class LoxoneRoomControllerCard extends LitElement {
   private _modesOpen = false;
   private _modesPage: ModesPage = "modes";
   /** The schedule was opened from the day bar, not from the mode menu. */
-  private _scheduleOnly = false;
+  private _firstPage: ModesPage = "modes";
   /** A page of the calendar: the period in the form, or the operating modes. */
   private _edit: EntryEdit | "modes" | null = null;
   /** Where the calendar was before the form. */
@@ -439,7 +447,7 @@ export class LoxoneRoomControllerCard extends LitElement {
       this._call("set_hvac_mode", { hvac_mode: "off" });
     } else if (action.service === "return_to_schedule" && view.hvacMode === "off") {
       this._call("set_hvac_mode", { hvac_mode: "auto" });
-    } else if (action.service === "return_to_schedule" || view.automatic || (view.manual && !action.data.until)) {
+    } else if (action.service === "return_to_schedule" || action.service === "set_operating_mode" || view.automatic || (view.manual && !action.data.until)) {
       this._loxone(action);
     } else {
       this._waiting = { action, entity: view.entityId, expires: Date.now() + WAIT_FOR_AUTO_MS };
@@ -550,6 +558,8 @@ export class LoxoneRoomControllerCard extends LitElement {
 
   /** The modes with an end time (PyLoxone 0.15.0 and newer), for every layout. */
   private _renderModes(view: RoomView) {
+    const small = this._layout() !== "full";
+    const operating = supportsOperatingMode(this.hass!, view.entityId);
     const temperatures = supportsTemperatures(this.hass!, view.entityId)
       ? this._stored(view)
       : undefined;
@@ -558,7 +568,8 @@ export class LoxoneRoomControllerCard extends LitElement {
       .hass=${this.hass}
       .view=${view}
       .page=${this._modesPage}
-      .offerOff=${this._layout() !== "full"}
+      .offerOff=${small && !operating}
+      .offerOperating=${small && operating}
       .temperatures=${temperatures}
       .hasSchedule=${view.schedule !== null}
       .temperaturesFailed=${this._temperatures.failed(view.entityId)}
@@ -608,7 +619,7 @@ export class LoxoneRoomControllerCard extends LitElement {
   private _openModes(page: ModesPage = "modes"): void {
     this._menuOpen = null;
     this._modesOpen = true;
-    this._scheduleOnly = page === "schedule";
+    this._firstPage = page;
     this._calendarAt = null;
     this._goModes(page);
     if (!this.hasAttribute("in-dialog")) this._modesDialog.open();
@@ -636,7 +647,7 @@ export class LoxoneRoomControllerCard extends LitElement {
 
   /** A page that was opened from the mode menu. */
   private _hasModesBack(): boolean {
-    return this._modesPage !== "modes" && !this._scheduleOnly;
+    return this._modesPage !== this._firstPage;
   }
 
   /** A mode was chosen, or back to the card. */
@@ -727,7 +738,7 @@ export class LoxoneRoomControllerCard extends LitElement {
 
   private _renderModesPage(view: RoomView) {
     return html`<div class="lx-dialog-heading" role="heading" aria-level="2">
-        ${this._t(this._modesPage === "temperatures" ? "rm_temperatures" : "lx_modes")}
+        ${this._t(MODES_TITLES[this._modesPage])}
       </div>
       ${this._renderModes(view)}`;
   }
@@ -911,6 +922,7 @@ export class LoxoneRoomControllerCard extends LitElement {
   private _renderPills(view: RoomView) {
     const off = view.hvacMode === "off";
     // PyLoxone reports heat_cool for an automatic room as soon as there is an override reason.
+    const operating = supportsOperatingMode(this.hass!, view.entityId) ? view.operatingMode : null;
     const hvac = view.hvacMode === "heat_cool" && view.automatic ? "auto" : (view.hvacMode ?? "off");
     // The pill names the selected operating mode; flame and colour show heating.
     const icon =
@@ -918,27 +930,30 @@ export class LoxoneRoomControllerCard extends LitElement {
         ? "mdi:fire"
         : view.activity === "cooling"
           ? "mdi:snowflake"
-          : (HVAC_ICONS[hvac] ?? "mdi:thermostat");
+          : operating
+            ? OPERATING[operating].icon
+            : (HVAC_ICONS[hvac] ?? "mdi:thermostat");
     const tone = view.activity === "heating" ? "heat" : view.activity === "cooling" ? "cool" : "";
     const mode = off ? "off" : view.presetMode;
     const presets = view.presetModes.filter((m) => m !== "paused_door_window");
     const timed = supportsEndTime(this.hass!, view.entityId);
-    const presetOpen = timed ? this._modesOpen : this._menuOpen === "preset";
+    const presetOpen = timed ? this._modesOpen && this._firstPage !== "operating" : this._menuOpen === "preset";
+    const hvacOpen = operating ? this._modesOpen && this._firstPage === "operating" : this._menuOpen === "hvac";
 
     return html`
       <div class="pills">
         <div class="menu-anchor">
           <button
             class="pill status ${tone}"
-            aria-haspopup="listbox"
-            aria-expanded=${this._menuOpen === "hvac" ? "true" : "false"}
-            @click=${() => this._toggleMenu("hvac")}
+            aria-haspopup=${operating ? "dialog" : "listbox"}
+            aria-expanded=${hvacOpen ? "true" : "false"}
+            @click=${() => (operating ? this._openModes("operating") : this._toggleMenu("hvac"))}
           >
             <ha-icon icon=${icon}></ha-icon>
-            <span>${this._hvacLabel(hvac)}</span>
-            <ha-icon class="chevron" icon=${this._menuOpen === "hvac" ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
+            <span>${operating ? this._t(OPERATING[operating].label) : this._hvacLabel(hvac)}</span>
+            <ha-icon class="chevron" icon=${hvacOpen && !operating ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
           </button>
-          ${this._menuOpen === "hvac"
+          ${this._menuOpen === "hvac" && !operating
             ? html`<div class="menu" role="listbox" aria-label=${this._t("lx_hvac_mode")}>
                 ${[...view.hvacModes].sort((x, y) => hvacOrder(x) - hvacOrder(y)).map(
                   (m) => html`<button
@@ -1006,7 +1021,7 @@ export class LoxoneRoomControllerCard extends LitElement {
     const other: LimitSide = view.limits?.side === "min" ? "max" : "min";
     const label: StringKey = view.limits
       ? LIMIT_LABELS[view.limits.side]
-      : view.hvacAction === "cooling" || view.hvacMode === "cool"
+      : view.hvacAction === "cooling" || view.hvacMode === "cool" || view.operatingMode === "cooling"
         ? "lx_label_max"
         : view.hvacMode === "heat" || view.hvacMode === "auto"
           ? "lx_label_min"

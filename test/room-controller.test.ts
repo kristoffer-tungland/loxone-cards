@@ -15,6 +15,8 @@ import {
   splitTemperature,
   stepLimit,
   stepTarget,
+  operatingMode,
+  operatingModes,
   supportsEndTime,
   temperatureTrend,
   toLocalInput,
@@ -279,6 +281,20 @@ describe("modes with an end time", () => {
     expect(on("None", { operating_mode: 0, override_until: new Date(Date.now() + 60_000).toISOString() })).toBe(false);
     expect(on("None", { operating_mode: 3 })).toBe(false);
     expect(on("None", {})).toBe(false);
+  });
+
+  it("reads the operating mode, with and without the schedule", () => {
+    expect([-1, 0, 1, 2, 3, 4, 5, null].map(operatingMode)).toEqual(["off", "auto", "heating", "cooling", "auto", "heating", "cooling", null]);
+    expect(operatingModes({ hvacModes: ["auto", "off", "heat", "cool"], operatingMode: "heating" })).toEqual(["auto", "cooling", "heating", "off"]);
+    expect(operatingModes({ hvacModes: ["auto", "off", "heat"], operatingMode: "auto" })).toEqual(["auto", "heating", "off"]);
+    expect(operatingModes({ hvacModes: ["auto", "off", "heat"], operatingMode: "off" })).toEqual(["heating", "off"]);
+  });
+
+  it("neither heats a room that may only cool nor cools one that may only heat", () => {
+    const base = { hvac_modes: ["auto", "off", "heat", "cool"], hvac_action: "idle" };
+    expect(activity("auto", { ...base, operating_mode: 2, current_temperature: 20, temperature: 25 })).toBe("idle");
+    expect(activity("auto", { ...base, operating_mode: 1, current_temperature: 27, temperature: 25 })).toBe("idle");
+    expect(activity("auto", { ...base, operating_mode: 1, current_temperature: 20, temperature: 25 })).toBe("heating");
   });
 
   it("stays on the schedule when a reason only holds heating or cooling back", () => {

@@ -14,7 +14,7 @@ How the loxone-cards are built and why. Read this before adding a card: every ne
 | Element | Rule | Where it is used |
 |---|---|---|
 | Temperature | Whole degrees large, `°` superscript, decimal small and grey after it: **26°.7** (decimal separator of the locale). Light weight (300). | `_bigTemp` + `splitTemperature`; to the left on the full room controller, under the room's name in the middle |
-| Status pill | Icon + label + chevron, rounded 8 px, surface background. Opens a menu when it is a choice. | room controller (operating mode) |
+| Status pill | Icon + label + chevron, rounded 8 px, surface background. Opens a menu when it is a choice, or a page of the dialog when the choices need explaining. | room controller (operating mode) |
 | Mode pill | Calendar icon + mode name + chevron, opens the timer modes. | room controller |
 | Schedule page | The app's calendar: a column for each operating mode in Loxone's order, hours down the side, a block for each period in the mode colour with a flame or snowflake and the temperature, and a line for now. Names and hours stay in view while it scrolls; it opens at the mode that applies now (bold) and the time now. A sensor icon marks a period that waits for presence. A tap on a block shows its exact times over the lower edge. It fills the dialog, which is wider for it on a large screen, and its name stands in the title. Reached from the pencil at Schedule in the mode menu and from the day bar. Building protection is sand, as in the app. | room controller |
 | Schedule form | A page of the calendar, from a block (change), a gap or the plus in the header (new). Mode chips with the colours of the calendar, a stepper for a fixed temperature, chips for the days and the other operating modes (several at once), then one box with all day, start, end and presence. Save is green and Delete asks once more on the same button. A line tells when other periods are cut. The form stays open with an error until the Miniserver has confirmed; the calendar comes back where it was. | room controller |
@@ -71,7 +71,7 @@ Defined as CSS variables on `:host`, falling back to HA theme variables:
 
 ### Status wording
 
-- Loxone shows a heating controller as **Heating** or **Off** — not "idle/holding". The status pill names the selected *operating mode* (Auto / Heat / Off) and shows a flame + orange tint while heating.
+- Loxone shows a heating controller as **Heating** or **Off** — not "idle/holding". The status pill names the selected *operating mode* (Auto / Cooling / Heating / Off, from `operating_mode`: Home Assistant says `auto` for the first three) and shows a flame + orange tint while heating.
 - "Heating" follows Loxone, not the integration: below target in a heating mode counts as heating even when PyLoxone reports `idle` (`activity()` in the model).
 - Short mode names on small layouts: drop the `temperature` suffix ("Comfort temperature" → "Comfort", "Eco temperature" → "Eco"; also works for the Norwegian `temperatur`).
 - Alerts that matter (locked by load management, window open) get their own red/yellow banner or replace the mode line — they never hide the mode pill.
