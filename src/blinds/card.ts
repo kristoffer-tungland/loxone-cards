@@ -16,8 +16,6 @@ import { HoldToMove } from "./hold";
 import { blindBadge, blindIconStyles, renderBlindIcon } from "./icon";
 import {
   EXTRA_BUTTONS,
-  SHADE_ICON,
-  STOP_ICON,
   SUN_ICON,
   blindStatus,
   blindView,
@@ -263,14 +261,11 @@ export class LoxoneBlindsCard extends LitElement {
     const id = stateObj.entity_id;
     const labels = directionLabels(view.kind);
     const full = (direction: Direction) =>
-      this._button(
-        direction === "open" ? "mdi:chevron-double-up" : "mdi:chevron-double-down",
-        this._t(labels[direction].full),
-        view.available,
-        () => this._move(fullCall(id, direction)),
-        // The double arrow says it, and the words are too long beside another button.
-        false,
-      );
+      this._button(this._t(labels[direction].full), view.available, () => this._move(fullCall(id, direction)));
+    // As in the app: up at the left; for a window close is there.
+    const [left, right]: Direction[] = view.kind === "window" ? ["close", "open"] : ["open", "close"];
+    // Stop takes the place of shade while the blind moves. A blind without shade always has it.
+    const stop = view.canStop && (view.moving !== null || !view.canShade);
     return html`
       <ha-card
         class="full ${view.available ? "" : "unavailable"}"
@@ -300,16 +295,13 @@ export class LoxoneBlindsCard extends LitElement {
           <div class="stage">
             <button class="picture" aria-label=${name} @click=${this._moreInfo}>${renderDrawing(view)}</button>
             <div class="buttons">
-              ${view.canStep ? html`${this._stepButton(view, "close")}${this._stepButton(view, "open")}` : nothing}
-              ${full("close")}${full("open")}
-              ${view.canStop
-                ? this._button(STOP_ICON, this._t("bl_stop"), view.available, () => this._move(stopCall(id)))
-                : nothing}
-              ${view.canShade
-                ? this._button(SHADE_ICON, this._t("bl_shade"), view.available, () =>
-                    this._move(shadeCall(id)),
-                  )
-                : nothing}
+              ${view.canStep ? html`${this._stepButton(view, left)}${this._stepButton(view, right)}` : nothing}
+              ${full(left)}${full(right)}
+              ${stop
+                ? this._button(this._t("bl_stop"), view.available, () => this._move(stopCall(id)), "wide")
+                : view.canShade
+                  ? this._button(this._t("bl_shade"), view.available, () => this._move(shadeCall(id)), "wide")
+                  : nothing}
             </div>
           </div>
           ${view.canSetPosition ? this._renderSetting(view, "position", this._positionLabel(view)) : nothing}
@@ -430,15 +422,14 @@ export class LoxoneBlindsCard extends LitElement {
         if (ev.detail === 0) this._move(stepCall(id, direction, "pulse"));
       }}
     >
-      <ha-icon .icon=${direction === "open" ? "mdi:chevron-up" : "mdi:chevron-down"}></ha-icon>
       <span class="caption">${label}</span>
     </button>`;
   }
 
-  private _button(icon: string, label: string, enabled: boolean, press: () => void, caption = true) {
-    return html`<button class="button" aria-label=${label} title=${label} ?disabled=${!enabled} @click=${press}>
-      <ha-icon .icon=${icon}></ha-icon>
-      ${caption ? html`<span class="caption">${label}</span>` : nothing}
+  /** Words without an icon, as in the app. */
+  private _button(label: string, enabled: boolean, press: () => void, cls = "") {
+    return html`<button class="button ${cls}" title=${label} ?disabled=${!enabled} @click=${press}>
+      <span class="caption">${label}</span>
     </button>`;
   }
 
@@ -637,9 +628,11 @@ export class LoxoneBlindsCard extends LitElement {
         gap: 6px;
       }
       .button {
-        gap: 6px;
         height: auto;
-        padding: 0 8px;
+        padding: 0 6px;
+      }
+      .button.wide {
+        grid-column: 1 / -1;
       }
       /* Holding must not scroll the page or select the text. */
       .step {
@@ -649,7 +642,8 @@ export class LoxoneBlindsCard extends LitElement {
         -webkit-touch-callout: none;
       }
       .caption {
-        font-size: 0.85em;
+        font-size: 0.9em;
+        font-weight: 600;
       }
       .setting {
         display: flex;
@@ -691,8 +685,15 @@ export class LoxoneBlindsCard extends LitElement {
         .buttons {
           grid-auto-rows: minmax(33px, 1fr);
         }
+        .button {
+          padding: 0 4px;
+        }
+        /* Long words on two lines rather than cut off. */
         .caption {
-          display: none;
+          font-size: 0.8em;
+          line-height: 1.1;
+          white-space: normal;
+          text-align: center;
         }
         .setting {
           gap: 8px;
@@ -708,6 +709,47 @@ export class LoxoneBlindsCard extends LitElement {
         .setting > .value {
           display: none;
         }
+      }
+      /* In the dialog there is room for the app's own order: the window, the status and wide buttons. */
+      :host([in-dialog]) .full-body {
+        display: flex;
+        flex-direction: column;
+      }
+      :host([in-dialog]) .stage {
+        display: contents;
+      }
+      :host([in-dialog]) .banner {
+        order: -3;
+        margin: 0 0 12px;
+      }
+      :host([in-dialog]) .picture {
+        display: block;
+        order: -2;
+        align-self: center;
+        width: 170px;
+        height: 184px;
+      }
+      :host([in-dialog]) .top {
+        order: -1;
+        margin: 16px 0 24px;
+      }
+      :host([in-dialog]) .header {
+        align-items: center;
+      }
+      :host([in-dialog]) .buttons {
+        flex: none;
+        grid-auto-rows: 56px;
+        gap: 8px;
+        margin-bottom: 14px;
+      }
+      :host([in-dialog]) .caption {
+        font-size: 1em;
+      }
+      :host([in-dialog]) .sun {
+        margin-top: 14px;
+        padding: 8px 8px 8px 14px;
+        border-radius: 10px;
+        background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
       }
       :host([paged]) .full {
         padding: 8px 16px;
