@@ -141,6 +141,10 @@ For the Intelligent Room Controller (`IRoomControllerV2`), laid out like the Lox
 - **Set temperatures**, at the bottom of the same menu, with the scale of the Loxone app: tap comfort, eco, frost protection or overheating protection and change it with − / +. The change applies from now on, not just until the next change of mode. Eco is stored as a distance to the comfort temperature, so it follows when you change comfort. A room that only heats has no comfort and eco temperature for cooling. Needs PyLoxone 0.15.0 or newer.
 - "Room conditions" tiles; tap one for Home Assistant's own graph and logbook of that value.
 
+| Schedule | New period | Operating modes |
+| --- | --- | --- |
+| ![The schedule as a calendar with a column for each operating mode](docs/images/room-controller-schedule-calendar.png) | ![The form for a new period](docs/images/room-controller-schedule-form.png) | ![The operating modes of the room by priority](docs/images/room-controller-schedule-modes.png) |
+
 Things neither the Loxone app nor Home Assistant's thermostat card shows:
 
 - **Time to target**: "reaches 22.0° in ~35 min", from the temperature trend of the last hour.
