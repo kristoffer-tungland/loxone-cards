@@ -43,8 +43,9 @@ import {
 import "./modes";
 import type { ModesPage, RoomAction, TemperatureChange } from "./modes";
 import { DAY_MINUTES, restOfDay } from "./schedule";
-import { editableDays, supportsScheduleEdit, type DayData, type EntryEdit } from "./schedule-edit";
+import { editableDays, supportsScheduleEdit, supportsScheduleModes, type DayData, type EntryEdit } from "./schedule-edit";
 import "./schedule-form";
+import "./schedule-modes";
 import { SCHEDULE_TAG, clock, periodColor, periodLabel, type CalendarPosition, type LoxoneRoomSchedule } from "./schedule-view";
 import { TemperatureChanges, storedValues, supportsTemperatures, temperatureRows, type StoredValues, type TemperatureKey } from "./temperatures";
 
@@ -170,8 +171,8 @@ export class LoxoneRoomControllerCard extends LitElement {
   private _modesPage: ModesPage = "modes";
   /** The schedule was opened from the day bar, not from the mode menu. */
   private _scheduleOnly = false;
-  /** The period in the form, a page of the calendar. */
-  private _edit: EntryEdit | null = null;
+  /** A page of the calendar: the period in the form, or the operating modes. */
+  private _edit: EntryEdit | "modes" | null = null;
   /** Where the calendar was before the form. */
   private _calendarAt: CalendarPosition | null = null;
   /** The mode menu, unless the card is in a dialog itself. */
@@ -569,19 +570,28 @@ export class LoxoneRoomControllerCard extends LitElement {
     return this._scheduleShown() && supportsScheduleEdit(this.hass!, view.entityId) && editableDays(view.schedule!).length > 0;
   }
 
-  /** The form for a period, or back to the calendar with null. */
-  private _editEntry(edit: EntryEdit | null): void {
+  /** The form for a period, the operating modes, or back to the calendar with null. */
+  private _editEntry(edit: EntryEdit | "modes" | null): void {
     this._edit = edit;
     this._goModes("schedule");
   }
 
-  /** The button in the header of the calendar. */
+  /** The buttons in the header of the calendar. */
   private _scheduleActions(view: RoomView): unknown {
     if (!this._canEdit(view)) return undefined;
-    return dialogButton("mdi:plus", this._t("rs_new"), () =>
-      this.shadowRoot?.querySelector<LoxoneRoomSchedule>(SCHEDULE_TAG)?.startEdit(),
-    );
+    const calendar = () => this.shadowRoot?.querySelector<LoxoneRoomSchedule>(SCHEDULE_TAG);
+    return html`${supportsScheduleModes(this.hass!, view.entityId)
+      ? dialogButton("mdi:cog-outline", this._t("rs_modes"), () => {
+          this._calendarAt = calendar()?.position() ?? null;
+          this._editEntry("modes");
+        })
+      : nothing}${dialogButton("mdi:plus", this._t("rs_new"), () => calendar()?.startEdit())}`;
   }
+
+  private _saveModes = async (modes: number[]): Promise<void> => {
+    await this.hass!.callService!("loxone", "set_schedule_modes", { entity_id: this._config!.entity, modes }, undefined, false);
+    if (this._edit === "modes") this._editEntry(null);
+  };
 
   /** Resolves once the Miniserver has it, and goes back to the calendar unless the form was left. */
   private _saveSchedule = async (days: DayData[]): Promise<void> => {
@@ -650,10 +660,14 @@ export class LoxoneRoomControllerCard extends LitElement {
   }
 
   private _formTitle(): string {
+    if (this._edit === "modes") return this._t("rs_modes");
     return this._t(this._edit!.original ? "rs_edit" : "rs_new");
   }
 
   private _renderForm(view: RoomView) {
+    if (this._edit === "modes") {
+      return html`<loxone-room-schedule-modes .hass=${this.hass} .schedule=${view.schedule} .save=${this._saveModes}></loxone-room-schedule-modes>`;
+    }
     return html`<loxone-room-schedule-form
       ?dark=${this.hass?.themes?.darkMode ?? false}
       .hass=${this.hass}

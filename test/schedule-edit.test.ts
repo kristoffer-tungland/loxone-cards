@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { dayEntries, readSchedule, type Schedule } from "../src/room-controller/schedule";
-import { deleteEntry, editEntry, editableDays, newEntry, overlaps, parseClock, roomUses, saveEntry, supportsScheduleEdit } from "../src/room-controller/schedule-edit";
+import { deleteEntry, editEntry, editableDays, moveMode, newEntry, overlaps, parseClock, roomUses, saveEntry, supportsScheduleEdit } from "../src/room-controller/schedule-edit";
 import { dayName } from "../src/room-controller/schedule-view";
 import type { TemperatureRow } from "../src/room-controller/temperatures";
 import type { HomeAssistant } from "../src/types";
@@ -120,5 +120,12 @@ describe("changing the schedule", () => {
     expect([-5, -13, -15].map((day) => dayName(undefined, schedule, day))).toEqual(["Party (-5)", "Party (-13)", "Evening"]);
     const { draft } = newEntry(schedule, NOW, { day: -15, from: 0, to: 60 });
     expect(saveEntry(schedule, { draft, original: null })).toEqual([{ mode: -15, entries: [comfort(0, 60)] }]);
+  });
+
+  it("moves an operating mode in the order of priority", () => {
+    expect(moveMode([1, 2, 3], 3, 0)).toEqual([3, 1, 2]);
+    expect(moveMode([1, 2, 3], 1, 1)).toEqual([2, 1, 3]);
+    expect(moveMode([1, 2, 3], 1, 9)).toEqual([2, 3, 1]);
+    expect(moveMode([1, 2, 3], 1, -1)).toEqual([1, 2, 3]);
   });
 });

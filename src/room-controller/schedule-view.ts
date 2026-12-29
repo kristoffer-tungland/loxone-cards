@@ -136,10 +136,14 @@ export class LoxoneRoomSchedule extends LitElement {
     ${period.presence ? html`<span class="limit"><ha-icon icon="mdi:motion-sensor"></ha-icon></span>` : nothing}</span>`;
   }
 
+  position(): CalendarPosition {
+    const { scrollLeft: left = 0, scrollTop: top = 0 } = this.shadowRoot?.querySelector(".scroller") ?? {};
+    return { left, top };
+  }
+
   /** Opens the form: a period, a gap to fill, or neither for the button in the header. */
   startEdit(edit: EntryEdit = newEntry(this.schedule!, new Date())): void {
-    const { scrollLeft: left = 0, scrollTop: top = 0 } = this.shadowRoot?.querySelector(".scroller") ?? {};
-    this.dispatchEvent(new CustomEvent("edit-entry", { detail: { edit, at: { left, top } } }));
+    this.dispatchEvent(new CustomEvent("edit-entry", { detail: { edit, at: this.position() } }));
   }
 
   protected render() {

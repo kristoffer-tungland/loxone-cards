@@ -36,6 +36,18 @@ export function supportsScheduleEdit(hass: HomeAssistant, entityId: string): boo
   return Boolean(hass.services?.loxone?.set_schedule) && (!platform || platform === "loxone");
 }
 
+/** And the priority of the operating modes. */
+export function supportsScheduleModes(hass: HomeAssistant, entityId: string): boolean {
+  return supportsScheduleEdit(hass, entityId) && Boolean(hass.services?.loxone?.set_schedule_modes);
+}
+
+/** The list with one operating mode at another place. */
+export function moveMode(modes: number[], id: number, to: number): number[] {
+  const rest = modes.filter((mode) => mode !== id);
+  const at = Math.min(Math.max(to, 0), rest.length);
+  return [...rest.slice(0, at), id, ...rest.slice(at)];
+}
+
 /** The operating modes that can be changed: not with a period this card does not know, as it could not be sent back. */
 export function editableDays(schedule: Schedule): number[] {
   const days = scheduleDays(schedule).filter((day) => !schedule.entries.some((e) => e.day === day && e.mode === null));

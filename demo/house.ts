@@ -92,7 +92,7 @@ export const LOAD_MANAGER_DEVICE = "demo-load-manager";
 const SERVICES: HomeAssistant["services"] = {
   loxone: Object.fromEntries(
     [
-      "set_temperature_mode", "set_fixed_setpoint", "return_to_schedule", "set_temperature_setting", "set_schedule",
+      "set_temperature_mode", "set_fixed_setpoint", "return_to_schedule", "set_temperature_setting", "set_schedule", "set_schedule_modes",
       "step_cover", "quick_shade", "enable_sun_automation", "disable_sun_automation",
       "add_mood", "remove_mood", "create_mood", "save_mood", "rename_mood", "delete_mood", "move_mood",
       "set_presence_detection", "get_control_history",
@@ -752,7 +752,21 @@ export class House {
   private applyRoomMode(id: string, service: string, data: Data): void {
     const until = data.until ?? null;
     const { state, attributes: a } = this.states[id];
-    if (service === "set_schedule") {
+    if (service === "set_schedule_modes") {
+      type Mode = { id: number };
+      const chosen = data.modes as number[];
+      const schedule = a.schedule as { entries: Array<{ mode: number }>; modes: Mode[]; other_modes: Mode[] };
+      const all = [...schedule.modes, ...schedule.other_modes];
+      const weekday = ({ id }: Mode) => id >= 3 && id <= 9;
+      this.set(id, state, {
+        schedule: {
+          ...schedule,
+          modes: [...chosen.flatMap((mode) => all.find((m) => m.id === mode) ?? []), ...schedule.modes.filter(weekday)],
+          other_modes: all.filter((mode) => !weekday(mode) && !chosen.includes(mode.id)),
+          entries: schedule.entries.filter(({ mode }) => weekday({ id: mode }) || chosen.includes(mode)),
+        },
+      });
+    } else if (service === "set_schedule") {
       const days = data.days as Array<{ mode: number; entries: Attributes[] }>;
       const schedule = a.schedule as { entries: Array<{ mode: number }>; modes: Array<{ id: number }>; other_modes: Array<{ id: number }> };
       const isNew = ({ id }: { id: number }) => days.some((day) => day.mode === id);
