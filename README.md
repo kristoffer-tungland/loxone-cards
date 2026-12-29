@@ -295,7 +295,7 @@ layout: wide                            # optional: wide, full, tile or row
 
 For Loxone blinds, shutters, curtains and awnings (`Jalousie`) and windows (`Window`), with a drawing that follows the position and the slats.
 
-- **Down and up**: a tap is one step, held it moves until you let go. The double arrows go all the way. If the connection is lost while you hold, the blind runs on to its end position.
+- **Up and down**: a tap is one step, held it moves until you let go. **Fully up** and **fully down** go all the way. **Stop** takes the place of shade while the blind moves. If the connection is lost while you hold, the blind runs on to its end position.
 - **Position and slats** as sliders. They count as Loxone does: the closed (or extended) share, for a window the open one. Home Assistant counts the open share everywhere.
 - **Shade** moves the blind to Loxone's shading position.
 - **Sun automation** on and off, with Loxone's own text for what it is doing.
