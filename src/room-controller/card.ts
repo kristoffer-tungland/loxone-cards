@@ -90,6 +90,10 @@ const REASON_KEYS: Record<string, StringKey> = {
   [OVERRIDE_REASON.source]: "reason_source",
   [OVERRIDE_REASON.manual]: "reason_manual",
   [OVERRIDE_REASON.pause]: "reason_pause",
+  [OVERRIDE_REASON.coolingForbidden]: "reason_cooling_forbidden",
+  [OVERRIDE_REASON.heatingForbidden]: "reason_heating_forbidden",
+  [OVERRIDE_REASON.noCooling]: "reason_no_cooling",
+  [OVERRIDE_REASON.noHeating]: "reason_no_heating",
 };
 
 /** Colour of a timer mode on the day bar, by its position in the controller's list. */
@@ -906,7 +910,8 @@ export class LoxoneRoomControllerCard extends LitElement {
 
   private _renderPills(view: RoomView) {
     const off = view.hvacMode === "off";
-    const hvac = view.hvacMode ?? "off";
+    // PyLoxone reports heat_cool for an automatic room as soon as there is an override reason.
+    const hvac = view.hvacMode === "heat_cool" && view.automatic ? "auto" : (view.hvacMode ?? "off");
     // The pill names the selected operating mode; flame and colour show heating.
     const icon =
       view.activity === "heating"

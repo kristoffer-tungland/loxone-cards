@@ -281,6 +281,15 @@ describe("modes with an end time", () => {
     expect(on("None", {})).toBe(false);
   });
 
+  it("stays on the schedule when a reason only holds heating or cooling back", () => {
+    // PyLoxone sets is_overridden for every reason.
+    const on = (reason: string, climate: Record<string, unknown> = {}) =>
+      buildRoomView(hass(reason, { operating_mode: 0, active_mode: 1, is_overridden: true, ...climate }), ID)!.onSchedule;
+    for (const reason of ["No Heating Available", "Heating Forbidden", "Presence", "Prepare State Heat Up"]) expect(on(reason)).toBe(true);
+    for (const reason of ["Comfort Override", "Eco Override", "Manual", "Window Open", "Load shedding", "unavailable"]) expect(on(reason)).toBe(false);
+    expect(on("No Heating Available", { override_until: new Date(Date.now() + 60_000).toISOString() })).toBe(false);
+  });
+
   describe("with heating and cooling", () => {
     /** As PyLoxone reports it in automatic mode: two limits, no temperature. */
     const DUAL = {

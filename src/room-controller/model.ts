@@ -27,7 +27,28 @@ export const OVERRIDE_REASON = {
   manual: "Manual",
   pause: "Pause timer",
   loadShedding: "Load shedding",
+  locked: "Locked",
+  coolingForbidden: "Cooling Forbidden",
+  heatingForbidden: "Heating Forbidden",
+  noCooling: "No Cooling Available",
+  noHeating: "No Heating Available",
 } as const;
+
+/**
+ * The reasons that take the room off its schedule. The others, such as "No
+ * Heating Available", only say what holds heating or cooling back.
+ */
+const OFF_SCHEDULE: ReadonlySet<string> = new Set([
+  OVERRIDE_REASON.window,
+  OVERRIDE_REASON.comfort,
+  OVERRIDE_REASON.eco,
+  OVERRIDE_REASON.ecoPlus,
+  OVERRIDE_REASON.source,
+  OVERRIDE_REASON.manual,
+  OVERRIDE_REASON.pause,
+  OVERRIDE_REASON.loadShedding,
+  OVERRIDE_REASON.locked,
+]);
 
 export interface RoomSiblings {
   overrideReason?: string;
@@ -252,7 +273,9 @@ export function buildRoomView(
   const preset = typeof a.preset_mode === "string" ? a.preset_mode : null;
   const limits = state.state === "off" ? null : buildLimits(a, stored, side);
   const automatic = operating !== null && operating >= 0 && operating < 3;
-  const overridden = Boolean(a.is_overridden) || (reason !== null && reason !== OVERRIDE_REASON.presence);
+  // PyLoxone's `is_overridden` is true for every reason, so it only counts without one.
+  const known = reason !== null && reason !== "unknown" && reason !== "unavailable";
+  const overridden = known ? OFF_SCHEDULE.has(reason) : Boolean(a.is_overridden);
   return {
     entityId,
     name: roomName(hass, entityId),
