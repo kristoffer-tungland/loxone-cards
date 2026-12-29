@@ -28,6 +28,11 @@ export interface Span extends Period {
   to: number;
 }
 
+export interface OperatingMode {
+  id: number;
+  name: string;
+}
+
 /** A period as it is stored, for one operating mode. */
 export type Entry = Span & { day: number };
 
@@ -35,7 +40,9 @@ export interface Schedule {
   /** The operating mode that applies now. */
   active: number | null;
   /** By priority, with the names from Loxone. */
-  modes: Array<{ id: number; name: string }>;
+  modes: OperatingMode[];
+  /** Those of the Miniserver that this room does not use yet. */
+  others: OperatingMode[];
   /** Outside the entries. */
   fallback: Period;
   entries: Entry[];
@@ -60,16 +67,20 @@ function period(raw: unknown): Period {
   };
 }
 
+const operatingModes = (raw: unknown): OperatingMode[] =>
+  (Array.isArray(raw) ? raw : []).flatMap((item) => {
+    const { id, name } = record(item);
+    return finite(id) ? [{ id, name: String(name ?? id) }] : [];
+  });
+
 /** Null when PyLoxone does not report a schedule. */
 export function readSchedule(attributes: Record<string, unknown>): Schedule | null {
   const raw = record(attributes.schedule);
   if (!Array.isArray(raw.entries)) return null;
   return {
     active: finite(raw.active_mode) ? raw.active_mode : null,
-    modes: (Array.isArray(raw.modes) ? raw.modes : []).flatMap((item) => {
-      const { id, name } = record(item);
-      return finite(id) ? [{ id, name: String(name ?? id) }] : [];
-    }),
+    modes: operatingModes(raw.modes),
+    others: operatingModes(raw.other_modes),
     fallback: period(raw.default),
     entries: raw.entries.flatMap((item) => {
       const { mode: day, from, to } = record(item);

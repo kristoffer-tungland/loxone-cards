@@ -29,6 +29,7 @@ export class LoxoneRoomScheduleForm extends LitElement {
     _saving: { state: true },
     _error: { state: true },
     _asking: { state: true },
+    _all: { state: true },
   };
 
   hass?: HomeAssistant;
@@ -42,6 +43,8 @@ export class LoxoneRoomScheduleForm extends LitElement {
   private _error: StringKey | null = null;
   /** Delete was pressed once. */
   private _asking = false;
+  /** The operating modes the room does not use yet are shown too. */
+  private _all = false;
 
   protected willUpdate(changed: Map<string, unknown>): void {
     if (changed.has("edit")) this._draft = this.edit?.draft;
@@ -116,6 +119,7 @@ export class LoxoneRoomScheduleForm extends LitElement {
       @click=${() => this._toggleDay(day)}
     >${dayName(this.hass, schedule, day)}</button>`;
     const special = days.filter((day) => !isWeekday(day));
+    const others = schedule.others.map((mode) => mode.id).filter((day) => !isWeekday(day));
     return html`<fieldset ?disabled=${this._saving}>
       <div class="group">
         <span class="label">${this._t("rs_temperature")}</span>
@@ -131,7 +135,20 @@ export class LoxoneRoomScheduleForm extends LitElement {
       <div class="group">
         <span class="label">${this._t("rs_days")}</span>
         <div class="chips">${days.filter(isWeekday).map(chip)}</div>
-        ${special.length ? html`<div class="chips">${special.map(chip)}</div>` : nothing}
+        ${special.length || others.length
+          ? html`<div class="chips">
+              ${special.map(chip)}
+              ${others.length
+                ? html`<button class="chip more" aria-expanded=${this._all ? "true" : "false"} @click=${() => (this._all = !this._all)}>
+                    ${this._t("rs_more_modes")}<ha-icon icon=${this._all ? "mdi:chevron-up" : "mdi:chevron-down"}></ha-icon>
+                  </button>`
+                : nothing}
+            </div>`
+          : nothing}
+        ${this._all || others.some((day) => draft.days.includes(day))
+          ? html`<div class="chips">${others.filter((day) => this._all || draft.days.includes(day)).map(chip)}</div>`
+          : nothing}
+        ${others.some((day) => draft.days.includes(day)) ? html`<div class="hint">${this._t("rs_new_mode")}</div>` : nothing}
       </div>
       <div class="box">
         ${this._renderSwitch("rs_all_day", allDay, (on) => this._change(on ? { from: 0, to: DAY_MINUTES } : { from: 480, to: 960 }))}
@@ -254,6 +271,11 @@ export class LoxoneRoomScheduleForm extends LitElement {
     .chips .chip {
       display: inline-block;
       line-height: 28px;
+    }
+    .chips .more {
+      display: inline-flex;
+      gap: 4px;
+      color: var(--secondary-text-color);
     }
     .chip[aria-pressed="true"] {
       background: color-mix(in srgb, var(--lx-green) 26%, var(--lx-surface));

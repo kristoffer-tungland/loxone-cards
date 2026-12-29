@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { dayEntries, readSchedule, type Schedule } from "../src/room-controller/schedule";
 import { deleteEntry, editEntry, editableDays, newEntry, overlaps, parseClock, roomUses, saveEntry, supportsScheduleEdit } from "../src/room-controller/schedule-edit";
+import { dayName } from "../src/room-controller/schedule-view";
 import type { TemperatureRow } from "../src/room-controller/temperatures";
 import type { HomeAssistant } from "../src/types";
 
@@ -108,5 +109,16 @@ describe("changing the schedule", () => {
     expect(parseClock("00:00", false)).toBe(0);
     expect(parseClock("00:00", true)).toBe(1440);
     expect(parseClock("", true)).toBeNull();
+  });
+
+  it("knows the modes the room does not use yet, and tells two of the same name apart", () => {
+    const schedule = readSchedule({
+      schedule: { modes: [{ id: -5, name: "Party" }], other_modes: [{ id: -13, name: "Party" }, { id: -15, name: "Evening" }], entries: [] },
+    })!;
+    expect(WEEK.others).toEqual([]);
+    expect(editableDays(schedule)).toEqual([-5]);
+    expect([-5, -13, -15].map((day) => dayName(undefined, schedule, day))).toEqual(["Party (-5)", "Party (-13)", "Evening"]);
+    const { draft } = newEntry(schedule, NOW, { day: -15, from: 0, to: 60 });
+    expect(saveEntry(schedule, { draft, original: null })).toEqual([{ mode: -15, entries: [comfort(0, 60)] }]);
   });
 });

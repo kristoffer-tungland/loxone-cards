@@ -45,7 +45,11 @@ export const clock = (minutes: number): string =>
 /** "Monday", or the name of the operating mode in Loxone. */
 export function dayName(hass: HomeAssistant | undefined, schedule: Schedule, day: number): string {
   if (isWeekday(day)) return formatWeekday(hass, day - 3);
-  return schedule.modes.find((mode) => mode.id === day)?.name ?? String(day);
+  const modes = [...schedule.modes, ...schedule.others];
+  const name = modes.find((mode) => mode.id === day)?.name;
+  if (name === undefined) return String(day);
+  // Loxone has two modes named "Party".
+  return modes.some((mode) => mode.name === name && mode.id !== day) ? `${name} (${day})` : name;
 }
 
 /** How far the calendar is scrolled. */

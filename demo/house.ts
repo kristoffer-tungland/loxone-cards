@@ -171,7 +171,8 @@ function demoSchedule(): Attributes {
   const comfort = (mode: number, from: number, to: number) => ({ mode, from: from * 60, to: to * 60, temperature_mode: "comfort" });
   return {
     active_mode: 3 + ((new Date().getDay() + 6) % 7),
-    modes: [{ id: -11, name: "Cooling period" }, { id: 0, name: "Holiday" }, ...names.map((name, i) => ({ id: 3 + i, name }))],
+    modes: [{ id: 11, name: "Cooling period" }, { id: 0, name: "Holiday" }, ...names.map((name, i) => ({ id: 3 + i, name }))],
+    other_modes: [{ id: 1, name: "Day off" }, { id: 10, name: "Heating period" }, { id: -5, name: "Party" }, { id: -13, name: "Party" }, { id: -11, name: "Night" }, { id: -15, name: "Evening" }],
     default: { temperature_mode: "eco" },
     entries: [
       { mode: 0, from: 480, to: 1380, temperature_mode: "fixed", temperature: 22.5, heating: true, cooling: false },
@@ -753,10 +754,18 @@ export class House {
     const { state, attributes: a } = this.states[id];
     if (service === "set_schedule") {
       const days = data.days as Array<{ mode: number; entries: Attributes[] }>;
-      const schedule = a.schedule as { entries: Array<{ mode: number }> };
+      const schedule = a.schedule as { entries: Array<{ mode: number }>; modes: Array<{ id: number }>; other_modes: Array<{ id: number }> };
+      const isNew = ({ id }: { id: number }) => days.some((day) => day.mode === id);
       const kept = schedule.entries.filter((e) => !days.some((day) => day.mode === e.mode));
       const added = days.flatMap(({ mode, entries }) => entries.map((e) => ({ ...e, mode })));
-      this.set(id, state, { schedule: { ...schedule, entries: [...kept, ...added] } });
+      this.set(id, state, {
+        schedule: {
+          ...schedule,
+          modes: [...schedule.other_modes.filter(isNew), ...schedule.modes],
+          other_modes: schedule.other_modes.filter((mode) => !isNew(mode)),
+          entries: [...kept, ...added],
+        },
+      });
     } else if (service === "set_temperature_setting") {
       const attributes: Attributes = { ...a, [TEMPERATURE_ATTRIBUTES[String(data.setting)]]: data.value };
       const preset = a.preset_mode;
