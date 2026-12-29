@@ -14,71 +14,36 @@ The cards read the entities of the [PyLoxone](https://github.com/JoDehli/PyLoxon
 
 ## Cards
 
-### Load Manager (`loxone-load-manager-card`)
+| | Card | For | Demo |
+|---|---|---|---|
+| **Light** | [Light Controller](#light-controller-loxone-light-controller-card) | A light or a whole room: moods, dimming, colours and every light circuit | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#lights) |
+|  | [Light Overview](#light-overview-loxone-light-overview-card) | A light group: all on, all off and a row per room | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#overview) |
+| **Heating** | [Room Controller](#room-controller-loxone-room-controller-card) | Room temperature, target, operating mode and schedule | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#room) |
+| **Shading** | [Blinds](#blinds-loxone-blinds-card) | Blinds, shutters, curtains, awnings and windows | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#blinds) |
+|  | [Blinds Overview](#blinds-overview-loxone-blinds-overview-card) | All the blinds together | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#blinds-overview) |
+| **Gates** | [Gate](#gate-loxone-gate-card) | Garage doors and gates | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#gate) |
+| **Media** | [Media Player](#media-player-loxone-media-player-card) | What plays, the volume and the music library | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#media) |
+| **Energy** | [Energy Flow](#energy-flow-loxone-energy-flow-card) | Grid, solar, battery and consumers, live | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#energy) |
+|  | [Load Manager](#load-manager-loxone-load-manager-card) | Power used against the maximum, and which loads are locked | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#loads) |
+| **Everything else** | [Control](#control-loxone-control-card) | Any other entity: switches, buttons, scenes, dropdowns | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#control) |
 
-[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#loads)
+For all cards: [the full card in a dialog](#tapping-a-small-card) · [activity log](#activity-log) · [language](#language) · [sizes](#sizes-in-the-sections-grid)
 
-| Wide card, dark theme | Narrow card, light theme |
-|---|---|
-| ![Load Manager card, wide, dark theme](docs/images/load-manager-card-dark-wide.png) | ![Load Manager card, narrow, light theme](docs/images/load-manager-card-light-en.png) |
+## Installation
 
-- A bar with the power drawn against the maximum power, coloured green to yellow and red as the limit gets close. A tick marks the instant power when the main value is an average ("Peak Overload" mode).
-- The power still available.
-- Every load with its maximum power and state: on, off, reduced or locked. Common prefixes in the load names ("Load lock …") are dropped.
-- `loads: chips` shows only the loads that run now, as chips (yellow dot: reduced), instead of the list.
-- Chips for locked loads and "max power exceeded".
-- Two small layouts besides the full card (`layout: full | tile | row`): a **tile** (6 × 2) and a **row** (12 × 1) leading with the power still available, as in the Loxone app, plus the power of the maximum and a thin bar. When loads are locked or the maximum is exceeded, that replaces the available power.
-- Tap any value or load for Home Assistant's history dialog.
+### HACS
 
-Requires the PyLoxone `LoadManager` entities ([JoDehli/PyLoxone#580](https://github.com/JoDehli/PyLoxone/pull/580)).
+1. HACS → ⋮ → **Custom repositories** → add `https://github.com/kristoffer-tungland/loxone-cards` with type **Dashboard**.
+2. Install **Loxone cards** and reload the browser.
 
-![Load Manager tiles and rows next to the built-in tile card, dark theme; the tile and row named Power show example alerts](docs/images/load-manager-small-dark.png)
+### Manual
 
-### Room Controller (`loxone-room-controller-card`)
+1. Download `loxone-cards.js` from the [latest release](https://github.com/kristoffer-tungland/loxone-cards/releases/latest) into `config/www/`.
+2. **Settings → Dashboards → ⋮ → Resources → Add resource**: URL `/local/loxone-cards.js`, type **JavaScript module**.
 
-[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#room)
+Then add a card from the card picker. Every card has a visual editor; the YAML options are listed under each card below.
 
-![Room Controller cards: two full cards, tiles and rows, dark theme](docs/images/room-controller-view-dark.png)
-
-For the Intelligent Room Controller (`IRoomControllerV2`), laid out like the Loxone app:
-
-- The room temperature in large type (26°,7), orange with a warm glow while heating (as in Loxone: heating while the room is below its target in a heating mode).
-- An operating mode pill (Auto / Heat / Off, with a flame while heating) and a timer mode pill ("Schedule" while the schedule runs, else comfort, eco, building protection, …), each opening a menu. **Locked by load management** and window open show as a banner below.
-- The target with − / + (changes are sent after a short pause, so several taps make one change) and a 00–24 bar with today's modes in the Loxone colours (comfort green, fixed setpoint yellow) and the time now. PyLoxone does not expose the Loxone schedule, so the bar shows today's modes so far ("Comfort since 06:00").
-- **Modes until a time you choose**: comfort, eco, building protection or a fixed setpoint, with quick picks (1 h, 3 h, tomorrow 06:00) or any date and time. The card shows when the mode ends ("Eco until 21:30"), lets you change the end, and **Schedule** goes back to the schedule. Each mode tells what it does and the temperatures it keeps, as in the app. A fixed setpoint can also be unlimited. Works in all three layouts and needs PyLoxone 0.15.0 or newer; with an older version the menu lists the modes without an end.
-- **Set temperatures**, at the bottom of the same menu, with the scale of the Loxone app: tap comfort, eco, frost protection or overheating protection and change it with − / +. The change applies from now on, not just until the next change of mode. Eco is stored as a distance to the comfort temperature, so it follows when you change comfort. A room that only heats has no comfort and eco temperature for cooling. Needs PyLoxone 0.15.0 or newer.
-- "Room conditions" tiles; tap one for Home Assistant's own graph and logbook of that value.
-
-Things neither the Loxone app nor Home Assistant's thermostat card shows:
-
-- **Time to target**: "reaches 22.0° in ~35 min", from the temperature trend of the last hour.
-- **Trend** in °C per hour.
-- **Heating share**: how much of the last 24 h the room was heating.
-- **Heating power now and energy today**, from a power and an energy sensor you link to the room (for example the meter of the floor heating).
-- **Deviation from the comfort temperature** and a hint for dry or humid air.
-- Two small layouts besides the full card: a **tile** like the Loxone favourites (temperature, room, the mode with its icon such as "Comfort", "Eco" or "Fixed setpoint" – tap it to pick another mode – and − / + buttons) and a **row** like a Loxone room list (temperature, room and mode, square − / +).
-
-```yaml
-type: custom:loxone-room-controller-card
-entity: climate.bathroom_room_controller
-heating_power: sensor.floor_heating_bathroom_power    # optional, kW or W
-heating_energy: sensor.floor_heating_bathroom_energy  # optional, kWh (long-term statistics)
-name: Bathroom        # optional, default: the area name (see below)
-show_insights: true   # optional
-hours: 24             # optional, history window
-layout: full          # optional: full, tile or row
-```
-
-The card finds the override reason and comfort temperature sensors on the controller's device by themselves.
-
-`name` works like in the built-in cards ([card naming](https://www.home-assistant.io/dashboards/naming/)): a plain string, or parts composed with spaces, picked in the editor with Home Assistant's own name picker (**Composed** / **Custom**). Parts: `entity`, `device`, `parent_device`, `area`, `floor` and `text`; parts without a value are skipped.
-
-```yaml
-name:
-  - type: area
-  - type: text
-    text: floor heating   # "Bathroom floor heating"
-```
+## Light
 
 ### Light Controller (`loxone-light-controller-card`)
 
@@ -156,6 +121,243 @@ scenes: [scene.good_night]   # optional, with mood_source: scenes: for all rooms
 name: Lights              # optional, default: the group's name
 ```
 
+## Heating
+
+### Room Controller (`loxone-room-controller-card`)
+
+[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#room)
+
+![Room Controller cards: two full cards, tiles and rows, dark theme](docs/images/room-controller-view-dark.png)
+
+For the Intelligent Room Controller (`IRoomControllerV2`), laid out like the Loxone app:
+
+- The room temperature in large type (26°,7), orange with a warm glow while heating (as in Loxone: heating while the room is below its target in a heating mode).
+- An operating mode pill (Auto / Heat / Off, with a flame while heating) and a timer mode pill ("Schedule" while the schedule runs, else comfort, eco, building protection, …), each opening a menu. **Locked by load management** and window open show as a banner below.
+- The target with − / + (changes are sent after a short pause, so several taps make one change) and a 00–24 bar with today's modes in the Loxone colours (comfort green, fixed setpoint yellow) and the time now. PyLoxone does not expose the Loxone schedule, so the bar shows today's modes so far ("Comfort since 06:00").
+- **Modes until a time you choose**: comfort, eco, building protection or a fixed setpoint, with quick picks (1 h, 3 h, tomorrow 06:00) or any date and time. The card shows when the mode ends ("Eco until 21:30"), lets you change the end, and **Schedule** goes back to the schedule. Each mode tells what it does and the temperatures it keeps, as in the app. A fixed setpoint can also be unlimited. Works in all three layouts and needs PyLoxone 0.15.0 or newer; with an older version the menu lists the modes without an end.
+- **Set temperatures**, at the bottom of the same menu, with the scale of the Loxone app: tap comfort, eco, frost protection or overheating protection and change it with − / +. The change applies from now on, not just until the next change of mode. Eco is stored as a distance to the comfort temperature, so it follows when you change comfort. A room that only heats has no comfort and eco temperature for cooling. Needs PyLoxone 0.15.0 or newer.
+- "Room conditions" tiles; tap one for Home Assistant's own graph and logbook of that value.
+
+Things neither the Loxone app nor Home Assistant's thermostat card shows:
+
+- **Time to target**: "reaches 22.0° in ~35 min", from the temperature trend of the last hour.
+- **Trend** in °C per hour.
+- **Heating share**: how much of the last 24 h the room was heating.
+- **Heating power now and energy today**, from a power and an energy sensor you link to the room (for example the meter of the floor heating).
+- **Deviation from the comfort temperature** and a hint for dry or humid air.
+- Two small layouts besides the full card: a **tile** like the Loxone favourites (temperature, room, the mode with its icon such as "Comfort", "Eco" or "Fixed setpoint" – tap it to pick another mode – and − / + buttons) and a **row** like a Loxone room list (temperature, room and mode, square − / +).
+
+```yaml
+type: custom:loxone-room-controller-card
+entity: climate.bathroom_room_controller
+heating_power: sensor.floor_heating_bathroom_power    # optional, kW or W
+heating_energy: sensor.floor_heating_bathroom_energy  # optional, kWh (long-term statistics)
+name: Bathroom        # optional, default: the area name (see below)
+show_insights: true   # optional
+hours: 24             # optional, history window
+layout: full          # optional: full, tile or row
+```
+
+The card finds the override reason and comfort temperature sensors on the controller's device by themselves.
+
+`name` works like in the built-in cards ([card naming](https://www.home-assistant.io/dashboards/naming/)): a plain string, or parts composed with spaces, picked in the editor with Home Assistant's own name picker (**Composed** / **Custom**). Parts: `entity`, `device`, `parent_device`, `area`, `floor` and `text`; parts without a value are skipped.
+
+```yaml
+name:
+  - type: area
+  - type: text
+    text: floor heating   # "Bathroom floor heating"
+```
+
+## Shading
+
+### Blinds (`loxone-blinds-card`)
+
+[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#blinds)
+
+| Full cards | The overview, a roller blind, tiles and rows |
+|---|---|
+| ![Blinds cards: blind, awning and a locked window, dark theme](docs/images/blinds-dark.png) | ![Blinds overview, full card, tiles and rows with different extra buttons, dark theme](docs/images/blinds-overview-dark.png) |
+
+For Loxone blinds, shutters, curtains and awnings (`Jalousie`) and windows (`Window`), with a drawing that follows the position and the slats.
+
+- **Down and up**: a tap is one step, held it moves until you let go. The double arrows go all the way. If the connection is lost while you hold, the blind runs on to its end position.
+- **Position and slats** as sliders. They count as Loxone does: the closed (or extended) share, for a window the open one. Home Assistant counts the open share everywhere.
+- **Shade** moves the blind to Loxone's shading position.
+- **Sun automation** on and off, with Loxone's own text for what it is doing.
+- **Locked**, with the reason. PyLoxone reports this for windows only.
+- Layouts: `full`, `tile` (6 × 2) and `row` (12 × 1). In the small ones ∨ ∧ go all the way, and either one stops a moving blind. Their icon is the app's window, filled as far as the blind is closed, with an arrow while it moves and an A while the sun automation is on. An icon you set on the entity is kept.
+- **The extra button** of a tile or row, which the app does not have, is yours to choose: `shade`, `sun` (automation on / off), `stop`, `slats` (level / closed), `position` (your own, `favorite_position`) or `none`.
+- What the control or your PyLoxone lacks is left out. Steps and hold need PyLoxone 0.16.0 or newer. Covers of other integrations work too, without the Loxone parts.
+
+```yaml
+type: custom:loxone-blinds-card
+entity: cover.living_room_blinds
+name: Living room   # optional, default: the entity's name
+layout: full        # optional: full, tile or row
+extra_button: shade      # optional, tile and row: shade, sun, stop, slats, position or none
+favorite_position: 50    # optional, for extra_button: position; percent as Loxone counts it
+```
+
+### Blinds Overview (`loxone-blinds-overview-card`)
+
+[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#blinds-overview)
+
+All the blinds together, as Loxone's central shading. PyLoxone does not expose the central block itself, so the card works on a Home Assistant **cover group** or a list of covers, and sends each command to the members.
+
+- **All down, all up, sun automation (A) and shade**, with **stop** in the place of shade while something moves.
+- How many have the sun automation on, and a row per blind. The chevron opens the blind inside the card; `controls: true` gives every row down and up instead (tap the row to open it).
+- `tile` and `row` with down, up and an extra button: `shade`, `sun`, `stop` or `none`.
+
+```yaml
+type: custom:loxone-blinds-overview-card
+entity: cover.all_blinds   # a cover group
+# entities: [cover.blind_1, cover.blind_2]   # or a list, without a group
+name: Shading              # optional, default: the group's name
+layout: full               # optional: full, tile or row
+controls: false            # optional, full layout: down and up on every row
+extra_button: shade        # optional, tile and row: shade, sun, stop or none
+```
+
+## Gates
+
+### Gate (`loxone-gate-card`)
+
+[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#gate)
+
+![Gate cards: a closed garage door, an open gate and a folding door that is partly open, dark theme](docs/images/gate-dark.png)
+
+For Loxone garage doors and gates (`Gate`), with a drawing that follows the position: a garage door rolls up, a gate slides aside and a door folds to both sides.
+
+- **Open, stop and close.** The direction it moves is lit, and the one it cannot go further is dimmed.
+- How far it is open. PyLoxone cannot send a gate to a position, so it is only shown.
+- For a tile or row, use the control card. A tap on it opens this card.
+- Garage doors and gates of other integrations work too, without the activity log.
+
+```yaml
+type: custom:loxone-gate-card
+entity: cover.garage_door
+name: Garage        # optional, default: the entity's name
+activity_log: true  # optional, false removes the button
+```
+
+## Media
+
+### Media Player (`loxone-media-player-card`)
+
+[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#media)
+
+| Wide, tile and row | Full, with the library |
+|---|---|
+| ![Media Player: wide, tile and row, dark theme](docs/images/media-player-dark.png) | ![Media Player: full layout with the library, dark theme](docs/images/media-player-full-dark.png) |
+
+- The cover, the title and the artist, the room at the top right, and a line for how far the track has played, as in the Loxone app's favourites.
+- **Volume** − / + with the value between them. Several taps make one change. A tap on the value opens its entity; when muted, a tap on the crossed-out speaker turns the sound back on.
+- **Volume on another entity:** when the player and the volume are not the same entity, for example a streamer behind an amplifier, choose the other one as `volume_entity`. It can be a media player, a `number` or an `input_number`.
+- Previous, play / pause (stop for a radio that cannot pause, turn on when off) and next. What the player cannot do now is dimmed.
+- **The full layout** adds the player's library, as in the Loxone app: a shelf for each category, whose title opens all of it. A tap on a cover opens the album or playlist, its round button plays it at once. Above are search and the source, below what plays now, mute and the volume. From 700 px wide the categories and sources stand in a sidebar.
+- The library is the one Home Assistant's own media browser shows for the player, so its content depends on the integration. Search shows for players that support it. A player without a library gets a large cover instead.
+- Layouts: `wide` (12 × 3), `full` (12 × 9), `tile` (6 × 2) and `row` (12 × 1). The small ones have volume and play; a tile without a volume has previous, play and next.
+- Works with any Home Assistant media player.
+
+```yaml
+type: custom:loxone-media-player-card
+entity: media_player.living_room
+volume_entity: media_player.amplifier   # optional, default: the media player's own volume
+name: Living room                       # optional, default: the area
+layout: wide                            # optional: wide, full, tile or row
+```
+
+## Energy
+
+### Energy Flow (`loxone-energy-flow-card`)
+
+[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#energy)
+
+| Dark theme | Light theme, a group opened |
+|---|---|
+| ![Energy Flow card, dark theme](docs/images/energy-flow-card-dark.png) | ![Energy Flow card, light theme, the Heating group opened](docs/images/energy-flow-card-light-group.png) |
+
+As Loxone's Energy Flow Monitor draws it:
+
+- A star: the grid at the top, then solar, battery and the consumers clockwise, each a circle on a line to the hub. A circle with power is orange, and a dot runs along its line the way the power goes; an idle one is grey. Watts below 1 kW, as in Loxone.
+- A group of consumers ("Heating") has a second circle behind it. It opens inside the card as a tree: the group, and its members indented under it. A group without a sensor of its own is the sum of its members.
+- Whatever the consumers don't account for is shown as **Other** (Loxone's "Others").
+- Tile and row layouts as Loxone's favourite: the grid's power with an arrow for import or export, then the home, solar and battery.
+- Tap a circle for Home Assistant's history dialog.
+
+PyLoxone doesn't expose the Energy Flow Monitor itself, so the card is built from power sensors: Loxone meters, or any other sensor in W or kW. Consumers are named after their device ("Meter TV" → "TV", without the prefix they share).
+
+```yaml
+type: custom:loxone-energy-flow-card
+title: Energy flow                  # optional
+layout: full                        # optional: full, tile or row
+grid:                               # + import, − export; several are added up
+  - sensor.meter_grid_1st_floor_power
+  - sensor.meter_grid_2nd_floor_power
+production: sensor.solar_power      # optional
+storage: sensor.battery_power       # optional: + discharging, − charging
+storage_soc: sensor.battery_level   # optional
+home: sensor.home_power             # optional; default: grid + solar + battery
+show_other: true                    # optional
+nodes:                              # clockwise after the grid, solar and battery
+  - sensor.meter_car_charger_power
+  - sensor.meter_water_heater_power
+  - name: Heating                   # a group: the sum of its consumers,
+    icon: mdi:radiator              # or give it a sensor of its own with entity:
+    nodes:
+      - sensor.meter_bathroom_floor_power
+      - sensor.meter_hallway_floor_power
+```
+
+The visual editor edits the consumers as a tree: add consumers and groups, give them a name and an icon, move them up and down, and into or out of a group.
+
+### Load Manager (`loxone-load-manager-card`)
+
+[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#loads)
+
+| Wide card, dark theme | Narrow card, light theme |
+|---|---|
+| ![Load Manager card, wide, dark theme](docs/images/load-manager-card-dark-wide.png) | ![Load Manager card, narrow, light theme](docs/images/load-manager-card-light-en.png) |
+
+- A bar with the power drawn against the maximum power, coloured green to yellow and red as the limit gets close. A tick marks the instant power when the main value is an average ("Peak Overload" mode).
+- The power still available.
+- Every load with its maximum power and state: on, off, reduced or locked. Common prefixes in the load names ("Load lock …") are dropped.
+- `loads: chips` shows only the loads that run now, as chips (yellow dot: reduced), instead of the list.
+- Chips for locked loads and "max power exceeded".
+- Two small layouts besides the full card (`layout: full | tile | row`): a **tile** (6 × 2) and a **row** (12 × 1) leading with the power still available, as in the Loxone app, plus the power of the maximum and a thin bar. When loads are locked or the maximum is exceeded, that replaces the available power.
+- Tap any value or load for Home Assistant's history dialog.
+
+Requires the PyLoxone `LoadManager` entities ([JoDehli/PyLoxone#580](https://github.com/JoDehli/PyLoxone/pull/580)).
+
+![Load Manager tiles and rows next to the built-in tile card, dark theme; the tile and row named Power show example alerts](docs/images/load-manager-small-dark.png)
+
+Add the card from the card picker and pick the Load Manager device. In YAML:
+
+```yaml
+type: custom:loxone-load-manager-card
+device: 0123456789abcdef0123456789abcdef   # the Load Manager device
+title: Load management                      # optional, default: device name
+show_loads: true                            # optional
+loads: list                                 # optional: list, or chips for only the active loads
+shorten_names: true                         # optional, drop the common prefix of load names
+```
+
+The card finds the entities of the device by their `state_key` attribute, so it keeps working when the entity names change. Single values can be overridden, or given without a device (for example from MQTT sensors):
+
+```yaml
+type: custom:loxone-load-manager-card
+title: Load management
+entities:
+  currentPower: sensor.house_power          # kW
+  maxPower: sensor.house_power_limit        # kW
+  availablePower: sensor.house_power_free   # kW
+```
+
+Keys: `currentPower`, `peakOverloadPower`, `availablePower`, `maxPower`, `lockedLoads`, `maxPowerExceeded`.
+
+## Everything else
+
 ### Control (`loxone-control-card`)
 
 [Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#control)
@@ -217,141 +419,6 @@ tap_action: { action: more-info }   # optional
 hold_action: { action: none }       # optional
 ```
 
-### Energy Flow (`loxone-energy-flow-card`)
-
-[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#energy)
-
-| Dark theme | Light theme, a group opened |
-|---|---|
-| ![Energy Flow card, dark theme](docs/images/energy-flow-card-dark.png) | ![Energy Flow card, light theme, the Heating group opened](docs/images/energy-flow-card-light-group.png) |
-
-As Loxone's Energy Flow Monitor draws it:
-
-- A star: the grid at the top, then solar, battery and the consumers clockwise, each a circle on a line to the hub. A circle with power is orange, and a dot runs along its line the way the power goes; an idle one is grey. Watts below 1 kW, as in Loxone.
-- A group of consumers ("Heating") has a second circle behind it. It opens inside the card as a tree: the group, and its members indented under it. A group without a sensor of its own is the sum of its members.
-- Whatever the consumers don't account for is shown as **Other** (Loxone's "Others").
-- Tile and row layouts as Loxone's favourite: the grid's power with an arrow for import or export, then the home, solar and battery.
-- Tap a circle for Home Assistant's history dialog.
-
-PyLoxone doesn't expose the Energy Flow Monitor itself, so the card is built from power sensors: Loxone meters, or any other sensor in W or kW. Consumers are named after their device ("Meter TV" → "TV", without the prefix they share).
-
-```yaml
-type: custom:loxone-energy-flow-card
-title: Energy flow                  # optional
-layout: full                        # optional: full, tile or row
-grid:                               # + import, − export; several are added up
-  - sensor.meter_grid_1st_floor_power
-  - sensor.meter_grid_2nd_floor_power
-production: sensor.solar_power      # optional
-storage: sensor.battery_power       # optional: + discharging, − charging
-storage_soc: sensor.battery_level   # optional
-home: sensor.home_power             # optional; default: grid + solar + battery
-show_other: true                    # optional
-nodes:                              # clockwise after the grid, solar and battery
-  - sensor.meter_car_charger_power
-  - sensor.meter_water_heater_power
-  - name: Heating                   # a group: the sum of its consumers,
-    icon: mdi:radiator              # or give it a sensor of its own with entity:
-    nodes:
-      - sensor.meter_bathroom_floor_power
-      - sensor.meter_hallway_floor_power
-```
-
-The visual editor edits the consumers as a tree: add consumers and groups, give them a name and an icon, move them up and down, and into or out of a group.
-
-### Media Player (`loxone-media-player-card`)
-
-[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#media)
-
-| Wide, tile and row | Full, with the library |
-|---|---|
-| ![Media Player: wide, tile and row, dark theme](docs/images/media-player-dark.png) | ![Media Player: full layout with the library, dark theme](docs/images/media-player-full-dark.png) |
-
-- The cover, the title and the artist, the room at the top right, and a line for how far the track has played, as in the Loxone app's favourites.
-- **Volume** − / + with the value between them. Several taps make one change. A tap on the value opens its entity; when muted, a tap on the crossed-out speaker turns the sound back on.
-- **Volume on another entity:** when the player and the volume are not the same entity, for example a streamer behind an amplifier, choose the other one as `volume_entity`. It can be a media player, a `number` or an `input_number`.
-- Previous, play / pause (stop for a radio that cannot pause, turn on when off) and next. What the player cannot do now is dimmed.
-- **The full layout** adds the player's library, as in the Loxone app: a shelf for each category, whose title opens all of it. A tap on a cover opens the album or playlist, its round button plays it at once. Above are search and the source, below what plays now, mute and the volume. From 700 px wide the categories and sources stand in a sidebar.
-- The library is the one Home Assistant's own media browser shows for the player, so its content depends on the integration. Search shows for players that support it. A player without a library gets a large cover instead.
-- Layouts: `wide` (12 × 3), `full` (12 × 9), `tile` (6 × 2) and `row` (12 × 1). The small ones have volume and play; a tile without a volume has previous, play and next.
-- Works with any Home Assistant media player.
-
-```yaml
-type: custom:loxone-media-player-card
-entity: media_player.living_room
-volume_entity: media_player.amplifier   # optional, default: the media player's own volume
-name: Living room                       # optional, default: the area
-layout: wide                            # optional: wide, full, tile or row
-```
-
-### Blinds (`loxone-blinds-card`)
-
-[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#blinds)
-
-| Full cards | The overview, a roller blind, tiles and rows |
-|---|---|
-| ![Blinds cards: blind, awning and a locked window, dark theme](docs/images/blinds-dark.png) | ![Blinds overview, full card, tiles and rows with different extra buttons, dark theme](docs/images/blinds-overview-dark.png) |
-
-For Loxone blinds, shutters, curtains and awnings (`Jalousie`) and windows (`Window`), with a drawing that follows the position and the slats.
-
-- **Down and up**: a tap is one step, held it moves until you let go. The double arrows go all the way. If the connection is lost while you hold, the blind runs on to its end position.
-- **Position and slats** as sliders. They count as Loxone does: the closed (or extended) share, for a window the open one. Home Assistant counts the open share everywhere.
-- **Shade** moves the blind to Loxone's shading position.
-- **Sun automation** on and off, with Loxone's own text for what it is doing.
-- **Locked**, with the reason. PyLoxone reports this for windows only.
-- Layouts: `full`, `tile` (6 × 2) and `row` (12 × 1). In the small ones ∨ ∧ go all the way, and either one stops a moving blind. Their icon is the app's window, filled as far as the blind is closed, with an arrow while it moves and an A while the sun automation is on. An icon you set on the entity is kept.
-- **The extra button** of a tile or row, which the app does not have, is yours to choose: `shade`, `sun` (automation on / off), `stop`, `slats` (level / closed), `position` (your own, `favorite_position`) or `none`.
-- What the control or your PyLoxone lacks is left out. Steps and hold need PyLoxone 0.16.0 or newer. Covers of other integrations work too, without the Loxone parts.
-
-```yaml
-type: custom:loxone-blinds-card
-entity: cover.living_room_blinds
-name: Living room   # optional, default: the entity's name
-layout: full        # optional: full, tile or row
-extra_button: shade      # optional, tile and row: shade, sun, stop, slats, position or none
-favorite_position: 50    # optional, for extra_button: position; percent as Loxone counts it
-```
-
-### Blinds Overview (`loxone-blinds-overview-card`)
-
-[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#blinds-overview)
-
-All the blinds together, as Loxone's central shading. PyLoxone does not expose the central block itself, so the card works on a Home Assistant **cover group** or a list of covers, and sends each command to the members.
-
-- **All down, all up, sun automation (A) and shade**, with **stop** in the place of shade while something moves.
-- How many have the sun automation on, and a row per blind. The chevron opens the blind inside the card; `controls: true` gives every row down and up instead (tap the row to open it).
-- `tile` and `row` with down, up and an extra button: `shade`, `sun`, `stop` or `none`.
-
-```yaml
-type: custom:loxone-blinds-overview-card
-entity: cover.all_blinds   # a cover group
-# entities: [cover.blind_1, cover.blind_2]   # or a list, without a group
-name: Shading              # optional, default: the group's name
-layout: full               # optional: full, tile or row
-controls: false            # optional, full layout: down and up on every row
-extra_button: shade        # optional, tile and row: shade, sun, stop or none
-```
-
-### Gate (`loxone-gate-card`)
-
-[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#gate)
-
-![Gate cards: a closed garage door, an open gate and a folding door that is partly open, dark theme](docs/images/gate-dark.png)
-
-For Loxone garage doors and gates (`Gate`), with a drawing that follows the position: a garage door rolls up, a gate slides aside and a door folds to both sides.
-
-- **Open, stop and close.** The direction it moves is lit, and the one it cannot go further is dimmed.
-- How far it is open. PyLoxone cannot send a gate to a position, so it is only shown.
-- For a tile or row, use the control card. A tap on it opens this card.
-- Garage doors and gates of other integrations work too, without the activity log.
-
-```yaml
-type: custom:loxone-gate-card
-entity: cover.garage_door
-name: Garage        # optional, default: the entity's name
-activity_log: true  # optional, false removes the button
-```
-
 ## Tapping a small card
 
 A tap on a tile, a row or the wide media player opens the **full card** in a dialog, in place of Home Assistant's own. It looks and works as Home Assistant's: on a phone it comes up from the bottom, and a swipe down closes it. The ⓘ button at its top right goes on to Home Assistant's dialog, with the history and settings. In [the demo](https://kristoffer-tungland.github.io/loxone-cards/) every card has a button that opens it this way.
@@ -393,44 +460,6 @@ The cards take the same cells as the built-in cards: the room controller **tile*
 **Low full cards:** a full card made lower than its content (from 4 rows) shows pages instead of a scrollbar. Use the arrows and dots at the bottom, or swipe. The title, all on / all off, the master brightness and the like stay on every page while there is room.
 
 **Narrow rows:** every row can be made as narrow as 3 columns. It first tightens, then leaves out its less important controls, and at a third of the width or less it becomes a small icon button: a tap switches a light or a switch (hold for the full card), anything else opens the full card.
-
-## Installation
-
-### HACS
-
-1. HACS → ⋮ → **Custom repositories** → add `https://github.com/kristoffer-tungland/loxone-cards` with type **Dashboard**.
-2. Install **Loxone cards** and reload the browser.
-
-### Manual
-
-1. Download `loxone-cards.js` from the [latest release](https://github.com/kristoffer-tungland/loxone-cards/releases/latest) into `config/www/`.
-2. **Settings → Dashboards → ⋮ → Resources → Add resource**: URL `/local/loxone-cards.js`, type **JavaScript module**.
-
-## Configuration
-
-Add the card from the card picker ("Loxone Load Manager") and pick the Load Manager device. In YAML:
-
-```yaml
-type: custom:loxone-load-manager-card
-device: 0123456789abcdef0123456789abcdef   # the Load Manager device
-title: Load management                      # optional, default: device name
-show_loads: true                            # optional
-loads: list                                 # optional: list, or chips for only the active loads
-shorten_names: true                         # optional, drop the common prefix of load names
-```
-
-The card finds the entities of the device by their `state_key` attribute, so it keeps working when the entity names change. Single values can be overridden, or given without a device (for example from MQTT sensors):
-
-```yaml
-type: custom:loxone-load-manager-card
-title: Load management
-entities:
-  currentPower: sensor.house_power          # kW
-  maxPower: sensor.house_power_limit        # kW
-  availablePower: sensor.house_power_free   # kW
-```
-
-Keys: `currentPower`, `peakOverloadPower`, `availablePower`, `maxPower`, `lockedLoads`, `maxPowerExceeded`.
 
 ## Development
 
