@@ -1,5 +1,6 @@
 import { LitElement, html, nothing } from "lit";
 
+import { dropOpens, opensSchema } from "../full-card/editor";
 import { localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
 import type { BlindsCardConfig } from "./card";
@@ -47,7 +48,7 @@ const schema = (hass: HomeAssistant, config: BlindsCardConfig) => [
       },
     },
   },
-  ...(config.layout === "tile" || config.layout === "row" ? [extraSchema(hass, EXTRA_BUTTONS)] : [{ name: "activity_log", selector: { boolean: {} } }]),
+  ...(config.layout === "tile" || config.layout === "row" ? [extraSchema(hass, EXTRA_BUTTONS), ...opensSchema(hass, true)] : [{ name: "activity_log", selector: { boolean: {} } }]),
   ...(config.extra_button === "position"
     ? [
         {
@@ -62,6 +63,7 @@ const LABELS: Record<string, StringKey> = {
   entity: "bl_editor_entity",
   name: "editor_name",
   layout: "editor_layout",
+  opens: "editor_opens",
   extra_button: "bl_editor_extra",
   favorite_position: "bl_editor_favorite",
   activity_log: "editor_activity_log",
@@ -86,7 +88,7 @@ export class LoxoneBlindsCardEditor extends LitElement {
     return html`
       <ha-form
         .hass=${this.hass}
-        .data=${{ layout: "full", extra_button: "shade", favorite_position: 50, activity_log: true, ...this._config }}
+        .data=${{ layout: "full", opens: "full", extra_button: "shade", favorite_position: 50, activity_log: true, ...this._config }}
         .schema=${schema(this.hass, this._config)}
         .computeLabel=${(field: { name: string }) =>
           LABELS[field.name] ? localize(this.hass, LABELS[field.name]) : field.name}
@@ -100,6 +102,7 @@ export class LoxoneBlindsCardEditor extends LitElement {
     const config = { ...ev.detail.value };
     if (!config.name) delete config.name;
     if (config.activity_log !== false) delete config.activity_log;
+    dropOpens(config);
     // The form fills in the defaults; only what differs belongs in the YAML.
     if (config.extra_button === "shade") delete config.extra_button;
     if (config.extra_button !== "position") delete config.favorite_position;

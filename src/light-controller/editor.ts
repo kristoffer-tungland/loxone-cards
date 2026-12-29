@@ -1,5 +1,6 @@
 import { LitElement, html, nothing } from "lit";
 
+import { dropOpens, opensSchema } from "../full-card/editor";
 import { localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
 import type { LightControllerCardConfig } from "./card";
@@ -10,6 +11,7 @@ const LABELS: Record<string, StringKey> = {
   name: "editor_name",
   entity: "editor_light",
   layout: "editor_layout",
+  opens: "editor_opens",
   controls: "editor_controls",
   show_moods: "editor_show_moods",
   edit_moods: "editor_edit_moods",
@@ -87,13 +89,14 @@ export class LoxoneLightControllerCardEditor extends LitElement {
         ? [{ name: "edit_moods", selector: { boolean: {} } }]
         : []),
       ...(this._config!.layout === "full" ? [{ name: "activity_log", selector: { boolean: {} } }] : []),
+      ...opensSchema(this.hass, this._config!.layout !== "full"),
       ...sceneSchema(this.hass, this._config!.mood_source),
     ];
   }
 
   protected render() {
     if (!this.hass || !this._config) return nothing;
-    const data = { layout: "tile", controls: "toggle", show_moods: true, edit_moods: true, activity_log: true, mood_source: "effects", ...this._config };
+    const data = { layout: "tile", controls: "toggle", show_moods: true, opens: "full", edit_moods: true, activity_log: true, mood_source: "effects", ...this._config };
     return html`
       <ha-form
         .hass=${this.hass}
@@ -111,6 +114,7 @@ export class LoxoneLightControllerCardEditor extends LitElement {
     const config = { ...ev.detail.value };
     if (!config.name) delete config.name;
     if (config.activity_log !== false) delete config.activity_log;
+    dropOpens(config);
     if (config.edit_moods !== false) delete config.edit_moods;
     dropScenes(config);
     this.dispatchEvent(

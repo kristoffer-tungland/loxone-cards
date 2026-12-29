@@ -3,75 +3,76 @@
  * opens. Without a log to show, neither is there.
  */
 
-import { css, html, nothing, type ReactiveController, type ReactiveControllerHost } from "lit";
+import { css, html, nothing, type CSSResultGroup, type ReactiveController } from "lit";
 
+import { Dialog, dialogStyles, type DialogHost } from "../dialog/dialog";
 import { formatDay, formatTime, localize } from "../localize";
-import type { HomeAssistant } from "../types";
 import { groupByDay, hasActivityLog, parseLog, type LogEntry } from "./model";
 
 export const LOG_ICON = "mdi:history";
 
-type LogHost = ReactiveControllerHost & HTMLElement & { hass?: HomeAssistant };
+/** Asks the dialog around the card to show the log as a page of its own. */
+const SHOW_LOG = "loxone-show-log";
+export type ShowLogEvent = CustomEvent<{ entity: string; name: string }>;
 
 export class ActivityLog implements ReactiveController {
   private entries: LogEntry[] | "loading" | "error" = "loading";
   /** Whose log is open, and under what name. */
-  private shown?: { entity: string; name: string };
+  shown?: { entity: string; name: string };
   /** Only the answer to the last question counts. */
   private request = 0;
-  /** The dialog opens once the card has rendered it. */
-  private opening = false;
+  private dialog?: Dialog;
 
   constructor(
-    private readonly host: LogHost,
+    private readonly host: DialogHost,
     /** The control of the card; undefined when its log is turned off. */
-    private readonly entity: () => string | undefined,
+    readonly entity: () => string | undefined,
   ) {
     host.addController(this);
   }
 
   hostUpdated(): void {
     // The card was given another entity.
-    if (this.shown && this.shown.entity !== this.entity()) this.close();
-    const { dialog } = this;
-    if (!this.opening || !dialog) return;
-    this.opening = false;
-    if (!dialog.open) dialog.showModal();
+    if (!this.shown || this.shown.entity === this.entity()) return;
+    this.dialog?.closeNow();
+    this.hide();
   }
 
   hostDisconnected(): void {
-    this.close();
+    this.hide();
   }
 
   get available(): boolean {
     return hasActivityLog(this.host.hass, this.entity());
   }
 
+  /** In the dialog around the card, else in one of its own. */
   open(name: string): void {
+    const detail = { entity: this.entity(), name };
+    const event = new CustomEvent(SHOW_LOG, { detail, bubbles: true, composed: true, cancelable: true });
+    if (!this.host.dispatchEvent(event)) return;
+    if (!this.show(name)) return;
+    this.dialog ??= new Dialog(this.host, "log", () => this.hide());
+    this.dialog.open();
+  }
+
+  /** For a page in a dialog that is already open, which renders `body()`. */
+  show(name: string): boolean {
     const entity = this.entity();
-    if (!hasActivityLog(this.host.hass, entity)) return;
+    if (!hasActivityLog(this.host.hass, entity)) return false;
     this.shown = { entity, name };
-    this.opening = true;
     void this.load();
+    return true;
   }
 
-  private get dialog(): HTMLDialogElement | null | undefined {
-    return this.host.shadowRoot?.querySelector<HTMLDialogElement>("dialog.log");
-  }
-
-  private close(): void {
-    this.dialog?.close();
-    this.closed();
-  }
-
-  private closed = (): void => {
+  hide(): void {
+    if (!this.shown) return;
     this.request++;
-    this.opening = false;
     this.shown = undefined;
     // The names in it are not kept.
     this.entries = "loading";
     this.host.requestUpdate();
-  };
+  }
 
   /** Fetched every time it is opened. */
   private async load(): Promise<void> {
@@ -110,33 +111,17 @@ export class ActivityLog implements ReactiveController {
     </button>`;
   }
 
-  /** Beside the `ha-card`, whose taps and pages are not the dialog's. */
+  /** Beside the `ha-card`; empty unless `open()` was called. */
   template() {
-    if (!this.available) return nothing;
-    const { hass } = this.host;
-    return html`<dialog
-      class="log"
-      aria-label=${localize(hass, "al_title")}
-      @close=${this.closed}
-      @click=${(ev: Event) => {
-        ev.stopPropagation();
-        // The content covers the dialog, so this is the backdrop.
-        if (ev.target === ev.currentTarget) this.close();
-      }}
-    >
-      <div class="log-page">
-        <div class="log-head">
-          <div class="log-titles">
-            <span class="log-title">${localize(hass, "al_title")}</span>
-            <span class="log-name">${this.shown?.name}</span>
-          </div>
-          <button class="log-button" aria-label=${localize(hass, "al_close")} @click=${() => this.close()}>
-            <ha-icon icon="mdi:close"></ha-icon>
-          </button>
-        </div>
-        <div class="log-list" tabindex="0">${this.shown ? this.content() : nothing}</div>
-      </div>
-    </dialog>`;
+    if (!this.dialog || !this.shown) return nothing;
+    return this.dialog.template({ title: this.shown.name, body: this.body() });
+  }
+
+  body() {
+    return html`<div class="lx-dialog-body log-list" tabindex="0">
+      <div class="lx-dialog-heading" role="heading" aria-level="2">${localize(this.host.hass, "al_title")}</div>
+      ${this.content()}
+    </div>`;
   }
 
   private content() {
@@ -165,142 +150,94 @@ export class ActivityLog implements ReactiveController {
   }
 }
 
-export const activityLogStyles = css`
-  .log-button {
-    all: unset;
-    box-sizing: border-box;
-    flex: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    /* The icon ends at the edge, and the header keeps its height. */
-    margin: -6px -7px -6px auto;
-    border-radius: 50%;
-    color: var(--secondary-text-color);
-    cursor: pointer;
-    --mdc-icon-size: 22px;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .log-button:hover {
-    color: var(--primary-text-color);
-  }
-  .log-button:focus-visible,
-  .log-retry:focus-visible,
-  .log-list:focus-visible {
-    outline: 2px solid var(--primary-color);
-    outline-offset: -2px;
-  }
-  dialog.log {
-    box-sizing: border-box;
-    width: min(440px, calc(100vw - 32px));
-    max-height: min(640px, calc(100dvh - 48px));
-    padding: 0;
-    overflow: hidden;
-    border: 1px solid var(--divider-color);
-    border-radius: 16px;
-    background: var(--card-background-color, #fff);
-    color: var(--primary-text-color);
-    font-size: 14px;
-    text-align: left;
-    cursor: default;
-  }
-  dialog.log[open] {
-    display: flex;
-  }
-  dialog.log::backdrop {
-    background: rgba(0, 0, 0, 0.5);
-  }
-  .log-page {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-  }
-  .log-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 14px 12px 10px 20px;
-  }
-  .log-titles {
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-  }
-  .log-head .log-button {
-    margin: 0 0 0 auto;
-  }
-  .log-title {
-    font-size: 1.25em;
-    font-weight: 700;
-  }
-  .log-name {
-    color: var(--secondary-text-color);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .log-list {
-    min-height: 96px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding: 0 20px 16px;
-  }
-  .log-day {
-    position: sticky;
-    top: 0;
-    padding: 8px 0 6px;
-    background: var(--card-background-color, #fff);
-    font-size: 0.9em;
-    font-weight: 700;
-    color: var(--secondary-text-color);
-  }
-  .log-entry {
-    display: flex;
-    gap: 14px;
-    padding: 8px 0;
-    border-top: 1px solid var(--divider-color);
-  }
-  .log-entry time {
-    flex: none;
-    min-width: 40px;
-    color: var(--secondary-text-color);
-    font-variant-numeric: tabular-nums;
-  }
-  .log-text {
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    overflow-wrap: anywhere;
-  }
-  .log-what {
-    font-weight: 600;
-  }
-  .log-more {
-    font-size: 0.9em;
-    color: var(--secondary-text-color);
-  }
-  .log-impact::before {
-    content: "→ ";
-  }
-  .log-note {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
-    padding: 28px 0;
-    text-align: center;
-    color: var(--secondary-text-color);
-  }
-  .log-retry {
-    all: unset;
-    padding: 8px 16px;
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--primary-text-color) 10%, transparent);
-    color: var(--primary-text-color);
-    cursor: pointer;
-  }
-`;
+export const activityLogStyles: CSSResultGroup = [
+  dialogStyles,
+  css`
+    .log-button {
+      all: unset;
+      box-sizing: border-box;
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      /* The icon ends at the edge, and the header keeps its height. */
+      margin: -6px -7px -6px auto;
+      border-radius: 50%;
+      color: var(--secondary-text-color);
+      cursor: pointer;
+      --mdc-icon-size: 22px;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .log-button:hover {
+      color: var(--primary-text-color);
+    }
+    .log-button:focus-visible,
+    .log-retry:focus-visible,
+    .log-list:focus-visible {
+      outline: 2px solid var(--primary-color);
+      outline-offset: -2px;
+    }
+    .log-list {
+      min-height: 160px;
+      padding: 4px 24px 24px;
+      font-size: 14px;
+    }
+    .log-day {
+      position: sticky;
+      top: 0;
+      padding: 8px 0 6px;
+      background: var(--lx-dialog-surface);
+      font-size: 0.9em;
+      font-weight: 700;
+      color: var(--secondary-text-color);
+    }
+    .log-entry {
+      display: flex;
+      gap: 14px;
+      padding: 8px 0;
+      border-top: 1px solid var(--divider-color);
+    }
+    .log-entry time {
+      flex: none;
+      min-width: 40px;
+      color: var(--secondary-text-color);
+      font-variant-numeric: tabular-nums;
+    }
+    .log-text {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      overflow-wrap: anywhere;
+    }
+    .log-what {
+      font-weight: 600;
+    }
+    .log-more {
+      font-size: 0.9em;
+      color: var(--secondary-text-color);
+    }
+    .log-impact::before {
+      content: "→ ";
+    }
+    .log-note {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 28px 0;
+      text-align: center;
+      color: var(--secondary-text-color);
+    }
+    .log-retry {
+      all: unset;
+      padding: 8px 16px;
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--primary-text-color) 10%, transparent);
+      color: var(--primary-text-color);
+      cursor: pointer;
+    }
+  `,
+];

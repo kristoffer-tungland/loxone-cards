@@ -40,6 +40,15 @@ const ROW: [string, string] = ["row", "Row"];
 const isLayout = (...names: string[]) => (config: Config) => names.includes(String(config.layout));
 
 const NAME: Field = { key: "name", label: "Name", type: "text", placeholder: "Default" };
+/** The full card is one tap away from the small ones. */
+const OPENS: Field = {
+  key: "opens",
+  label: "A tap opens",
+  type: "select",
+  options: [["full", "The full card in a dialog"], ["more-info", "Home Assistant's dialog"]],
+  default: "full",
+  when: isLayout("tile", "row", "wide"),
+};
 const ROOMS: Array<[string, string]> = [
   ["kitchen", "Kitchen"],
   ["living_room", "Living room"],
@@ -88,6 +97,7 @@ const FLOW = "custom:loxone-energy-flow-card";
 const MEDIA = "custom:loxone-media-player-card";
 const BLINDS = "custom:loxone-blinds-card";
 const BLINDS_OVERVIEW = "custom:loxone-blinds-overview-card";
+const GATE = "custom:loxone-gate-card";
 
 const HEATING = {
   name: "Heating",
@@ -214,6 +224,7 @@ export const PLAYGROUNDS: Playground[] = [
     fields: [
       { key: "entity", label: "Room", type: "select", options: rooms("light") },
       layout(TILE, ROW, FULL),
+      OPENS,
       {
         key: "controls",
         label: "Controls",
@@ -240,6 +251,7 @@ export const PLAYGROUNDS: Playground[] = [
     text: "A light group, room by room: all on, all off, and the mood of every room. The chevron opens a room inside the card.",
     fields: [
       layout(FULL, TILE, ROW),
+      OPENS,
       {
         key: "controls",
         label: "Controls",
@@ -278,6 +290,7 @@ export const PLAYGROUNDS: Playground[] = [
     fields: [
       { key: "entity", label: "Room", type: "select", options: rooms("climate") },
       layout(FULL, TILE, ROW),
+      OPENS,
       NAME,
       { key: "show_insights", label: "Show insights", type: "boolean", default: true, when: isLayout("full") },
       { key: "activity_log", label: "Show the activity log", type: "boolean", default: true, when: isLayout("full") },
@@ -303,6 +316,7 @@ export const PLAYGROUNDS: Playground[] = [
     text: "The power drawn against the limit, what is still available, and the state of every load.",
     fields: [
       layout(FULL, TILE, ROW),
+      OPENS,
       { key: "title", label: "Title", type: "text", placeholder: "Default" },
       {
         key: "loads",
@@ -334,6 +348,7 @@ export const PLAYGROUNDS: Playground[] = [
     text: "Grid, solar and battery to the home, and the home split into consumers and groups of them, from power sensors such as Loxone meters.",
     fields: [
       layout(FULL, TILE, ROW),
+      OPENS,
       { key: "title", label: "Title", type: "text", placeholder: "Default" },
       { key: "show_other", label: "Show the rest as Other", type: "boolean", default: true, when: isLayout("full") },
     ],
@@ -375,6 +390,7 @@ export const PLAYGROUNDS: Playground[] = [
         default: "",
       },
       layout(["wide", "Wide"], FULL, TILE, ROW),
+      OPENS,
       NAME,
       { key: "activity_log", label: "Show the activity log", type: "boolean", default: true, when: isLayout("full") },
     ],
@@ -404,6 +420,7 @@ export const PLAYGROUNDS: Playground[] = [
         ],
       },
       layout(FULL, TILE, ROW),
+      OPENS,
       NAME,
       {
         key: "extra_button",
@@ -433,6 +450,7 @@ export const PLAYGROUNDS: Playground[] = [
     text: "All the blinds together, as Loxone's central shading: down, up, sun automation and shade, with stop in its place while something moves. The chevron opens a blind inside the card.",
     fields: [
       layout(FULL, TILE, ROW),
+      OPENS,
       NAME,
       { key: "controls", label: "Down and up on every row", type: "boolean", default: false, when: isLayout("full") },
       {
@@ -452,6 +470,26 @@ export const PLAYGROUNDS: Playground[] = [
       { label: "Row", config: { type: BLINDS_OVERVIEW, entity: "cover.all_blinds", layout: "row", extra_button: "sun" } },
     ],
   },
+  {
+    id: "gate",
+    title: "Gate",
+    text: "A garage door or gate: how far it is open, with open, stop and close. A tap on the control card of a gate opens this card.",
+    fields: [
+      {
+        key: "entity",
+        label: "Entity",
+        type: "select",
+        options: [["cover.garage_door", "Garage door"], ["cover.driveway_gate", "Gate"], ["cover.barn_door", "Folding door"]],
+      },
+      NAME,
+      { key: "activity_log", label: "Show the activity log", type: "boolean", default: true },
+    ],
+    examples: [
+      { label: "Garage door", config: { type: GATE, entity: "cover.garage_door" } },
+      { label: "Gate", config: { type: GATE, entity: "cover.driveway_gate" } },
+      { label: "Folding door", config: { type: GATE, entity: "cover.barn_door" } },
+    ],
+  },
 ];
 
 /** The house at the top of the page: three sections of a dashboard. */
@@ -459,8 +497,12 @@ export const HOUSE: Config[][] = [
   [
     { type: OVERVIEW, entity: "light.all_rooms", layout: "full", show_moods: true },
     { type: LIGHT, entity: "light.living_room", layout: "row", controls: "slider" },
+    { type: BLINDS_OVERVIEW, entity: "cover.all_blinds", layout: "full" },
   ],
-  [{ type: ROOM, entity: "climate.bathroom", layout: "full", heating_power: "sensor.bathroom_heating_power" }],
+  [
+    { type: ROOM, entity: "climate.bathroom", layout: "full", heating_power: "sensor.bathroom_heating_power" },
+    { type: MEDIA, entity: "media_player.living_room", layout: "wide" },
+  ],
   [
     { type: CONTROL, entity: "cover.garage_door", layout: "tile" },
     { type: CONTROL, entity: "select.house_mode", layout: "tile", icon: "mdi:home", color: "green" },
@@ -471,6 +513,6 @@ export const HOUSE: Config[][] = [
     { type: CONTROL, entity: "sensor.water_meter", layout: "row", color: "blue", state_content: ["state", "total"] },
     { type: CONTROL, entity: "switch.coffee_machine", layout: "row", color: "orange" },
     { type: BLINDS, entity: "cover.living_room_blinds", layout: "row" },
-    { type: MEDIA, entity: "media_player.living_room", layout: "wide" },
+    { type: GATE, entity: "cover.driveway_gate" },
   ],
 ];

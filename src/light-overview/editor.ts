@@ -1,5 +1,6 @@
 import { LitElement, html, nothing } from "lit";
 
+import { dropOpens, opensSchema } from "../full-card/editor";
 import { localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
 import type { LightOverviewCardConfig } from "./card";
@@ -11,6 +12,7 @@ const LABELS: Record<string, StringKey> = {
   entities: "editor_lights",
   name: "editor_name",
   layout: "editor_layout",
+  opens: "editor_opens",
   controls: "editor_controls",
   show_moods: "editor_show_moods",
   mood_chips: "editor_mood_chips",
@@ -91,6 +93,7 @@ export class LoxoneLightOverviewCardEditor extends LitElement {
             ...(this._config!.mood_source === "scenes" ? [] : [{ name: "edit_moods", selector: { boolean: {} } }]),
             { name: "activity_log", selector: { boolean: {} } },
           ]),
+      ...opensSchema(this.hass, this._config!.layout === "tile" || this._config!.layout === "row"),
       ...sceneSchema(this.hass, this._config!.mood_source),
     ];
   }
@@ -100,7 +103,7 @@ export class LoxoneLightOverviewCardEditor extends LitElement {
     return html`
       <ha-form
         .hass=${this.hass}
-        .data=${{ layout: "full", controls: "none", show_moods: false, mood_chips: false, edit_moods: true, activity_log: true, group_controls: "buttons", mood_source: "effects", ...this._config }}
+        .data=${{ layout: "full", opens: "full", controls: "none", show_moods: false, mood_chips: false, edit_moods: true, activity_log: true, group_controls: "buttons", mood_source: "effects", ...this._config }}
         .schema=${this._schema()}
         .computeLabel=${(field: { name: string }) =>
           LABELS[field.name] ? localize(this.hass, LABELS[field.name]) : field.name}
@@ -114,6 +117,7 @@ export class LoxoneLightOverviewCardEditor extends LitElement {
     const config = { ...ev.detail.value };
     if (!config.name) delete config.name;
     if (config.activity_log !== false) delete config.activity_log;
+    dropOpens(config);
     if (config.edit_moods !== false) delete config.edit_moods;
     dropScenes(config);
     if (!config.entity) delete config.entity;

@@ -19,6 +19,8 @@ import { BL_CARD_TAG, BL_EDITOR_TAG, LoxoneBlindsCard } from "./blinds/card";
 import { LoxoneBlindsCardEditor } from "./blinds/editor";
 import { BO_CARD_TAG, BO_EDITOR_TAG, LoxoneBlindsOverviewCard } from "./blinds-overview/card";
 import { LoxoneBlindsOverviewCardEditor } from "./blinds-overview/editor";
+import { GT_CARD_TAG, GT_EDITOR_TAG, LoxoneGateCard } from "./gate/card";
+import { LoxoneGateCardEditor } from "./gate/editor";
 
 declare const __VERSION__: string;
 
@@ -51,6 +53,8 @@ define(BL_CARD_TAG, LoxoneBlindsCard);
 define(BL_EDITOR_TAG, LoxoneBlindsCardEditor);
 define(BO_CARD_TAG, LoxoneBlindsOverviewCard);
 define(BO_EDITOR_TAG, LoxoneBlindsOverviewCardEditor);
+define(GT_CARD_TAG, LoxoneGateCard);
+define(GT_EDITOR_TAG, LoxoneGateCardEditor);
 
 /** Read when the card picker asks, so that its texts follow a change of language. */
 const currentHass = () => (document.querySelector("home-assistant") as unknown as { hass?: HomeAssistant } | null)?.hass;
@@ -64,6 +68,7 @@ const cards: Array<[string, StringKey, StringKey]> = [
   [MP_CARD_TAG, "mp_card_name", "mp_card_description"],
   [BL_CARD_TAG, "bl_card_name", "bl_card_description"],
   [BO_CARD_TAG, "bo_card_name", "bo_card_description"],
+  [GT_CARD_TAG, "gt_card_name", "gt_card_description"],
 ];
 window.customCards = window.customCards || [];
 for (const [type, name, description] of cards) {

@@ -8,7 +8,7 @@
  * scale (`temperature-change`).
  */
 
-import { LitElement, css, html, nothing, type PropertyValues } from "lit";
+import { LitElement, css, html, nothing } from "lit";
 
 import { formatNumber, formatTime, formatUntil, localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
@@ -71,6 +71,8 @@ const TEMPERATURES: Record<TemperatureKey, { label: StringKey; aria: StringKey; 
   heat_protection: { label: "rm_heat_protection", aria: "rm_cooling" },
 };
 
+export type ModesPage = "modes" | "temperatures";
+
 export class LoxoneRoomModes extends LitElement {
   static properties = {
     hass: { attribute: false },
@@ -79,7 +81,7 @@ export class LoxoneRoomModes extends LitElement {
     temperatures: { attribute: false },
     temperaturesFailed: { attribute: false },
     _draft: { state: true },
-    _page: { state: true },
+    page: { attribute: false },
     _tile: { state: true },
   };
 
@@ -92,20 +94,17 @@ export class LoxoneRoomModes extends LitElement {
   /** The controller did not take the last change. */
   temperaturesFailed = false;
   private _draft: Draft | null = null;
-  private _page: "modes" | "temperatures" = "modes";
+  page: ModesPage = "modes";
   /** The temperature whose − / + are open; one at a time, as in the app. */
   private _tile: TemperatureKey | null = null;
 
-  protected updated(changed: PropertyValues): void {
-    if (["_draft", "_page", "_tile", "temperaturesFailed"].some((key) => changed.has(key as never))) this.dispatchEvent(new CustomEvent("modes-resized"));
-    // The button that was pressed is gone with its page.
-    if (changed.get("_page" as never) !== undefined) {
-      this.renderRoot.querySelector<HTMLElement>(this._page === "temperatures" ? ".back" : ".to-temperatures")?.focus();
-    }
-  }
-
   private _t(key: StringKey, vars?: Record<string, string | number>): string {
     return localize(this.hass, key, vars);
+  }
+
+  /** The card holds the page: the dialog has its heading and the back button. */
+  private _go(page: ModesPage): void {
+    this.dispatchEvent(new CustomEvent<ModesPage>("modes-page", { detail: page }));
   }
 
   private _choose(action: RoomAction): void {
@@ -167,7 +166,7 @@ export class LoxoneRoomModes extends LitElement {
   protected render() {
     const view = this.view;
     if (!view) return nothing;
-    if (this._page === "temperatures" && this.temperatures) return this._renderTemperatures(view, this.temperatures);
+    if (this.page === "temperatures" && this.temperatures) return this._renderTemperatures(view, this.temperatures);
     const rows = temperatureRows(this.temperatures ?? {}, view.hvacModes);
     const off = view.hvacMode === "off";
     return html`
@@ -197,7 +196,7 @@ export class LoxoneRoomModes extends LitElement {
             class="item to-temperatures"
             @click=${() => {
               this._draft = null;
-              this._page = "temperatures";
+              this._go("temperatures");
             }}
           >
             <ha-icon icon="mdi:tune-variant"></ha-icon>${this._renderText(this._t("rm_temperatures"))}
@@ -242,12 +241,6 @@ export class LoxoneRoomModes extends LitElement {
   private _renderTemperatures(view: RoomView, values: StoredValues) {
     const rows = temperatureRows(values, view.hvacModes);
     return html`
-      <div class="page-head">
-        <button class="back" aria-label=${this._t("lc_back")} @click=${() => (this._page = "modes")}>
-          <ha-icon icon="mdi:chevron-left"></ha-icon>
-        </button>
-        <span>${this._t("rm_temperatures")}</span>
-      </div>
       ${SCALE.map(({ group, keys }) => {
         const members = keys.flatMap((key) => rows.find((row) => row.key === key) ?? []);
         if (!members.length) return nothing;
@@ -442,25 +435,6 @@ export class LoxoneRoomModes extends LitElement {
     .step:disabled {
       opacity: 0.4;
       cursor: default;
-    }
-    .page-head {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 2px 2px 8px;
-      font-size: 1.2em;
-      font-weight: 700;
-    }
-    .back {
-      flex: none;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 38px;
-      height: 38px;
-      border-radius: 50%;
-      background: var(--lx-surface);
-      --mdc-icon-size: 24px;
     }
     /* Comfort and eco to the left of the bar, the protections to the right. */
     .scale {

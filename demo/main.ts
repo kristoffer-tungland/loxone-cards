@@ -10,6 +10,7 @@ import type { ButtonConfig } from "../src/control/card";
 import type { HomeAssistant, LovelaceCardConfig } from "../src/types";
 import { defaultControls, supportedControls } from "../src/control/model";
 import { COLORS, CONTROL_ENTITIES, HOUSE, PLAYGROUNDS, type Field, type Playground } from "./examples";
+import { fullConfig, type DemoDialogs } from "./dialogs";
 import { House } from "./house";
 
 declare const __VERSION__: string;
@@ -309,6 +310,15 @@ class Play {
     </fieldset>`;
   }
 
+  /** As a tap on the small card does in Home Assistant. */
+  private openDialog(): void {
+    const config = fullConfig(house.hass, this.config);
+    if (!config) return;
+    const { name, title } = this.config;
+    const own = [name, title].find((text) => typeof text === "string" && text);
+    dialogs.openCard(config, String(own ?? house.states[String(config.entity)]?.attributes.friendly_name ?? this.spec.title));
+  }
+
   private render(): void {
     const { spec } = this;
     const options = this.card?.getGridOptions?.() ?? {};
@@ -327,52 +337,59 @@ class Play {
         </div>
         <div class="play">
           <div class="stage">
-            <div class="stage-inner"><div class="grid"></div></div>
-            ${spec.situations
-              ? html`<div class="chips" role="group" aria-label="Situation in the house" style="margin: 0; justify-content: center">
-                  ${spec.situations.map(
-                    (situation) =>
-                      html`<button class="chip" @click=${() => situation.run(house, this.config)}>${situation.label}</button>`,
-                  )}
-                </div>`
-              : nothing}
-            <div class="stage-tools">
-              <label>
-                Width
-                <input
-                  type="range"
-                  min=${min}
-                  max="12"
-                  .value=${String(this.columns)}
-                  aria-label="Width in columns"
-                  @input=${(ev: Event) => {
-                    this.columns = Number((ev.target as HTMLInputElement).value);
-                    const element = this.host.querySelector<HTMLElement>(".stage .cell");
-                    if (element) element.style.gridColumn = `span ${this.columns}`;
-                    this.render();
-                  }}
-                />
-                <output>${this.columns} columns</output>
-              </label>
-              ${options.rows === "auto"
-                ? html`<label>
-                    Height
-                    <input
-                      type="range"
-                      min=${options.min_rows ?? 1}
-                      max="13"
-                      .value=${String(this.rows ?? 13)}
-                      aria-label="Height in rows"
-                      @input=${(ev: Event) => {
-                        const rows = Number((ev.target as HTMLInputElement).value);
-                        this.rows = rows < 13 ? rows : undefined;
-                        this.place();
-                        this.render();
-                      }}
-                    />
-                    <output>${this.rows ? `${this.rows} rows` : "Automatic"}</output>
-                  </label>`
+            <div class="stage-inner">
+              <div class="grid"></div>
+              ${spec.situations
+                ? html`<div class="chips" role="group" aria-label="Situation in the house" style="margin: 0; justify-content: center">
+                    ${spec.situations.map(
+                      (situation) =>
+                        html`<button class="chip" @click=${() => situation.run(house, this.config)}>${situation.label}</button>`,
+                    )}
+                  </div>`
                 : nothing}
+              ${fullConfig(house.hass, this.config)
+                ? html`<button class="chip dialog-chip" aria-haspopup="dialog" @click=${() => this.openDialog()}>
+                    <ha-icon icon="mdi:open-in-app"></ha-icon>Full card in a dialog
+                  </button>`
+                : nothing}
+              <div class="stage-tools">
+                <label>
+                  Width
+                  <input
+                    type="range"
+                    min=${min}
+                    max="12"
+                    .value=${String(this.columns)}
+                    aria-label="Width in columns"
+                    @input=${(ev: Event) => {
+                      this.columns = Number((ev.target as HTMLInputElement).value);
+                      const element = this.host.querySelector<HTMLElement>(".stage .cell");
+                      if (element) element.style.gridColumn = `span ${this.columns}`;
+                      this.render();
+                    }}
+                  />
+                  <output>${this.columns} columns</output>
+                </label>
+                ${options.rows === "auto"
+                  ? html`<label>
+                      Height
+                      <input
+                        type="range"
+                        min=${options.min_rows ?? 1}
+                        max="13"
+                        .value=${String(this.rows ?? 13)}
+                        aria-label="Height in rows"
+                        @input=${(ev: Event) => {
+                          const rows = Number((ev.target as HTMLInputElement).value);
+                          this.rows = rows < 13 ? rows : undefined;
+                          this.place();
+                          this.render();
+                        }}
+                      />
+                      <output>${this.rows ? `${this.rows} rows` : "Automatic"}</output>
+                    </label>`
+                  : nothing}
+              </div>
             </div>
           </div>
           <div class="panel">
@@ -446,10 +463,13 @@ render(
           This is a simulated house, running in your browser. Switch, dim and drag: the cards are the real ones, only the house
           is made up.
         </p>
+        <div class="chips all-cards" role="group" aria-label="All cards">
+          ${PLAYGROUNDS.map((item) => html`<a class="chip" href=${`#${item.id}`}>${item.title}</a>`)}
+        </div>
       </header>
       <div class="house"></div>
       <div class="house-bar">
-        <span>Tap a card for its details. Every service call shows at the bottom of the screen.</span>
+        <span>Tap a small card: its full card opens in a dialog that works as Home Assistant's own. Every service call shows at the bottom of the screen.</span>
         <button class="chip" @click=${() => house.reset()}>Reset the house</button>
       </div>
       ${PLAYGROUNDS.map((item) => html`<section id=${item.id}></section>`)}
@@ -476,11 +496,15 @@ render(
         <p>Templates on this page understand <code>states()</code>, <code>state_attr()</code> and a one-line <code>if</code>; Home Assistant understands all of Jinja.</p>
       </div>
     </footer>
-    <div class="log" role="status" aria-live="polite"></div>
-    <dialog></dialog>
+    <div class="log" role="status" aria-live="polite" popover="manual"></div>
+    <demo-dialogs></demo-dialogs>
   `,
   document.querySelector<HTMLElement>("#app")!,
 );
+
+const dialogs = document.querySelector<DemoDialogs>("demo-dialogs")!;
+dialogs.hass = house.hass;
+house.onChange(() => (dialogs.hass = house.hass));
 
 const houseElement = document.querySelector(".house")!;
 for (const configs of HOUSE) {
@@ -508,6 +532,9 @@ function note(title: string, detail: string): void {
   line.append(strong, ` ${detail}`);
   log.append(line);
   while (log.childElementCount > 3) log.firstElementChild!.remove();
+  // Shown anew it is above a dialog that was opened meanwhile.
+  if (log.matches(":popover-open")) log.hidePopover();
+  log.showPopover();
   window.setTimeout(() => line.remove(), 4500);
 }
 
@@ -517,44 +544,9 @@ house.onCall(({ domain, service, data }) => {
   note(`${domain}.${service}`, [([] as unknown[]).concat(entity_id ?? []).join(", "), ...details].filter(Boolean).join(" · "));
 });
 
-const dialog = document.querySelector("dialog")!;
-let shown: string | undefined;
-
-function renderMoreInfo(): void {
-  const stateObj = shown ? house.states[shown] : undefined;
-  if (!stateObj || !dialog.open) return;
-  const { hass } = house;
-  render(
-    html`
-      <h3>
-        ${stateObj.attributes.friendly_name ?? shown}
-        <button class="tool" aria-label="Close" @click=${() => dialog.close()}><ha-icon icon="mdi:close"></ha-icon></button>
-      </h3>
-      <div class="big">${hass.formatEntityState!(stateObj)}</div>
-      <dl>
-        <dt>entity</dt>
-        <dd>${shown}</dd>
-        ${Object.entries(stateObj.attributes)
-          .filter(([key, value]) => value !== null && !["friendly_name", "icon", "device_type", "platform"].includes(key))
-          .map(([key, value]) => html`<dt>${key}</dt><dd>${Array.isArray(value) ? value.join(", ") : String(value)}</dd>`)}
-      </dl>
-      <p>In Home Assistant this opens its own dialog, with history and settings.</p>
-    `,
-    dialog,
-  );
-}
-
 function moreInfo(entityId: string | undefined): void {
-  if (!entityId || !house.states[entityId]) return;
-  shown = entityId;
-  if (!dialog.open) dialog.showModal();
-  renderMoreInfo();
+  if (entityId && house.states[entityId]) dialogs.openDetails(entityId);
 }
-
-house.onChange(renderMoreInfo);
-dialog.addEventListener("click", (ev) => {
-  if (ev.target === dialog) dialog.close();
-});
 
 window.addEventListener("hass-more-info", (ev) => moreInfo((ev as CustomEvent<{ entityId: string }>).detail.entityId));
 

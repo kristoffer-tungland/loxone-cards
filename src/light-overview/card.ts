@@ -1,9 +1,12 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { fitDetail } from "../fit-detail";
+import type { ActivityLog } from "../activity-log/log";
+import { dialogPageChanged, type DialogPage, type PagedCard } from "../dialog/dialog";
+import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { GridSnapper } from "../grid";
 import { LC_CARD_TAG, type LightControls } from "../light-controller/card";
-import { buildLightView, findCircuits, type LightView } from "../light-controller/model";
+import { buildLightView, type LightView } from "../light-controller/model";
 import { closeMoodMenu, moodStyles, openMoodMenu, renderMoodButton, renderMoodMenu } from "../light-controller/moods";
 import { activeScene, findScenes, sceneNames, type SceneConfig } from "../light-controller/scenes";
 import { renderSlider, sliderStyles } from "../light-controller/slider";
@@ -53,9 +56,18 @@ export interface LightOverviewCardConfig extends LovelaceCardConfig, Pick<SceneC
   scenes?: string[];
   /** Full layout: the button for the activity log in an opened light (default). */
   activity_log?: boolean;
+  /** Small layouts: what a tap opens (default: the full card in a dialog). */
+  opens?: Opens;
 }
 
-type EmbeddedCard = HTMLElement & { hass?: HomeAssistant; back?: () => void; setConfig(config: LovelaceCardConfig): void };
+type EmbeddedCard = HTMLElement &
+  PagedCard & {
+    hass?: HomeAssistant;
+    back?: () => void;
+    log?: ActivityLog;
+    about?: Omit<DialogPage, "back">;
+    setConfig(config: LovelaceCardConfig): void;
+  };
 
 export class LoxoneLightOverviewCard extends LitElement {
   static properties = {
@@ -78,6 +90,7 @@ export class LoxoneLightOverviewCard extends LitElement {
   /** The moods in the menu that is open. */
   private _menu: { moods: string[]; selected: string | null; pick: (mood: string) => void } | null = null;
   private _grid = new GridSnapper(this);
+  private _full = new FullCard(this);
 
   private _pager = new Pager(this, {
     card: "ha-card.full",
@@ -155,7 +168,7 @@ export class LoxoneLightOverviewCard extends LitElement {
   }
 
   protected shouldUpdate(changed: PropertyValues): boolean {
-    if (!changed.has("hass") || changed.size > 1 || this._detail) return true;
+    if (!changed.has("hass") || changed.size > 1 || this._detail || this._full.active) return true;
     const old = changed.get("hass") as HomeAssistant | undefined;
     if (!old || !this.hass || old.locale !== this.hass.locale || old.themes !== this.hass.themes) return true;
     const view = this._view();
@@ -319,6 +332,27 @@ export class LoxoneLightOverviewCard extends LitElement {
     );
   }
 
+  /** A tap on a small layout: the full card, or Home Assistant's dialog. */
+  private _openFull(entityId: string, name: string): void {
+    if (this._config!.opens === "more-info") this._moreInfo(entityId);
+    else this._full.open(this._config!, entityId, name);
+  }
+
+  /** An opened room fills the dialog around the card, which then has its name and buttons. */
+  dialogPage(): DialogPage | undefined {
+    const detail = this._detail;
+    return detail ? (detail.dialogPage?.() ?? { ...detail.about, back: () => this._show(null) }) : undefined;
+  }
+
+  private _show(detail: EmbeddedCard | null, about?: Omit<DialogPage, "back">): void {
+    if (detail) {
+      detail.about = { log: detail.log, ...about };
+      detail.toggleAttribute("in-dialog", this.hasAttribute("in-dialog"));
+    }
+    this._detail = detail;
+    dialogPageChanged(this);
+  }
+
   /** The chevron: the light's own page inside this card, or HA's dialog for a plain light. */
   private _open(member: OverviewMember): void {
     const entity = member.view.entityId;
@@ -328,13 +362,11 @@ export class LoxoneLightOverviewCard extends LitElement {
     }
     const tag = member.opens === "controller" ? LC_CARD_TAG : LO_CARD_TAG;
     const card = document.createElement(tag) as EmbeddedCard;
-    // The overview sets the mood already: a controller opens on its individual lights.
-    const individual = member.opens === "controller" && findCircuits(this.hass!, entity).length > 0;
-    card.setConfig({ type: `custom:${tag}`, entity, layout: "full", name: member.name, ...(individual ? { page: "individual" } : {}), ...(this._config!.mood_source ? { mood_source: this._config!.mood_source } : {}), ...(this._config!.edit_moods === false ? { edit_moods: false } : {}), ...(this._config!.activity_log === false ? { activity_log: false } : {}) });
+    card.setConfig({ type: `custom:${tag}`, entity, layout: "full", name: member.name, ...(this._config!.mood_source ? { mood_source: this._config!.mood_source } : {}), ...(this._config!.edit_moods === false ? { edit_moods: false } : {}), ...(this._config!.activity_log === false ? { activity_log: false } : {}) });
     card.hass = this.hass;
-    // The individual lights have the back button in their own bar, beside the master brightness.
-    if (individual) card.back = () => (this._detail = null);
-    this._detail = card;
+    // A light controller has the back button beside its name.
+    if (member.opens === "controller") card.back = () => this._show(null);
+    this._show(card, { title: member.name, entity });
   }
 
   private _count(view: OverviewView): string {
@@ -372,7 +404,7 @@ export class LoxoneLightOverviewCard extends LitElement {
     );
     if (config.layout === "tile" || config.layout === "row") return this._renderSmall(view, name, config.layout);
     return html`<ha-card class="full" @pointerdown=${this._pager.pointerdown} @pointerup=${this._pager.pointerup} @click=${this._pager.click}>
-      <div class="full-body ${this._detail ? "detail" : ""} ${this._detail?.back ? "own-bar" : ""}">
+      <div class="full-body ${this._detail ? "detail" : ""} ${this._detail?.back || this.hasAttribute("in-dialog") ? "own-bar" : ""}">
         ${this._detail ? this._renderDetail(this._detail) : this._renderOverview(view, name)}
       </div>
       ${this._renderMenu()}
@@ -442,7 +474,7 @@ export class LoxoneLightOverviewCard extends LitElement {
       group && this._config!.controls !== "none"
         ? html`<div class="controls">${this._renderControls(group, name)}${this._renderGroupMoods(view, true)}</div>`
         : this._renderAll(view);
-    return html`<ha-card class="small ${layout}" @click=${() => this._moreInfo(view.stateObj.entity_id)}>
+    return html`<ha-card class="small ${layout}" @click=${() => this._openFull(view.stateObj.entity_id, name)}>
       ${layout === "tile"
         ? html`<div class="head">${icon}${title}</div>
             ${status}${controls}`
@@ -450,7 +482,7 @@ export class LoxoneLightOverviewCard extends LitElement {
             <div class="text">${title}${status}</div>
             ${controls}`}
       ${this._renderMenu()}
-    </ha-card>`;
+    </ha-card>${this._full.template()}`;
   }
 
   private _renderOverview(view: OverviewView, name: string) {
@@ -494,10 +526,11 @@ export class LoxoneLightOverviewCard extends LitElement {
   }
 
   private _renderDetail(card: EmbeddedCard) {
-    if (card.back) return card;
+    // In a dialog the back button is in its header.
+    if (card.back || this.hasAttribute("in-dialog")) return card;
     return html`
       <div class="detail-bar">
-        <button class="back" aria-label=${this._t("lc_back")} @click=${() => (this._detail = null)}>
+        <button class="back" aria-label=${this._t("lc_back")} @click=${() => this._show(null)}>
           <ha-icon icon="mdi:chevron-left"></ha-icon>
         </button>
         <span>${this._t("lo_overview")}</span>
@@ -508,6 +541,7 @@ export class LoxoneLightOverviewCard extends LitElement {
 
   static styles = [
     pagerStyles,
+    fullCardStyles,
     sliderStyles,
     switchStyles,
     moodStyles,
@@ -727,6 +761,10 @@ export class LoxoneLightOverviewCard extends LitElement {
       text-align: center;
       color: var(--secondary-text-color);
       margin-bottom: 12px;
+    }
+    /* In a dialog, which has the name and the log button. */
+    :host([in-dialog]) .title {
+      display: none;
     }
     :host([paged]) .all-buttons {
       margin-bottom: 8px;

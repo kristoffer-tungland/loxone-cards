@@ -7,6 +7,7 @@ import { LoxoneEnergyFlowCardEditor } from "../src/energy-flow/editor";
 import { LoxoneLightControllerCardEditor } from "../src/light-controller/editor";
 import { LoxoneLightOverviewCardEditor } from "../src/light-overview/editor";
 import { LoxoneLoadManagerCardEditor } from "../src/load-manager/editor";
+import { LoxoneGateCardEditor } from "../src/gate/editor";
 import { language, localize } from "../src/localize";
 import { LoxoneMediaPlayerCardEditor } from "../src/media-player/editor";
 import { LoxoneRoomControllerCardEditor } from "../src/room-controller/editor";
@@ -45,6 +46,7 @@ function texts(Editor: new () => unknown, config: Record<string, unknown>, lang:
 
 const EDITORS: Array<[string, new () => unknown, Record<string, unknown>]> = [
   ["load manager", LoxoneLoadManagerCardEditor, {}],
+  ["gate", LoxoneGateCardEditor, { entity: "cover.a" }],
   ["room controller", LoxoneRoomControllerCardEditor, { entity: "climate.a" }],
   ["light controller", LoxoneLightControllerCardEditor, { entity: "light.a", layout: "full" }],
   ["light overview", LoxoneLightOverviewCardEditor, { entity: "light.a", layout: "full" }],

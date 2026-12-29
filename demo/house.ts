@@ -115,6 +115,11 @@ const PAST: Record<string, Past[]> = {
     [13, "Fully open", "Schedule"],
     [27, "Fully closed", "Central command: Good night"],
   ],
+  gate: [
+    [0.7, "Closed", "Erik (app)"],
+    [0.8, "Opened", "Wall button", ["Garage light on"]],
+    [13, "Closed", "Central command: Good night"],
+  ],
   media_player: [
     [0.2, "Playback started", "Anna (app)"],
     [14, "Playback stopped", "Central command: Good night"],
@@ -332,7 +337,9 @@ export class House {
     this.add("light.all_rooms", "on", { friendly_name: "Lights", icon: "mdi:lightbulb-group", entity_id: rooms }, { platform: "group" });
     this.updateGroup();
 
-    this.add("cover.garage_door", "closed", { friendly_name: "Garage door", device_class: "garage", supported_features: 15, current_position: 0 }, { area_id: "garage" });
+    this.add("cover.garage_door", "closed", { friendly_name: "Garage door", device_type: "Gate", device_class: "garage", supported_features: 11, current_position: 0 }, { area_id: "garage" });
+    this.add("cover.driveway_gate", "open", { friendly_name: "Driveway gate", device_type: "Gate", device_class: "gate", supported_features: 11, current_position: 100 });
+    this.add("cover.barn_door", "open", { friendly_name: "Barn door", device_type: "Gate", device_class: "door", supported_features: 11, current_position: 40 });
     this.add("cover.living_room_blinds", "open", { friendly_name: "Blinds", device_type: "Jalousie", device_class: "blind", supported_features: 191 | 1024 | 2048, current_position: 30, current_tilt_position: 60, auto_state: "on", automatic_text: "" }, { area_id: "living_room" });
     this.add("cover.bedroom_shutter", "open", { friendly_name: "Roller blind", device_type: "Jalousie", device_class: "shutter", supported_features: 15 | 1024, current_position: 19, auto_state: "off", automatic_text: "" }, { area_id: "bedroom" });
     this.add("cover.living_room_curtain", "open", { friendly_name: "Curtain", device_type: "Jalousie", device_class: "curtain", supported_features: 15, current_position: 60 }, { area_id: "living_room" });
@@ -641,7 +648,7 @@ export class House {
   /** The oldest first, as the Miniserver sends it. */
   private activity(id: string) {
     const now = Math.floor(Date.now() / 1000);
-    const past = (PAST[domainOf(id)] ?? []).map(([hours, what, trigger, impacts = []]) => ({ ts: now - Math.round(hours * 3600), what, trigger, impacts }));
+    const past = (PAST[this.states[id]?.attributes.device_type === "Gate" ? "gate" : domainOf(id)] ?? []).map(([hours, what, trigger, impacts = []]) => ({ ts: now - Math.round(hours * 3600), what, trigger, impacts }));
     return [...past.reverse(), ...(this.done[id] ?? [])];
   }
 

@@ -1,6 +1,7 @@
 import { LitElement, html, nothing } from "lit";
 
 import { extraSchema } from "../blinds/editor";
+import { dropOpens, opensSchema } from "../full-card/editor";
 import { localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
 import type { BlindsOverviewCardConfig } from "./card";
@@ -12,6 +13,7 @@ const LABELS: Record<string, StringKey> = {
   entities: "bo_editor_entities",
   name: "editor_name",
   layout: "editor_layout",
+  opens: "editor_opens",
   controls: "bo_editor_controls",
   extra_button: "bl_editor_extra",
   activity_log: "editor_activity_log",
@@ -56,7 +58,7 @@ export class LoxoneBlindsOverviewCardEditor extends LitElement {
         },
       },
       ...(small
-        ? [extraSchema(this.hass!, EXTRAS)]
+        ? [extraSchema(this.hass!, EXTRAS), ...opensSchema(this.hass, true)]
         : [{ name: "controls", selector: { boolean: {} } }, { name: "activity_log", selector: { boolean: {} } }]),
     ];
   }
@@ -66,7 +68,7 @@ export class LoxoneBlindsOverviewCardEditor extends LitElement {
     return html`
       <ha-form
         .hass=${this.hass}
-        .data=${{ layout: "full", controls: false, extra_button: "shade", activity_log: true, ...this._config }}
+        .data=${{ layout: "full", opens: "full", controls: false, extra_button: "shade", activity_log: true, ...this._config }}
         .schema=${this._schema()}
         .computeLabel=${(field: { name: string }) =>
           LABELS[field.name] ? localize(this.hass, LABELS[field.name]) : field.name}
@@ -80,6 +82,7 @@ export class LoxoneBlindsOverviewCardEditor extends LitElement {
     const config = { ...ev.detail.value };
     if (!config.name) delete config.name;
     if (config.activity_log !== false) delete config.activity_log;
+    dropOpens(config);
     if (!config.entity) delete config.entity;
     if (!config.entities?.length) delete config.entities;
     if (!config.controls) delete config.controls;

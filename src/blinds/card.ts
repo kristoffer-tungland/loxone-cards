@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
+import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { domainOf, formatState, isAvailable, moveCall, type ServiceCall } from "../control/model";
 import { GridSnapper } from "../grid";
 import { renderSlider, sliderStyles } from "../light-controller/slider";
@@ -50,6 +51,8 @@ export interface BlindsCardConfig extends LovelaceCardConfig {
   favorite_position?: number;
   /** Full layout: the button for the control's activity log (default; needs PyLoxone 0.15.0). */
   activity_log?: boolean;
+  /** Small layouts: what a tap opens (default: the full card in a dialog). */
+  opens?: Opens;
 }
 
 type SliderName = "position" | "slats";
@@ -85,8 +88,9 @@ export class LoxoneBlindsCard extends LitElement {
   private _sunTimer?: number;
   private _wantedTimer?: number;
   private _hold = new HoldToMove();
-  private _log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
+  readonly log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
   private _grid = new GridSnapper(this);
+  private _full = new FullCard(this);
   private _pager = new Pager(this, {
     card: "ha-card.full",
     body: ".full-body",
@@ -154,7 +158,7 @@ export class LoxoneBlindsCard extends LitElement {
   }
 
   protected shouldUpdate(changed: PropertyValues): boolean {
-    if (!changed.has("hass") || changed.size > 1) return true;
+    if (this._full.active || !changed.has("hass") || changed.size > 1) return true;
     const old = changed.get("hass") as HomeAssistant | undefined;
     if (!old || !this.hass || old.locale !== this.hass.locale || old.themes !== this.hass.themes) return true;
     if (old.formatEntityState !== this.hass.formatEntityState || old.services !== this.hass.services) return true;
@@ -194,6 +198,12 @@ export class LoxoneBlindsCard extends LitElement {
       }),
     );
   };
+
+  /** A tap on a small layout: the full card, or Home Assistant's dialog. */
+  private _openFull(name: string): void {
+    if (this._config!.opens === "more-info") this._moreInfo();
+    else this._full.open(this._config!, this._config!.entity, name);
+  }
 
   // --- Sliders and the automation --------------------------------------------------
 
@@ -279,7 +289,7 @@ export class LoxoneBlindsCard extends LitElement {
               <span class="small">${name}</span>
               <span class="main">${this._status(stateObj, view)}</span>
             </button>
-            ${this._log.button(name)}
+            ${this.log.button(name)}
           </div>
           ${view.locked !== null
             ? html`<div class="banner">
@@ -317,7 +327,7 @@ export class LoxoneBlindsCard extends LitElement {
         </div>
         ${this._pager.template()}
       </ha-card>
-      ${this._log.template()}
+      ${this.log.template()}
     `;
   }
 
@@ -379,11 +389,11 @@ export class LoxoneBlindsCard extends LitElement {
       <ha-card
         class="${layout} ${isAvailable(stateObj) ? "" : "unavailable"}"
         tabindex="0"
-        @click=${this._moreInfo}
+        @click=${() => this._openFull(name)}
         @keydown=${(ev: KeyboardEvent) => {
           if (ev.target !== ev.currentTarget || (ev.key !== "Enter" && ev.key !== " ")) return;
           ev.preventDefault();
-          this._moreInfo();
+          this._openFull(name);
         }}
       >
         ${layout === "tile"
@@ -397,6 +407,7 @@ export class LoxoneBlindsCard extends LitElement {
               </div>
               ${mark}${controls}`}
       </ha-card>
+      ${this._full.template()}
     `;
   }
 
@@ -583,6 +594,12 @@ export class LoxoneBlindsCard extends LitElement {
         flex-direction: column;
         width: 100%;
         min-width: 0;
+      }
+      /* In a dialog, which has the name and the log button. */
+      :host([in-dialog]) .header .small,
+      :host([in-dialog]) .back,
+      :host([in-dialog]) ha-card .log-button {
+        display: none;
       }
       .header .main {
         font-size: 1.15em;
@@ -777,5 +794,6 @@ export class LoxoneBlindsCard extends LitElement {
     `,
     pagerStyles,
     activityLogStyles,
+    fullCardStyles,
   ];
 }

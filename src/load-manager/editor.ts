@@ -1,10 +1,11 @@
 import { LitElement, html, nothing } from "lit";
 
+import { dropOpens, opensSchema } from "../full-card/editor";
 import { localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
 import type { LoadManagerCardConfig } from "./card";
 
-const schema = (t: (key: StringKey) => string) => [
+const schema = (hass: HomeAssistant, t: (key: StringKey) => string, small: boolean) => [
   {
     name: "device",
     selector: {
@@ -25,6 +26,7 @@ const schema = (t: (key: StringKey) => string) => [
       },
     },
   },
+  ...opensSchema(hass, small),
   { name: "show_loads", selector: { boolean: {} } },
   {
     name: "loads",
@@ -46,6 +48,7 @@ const LABELS: Record<string, StringKey> = {
   device: "editor_device",
   title: "editor_title",
   layout: "editor_layout",
+  opens: "editor_opens",
   show_loads: "editor_show_loads",
   loads: "editor_loads",
   shorten_names: "editor_shorten_names",
@@ -68,12 +71,12 @@ export class LoxoneLoadManagerCardEditor extends LitElement {
 
   protected render() {
     if (!this.hass || !this._config) return nothing;
-    const data = { layout: "full", show_loads: true, loads: "list", shorten_names: true, activity_log: true, ...this._config };
+    const data = { layout: "full", opens: "full", show_loads: true, loads: "list", shorten_names: true, activity_log: true, ...this._config };
     return html`
       <ha-form
         .hass=${this.hass}
         .data=${data}
-        .schema=${schema((key) => localize(this.hass, key))}
+        .schema=${schema(this.hass, (key) => localize(this.hass, key), data.layout !== "full")}
         .computeLabel=${(field: { name: string }) =>
           LABELS[field.name] ? localize(this.hass, LABELS[field.name]) : field.name}
         @value-changed=${this._changed}
@@ -86,6 +89,7 @@ export class LoxoneLoadManagerCardEditor extends LitElement {
     const config = { ...ev.detail.value };
     if (!config.title) delete config.title;
     if (config.activity_log !== false) delete config.activity_log;
+    dropOpens(config);
     this.dispatchEvent(
       new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }),
     );

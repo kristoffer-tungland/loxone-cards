@@ -1,11 +1,12 @@
 import { LitElement, html, nothing } from "lit";
 
+import { dropOpens, opensSchema } from "../full-card/editor";
 import { localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
 import type { RoomControllerCardConfig } from "./card";
 import { ROOM_CONTROLLER_MODEL } from "./model";
 
-const schema = (t: (key: StringKey) => string) => [
+const schema = (hass: HomeAssistant, t: (key: StringKey) => string, small: boolean) => [
   {
     name: "entity",
     selector: {
@@ -29,6 +30,7 @@ const schema = (t: (key: StringKey) => string) => [
       },
     },
   },
+  ...opensSchema(hass, small),
   { name: "heating_power", selector: { entity: { filter: [{ domain: "sensor", device_class: "power" }] } } },
   { name: "heating_energy", selector: { entity: { filter: [{ domain: "sensor", device_class: "energy" }] } } },
   {
@@ -49,6 +51,7 @@ const LABELS: Record<string, StringKey> = {
   heating_energy: "editor_heating_energy",
   show_insights: "editor_show_insights",
   layout: "editor_layout",
+  opens: "editor_opens",
   hours: "editor_hours",
   activity_log: "editor_activity_log",
 };
@@ -70,12 +73,12 @@ export class LoxoneRoomControllerCardEditor extends LitElement {
   protected render() {
     if (!this.hass || !this._config) return nothing;
     const layout = this._config.layout ?? (this._config.compact ? "tile" : "full");
-    const data = { show_insights: true, hours: 24, activity_log: true, ...this._config, layout };
+    const data = { show_insights: true, hours: 24, opens: "full", activity_log: true, ...this._config, layout };
     return html`
       <ha-form
         .hass=${this.hass}
         .data=${data}
-        .schema=${schema((key) => localize(this.hass, key))}
+        .schema=${schema(this.hass, (key) => localize(this.hass, key), layout !== "full")}
         .computeLabel=${(field: { name: string }) =>
           LABELS[field.name] ? localize(this.hass, LABELS[field.name]) : field.name}
         @value-changed=${this._changed}
@@ -88,6 +91,7 @@ export class LoxoneRoomControllerCardEditor extends LitElement {
     const config = { ...ev.detail.value };
     delete config.compact; // replaced by `layout`
     if (config.activity_log !== false) delete config.activity_log;
+    dropOpens(config);
     for (const key of ["name", "heating_power", "heating_energy"] as const) {
       if (!config[key]) delete config[key];
     }

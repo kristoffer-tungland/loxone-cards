@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
+import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { formatKw, formatNumber, localize } from "../localize";
 import { GridSnapper } from "../grid";
 import { Pager, pagerStyles } from "../pager";
@@ -34,6 +35,8 @@ export interface LoadManagerCardConfig extends LovelaceCardConfig {
   shorten_names?: boolean;
   /** Full layout: the button for the control's activity log (default; needs PyLoxone 0.15.0). */
   activity_log?: boolean;
+  /** Small layouts: what a tap opens (default: the full card in a dialog). */
+  opens?: Opens;
 }
 
 const STATUS_KEY: Record<LoadStatus, Parameters<typeof localize>[1]> = {
@@ -55,7 +58,8 @@ export class LoxoneLoadManagerCard extends LitElement {
   hass?: HomeAssistant;
   layout?: string;
   private _config?: LoadManagerCardConfig;
-  private _log = new ActivityLog(this, () => this._logEntity());
+  readonly log = new ActivityLog(this, () => this._logEntity());
+  private _full = new FullCard(this);
   private _grid = new GridSnapper(this);
 
   private _pager = new Pager(this, {
@@ -117,7 +121,7 @@ export class LoxoneLoadManagerCard extends LitElement {
   }
 
   protected shouldUpdate(changed: PropertyValues): boolean {
-    if (changed.has("_config") || !changed.has("hass")) return true;
+    if (this._full.active || changed.has("_config") || !changed.has("hass")) return true;
     const old = changed.get("hass") as HomeAssistant | undefined;
     if (!old || !this.hass) return true;
     // Only re-render when one of this card's entities changed.
@@ -161,6 +165,12 @@ export class LoxoneLoadManagerCard extends LitElement {
     );
   }
 
+  /** A tap on a small layout: the full card, or Home Assistant's dialog. */
+  private _openFull(entityId: string | undefined, name: string): void {
+    if (this._config!.opens === "more-info") this._moreInfo(entityId);
+    else this._full.open(this._config!, entityId, name);
+  }
+
   protected render() {
     if (!this._config || !this.hass) return nothing;
     const view = this._view()!;
@@ -192,7 +202,7 @@ export class LoxoneLoadManagerCard extends LitElement {
           ${view.maxPowerExceeded
             ? html`<div class="chip critical"><span class="long">${t("exceeded")}</span><span class="short">${t("exceeded_short")}</span></div>`
             : nothing}
-          ${this._log.button(title)}
+          ${this.log.button(title)}
         </div>
 
         <div class="meter">
@@ -249,7 +259,7 @@ export class LoxoneLoadManagerCard extends LitElement {
         </div>
         ${this._pager.template()}
       </ha-card>
-      ${this._log.template()}
+      ${this.log.template()}
     `;
   }
 
@@ -284,7 +294,7 @@ export class LoxoneLoadManagerCard extends LitElement {
 
     return html`<ha-card
       class="small ${layout}"
-      @click=${() => this._moreInfo(main ?? Object.values(view.entities)[0])}
+      @click=${() => this._openFull(main ?? Object.values(view.entities)[0], title)}
     >
       ${layout === "tile"
         ? html`<div class="head">${icon}${name}</div>
@@ -292,7 +302,7 @@ export class LoxoneLoadManagerCard extends LitElement {
         : html`${icon}
             <div class="text">${name}${noticeLine}</div>
             <div class="side">${power}${bar}</div>`}
-    </ha-card>`;
+    </ha-card>${this._full.template()}`;
   }
 
   /** Short names: without the prefix all the loads share. */
@@ -341,6 +351,7 @@ export class LoxoneLoadManagerCard extends LitElement {
   static styles = [
     pagerStyles,
     activityLogStyles,
+    fullCardStyles,
     css`
     :host {
       --lox-green: var(--success-color, #69c350);
@@ -370,6 +381,12 @@ export class LoxoneLoadManagerCard extends LitElement {
       font-size: 1.2em;
       font-weight: 500;
       color: var(--primary-text-color);
+    }
+    /* In a dialog, which has the name and the log button. */
+    :host([in-dialog]) .header:not(:has(.chip)),
+    :host([in-dialog]) .title,
+    :host([in-dialog]) ha-card .log-button {
+      display: none;
     }
     .chip {
       font-size: 0.8em;

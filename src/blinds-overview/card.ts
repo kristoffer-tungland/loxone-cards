@@ -1,6 +1,8 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { BL_CARD_TAG } from "../blinds/card";
+import { GT_CARD_TAG } from "../gate/card";
+import { isGate } from "../gate/model";
 import { blindBadge, blindIconStyles, renderBlindIcon, type BlindBadge } from "../blinds/icon";
 import {
   SHADE_ICON,
@@ -14,6 +16,9 @@ import {
 } from "../blinds/model";
 import { domainOf, formatState, moveCall, type ServiceCall } from "../control/model";
 import { fitDetail } from "../fit-detail";
+import type { ActivityLog } from "../activity-log/log";
+import { dialogPageChanged, type DialogPage, type PagedCard } from "../dialog/dialog";
+import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { GridSnapper } from "../grid";
 import { localize, type StringKey } from "../localize";
 import { composeName, type NameConfig } from "../name";
@@ -53,9 +58,18 @@ export interface BlindsOverviewCardConfig extends LovelaceCardConfig {
   extra_button?: (typeof EXTRAS)[number];
   /** Full layout: the button for the activity log in an opened blind (default). */
   activity_log?: boolean;
+  /** Small layouts: what a tap opens (default: the full card in a dialog). */
+  opens?: Opens;
 }
 
-type EmbeddedCard = HTMLElement & { hass?: HomeAssistant; back?: () => void; setConfig(config: LovelaceCardConfig): void };
+type EmbeddedCard = HTMLElement &
+  PagedCard & {
+    hass?: HomeAssistant;
+    back?: () => void;
+    log?: ActivityLog;
+    about?: Omit<DialogPage, "back">;
+    setConfig(config: LovelaceCardConfig): void;
+  };
 
 export class LoxoneBlindsOverviewCard extends LitElement {
   static properties = {
@@ -72,6 +86,7 @@ export class LoxoneBlindsOverviewCard extends LitElement {
   /** The blind's own card, while its page is open. */
   private _detail: EmbeddedCard | null = null;
   private _grid = new GridSnapper(this);
+  private _full = new FullCard(this);
   private _pager = new Pager(this, {
     card: "ha-card.full",
     body: ".full-body:not(.detail)",
@@ -135,7 +150,7 @@ export class LoxoneBlindsOverviewCard extends LitElement {
   }
 
   protected shouldUpdate(changed: PropertyValues): boolean {
-    if (!changed.has("hass") || changed.size > 1 || this._detail) return true;
+    if (!changed.has("hass") || changed.size > 1 || this._detail || this._full.active) return true;
     const old = changed.get("hass") as HomeAssistant | undefined;
     if (!old || !this.hass || old.locale !== this.hass.locale || old.themes !== this.hass.themes) return true;
     if (old.services !== this.hass.services || old.formatEntityState !== this.hass.formatEntityState) return true;
@@ -174,13 +189,36 @@ export class LoxoneBlindsOverviewCard extends LitElement {
     this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
   }
 
+  /** A tap on a small layout: the full card, or Home Assistant's dialog. */
+  private _openFull(entityId: string, name: string): void {
+    if (this._config!.opens === "more-info") this._moreInfo(entityId);
+    else this._full.open(this._config!, entityId, name);
+  }
+
+  /** An opened room fills the dialog around the card, which then has its name and buttons. */
+  dialogPage(): DialogPage | undefined {
+    const detail = this._detail;
+    return detail ? (detail.dialogPage?.() ?? { ...detail.about, back: () => this._show(null) }) : undefined;
+  }
+
+  private _show(detail: EmbeddedCard | null, about?: Omit<DialogPage, "back">): void {
+    if (detail) {
+      detail.about = { log: detail.log, ...about };
+      detail.toggleAttribute("in-dialog", this.hasAttribute("in-dialog"));
+    }
+    this._detail = detail;
+    dialogPageChanged(this);
+  }
+
   /** The blind's own page inside this card. */
   private _open(member: BlindMember): void {
-    const card = document.createElement(BL_CARD_TAG) as EmbeddedCard;
-    card.setConfig({ type: `custom:${BL_CARD_TAG}`, entity: member.entityId, layout: "full", name: member.name, ...(this._config!.activity_log === false ? { activity_log: false } : {}) });
-    card.back = () => (this._detail = null);
+    // A cover group can have a garage door in it.
+    const tag = isGate(member.stateObj) ? GT_CARD_TAG : BL_CARD_TAG;
+    const card = document.createElement(tag) as EmbeddedCard;
+    card.setConfig({ type: `custom:${tag}`, entity: member.entityId, layout: "full", name: member.name, ...(this._config!.activity_log === false ? { activity_log: false } : {}) });
+    card.back = () => this._show(null);
     card.hass = this.hass;
-    this._detail = card;
+    this._show(card, { title: member.name, entity: member.entityId });
   }
 
   // --- Render ------------------------------------------------------------------------
@@ -309,7 +347,7 @@ export class LoxoneBlindsOverviewCard extends LitElement {
         () => this._call(stops ? allStop(view) : allFull(view, direction)),
       );
     const controls = html`<div class="controls">${move("close")}${move("open")}${this._renderExtra(view)}</div>`;
-    const more = () => this._moreInfo(entity ?? view.members[0].entityId);
+    const more = () => this._openFull(entity ?? view.members[0].entityId, name);
     const status = html`<span class="main">${this._openText(view)}</span>`;
     return html`<ha-card
       class=${layout}
@@ -327,7 +365,7 @@ export class LoxoneBlindsOverviewCard extends LitElement {
         : html`${icon}
             <div class="text"><span class="small">${name}</span>${status}</div>
             ${controls}`}
-    </ha-card>`;
+    </ha-card>${this._full.template()}`;
   }
 
   private _renderExtra(view: BlindsView) {
@@ -373,6 +411,7 @@ export class LoxoneBlindsOverviewCard extends LitElement {
 
   static styles = [
     pagerStyles,
+    fullCardStyles,
     blindIconStyles,
     css`
       :host {
@@ -477,6 +516,10 @@ export class LoxoneBlindsOverviewCard extends LitElement {
         text-align: center;
         color: var(--secondary-text-color);
         margin-bottom: 12px;
+      }
+      /* In a dialog, which has the name and the log button. */
+      :host([in-dialog]) .title {
+        display: none;
       }
       .all-buttons {
         display: grid;

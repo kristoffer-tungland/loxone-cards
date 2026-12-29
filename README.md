@@ -134,7 +134,7 @@ A Home Assistant **light group** in the style of the Loxone app's central light 
 
 - **All on** and **all off**, and how many rooms or lights are on ("On in 5 rooms").
 - A row per member with its icon, name (its room when every member has its own) and mood, brightness or on/off.
-- The chevron opens the light: a Loxone light controller opens its individual lights inside the card (the mood is set from the row), a nested group its own overview, any other light Home Assistant's dialog.
+- The chevron opens the light: a Loxone light controller opens its full card, with brightness, moods and light circuits, inside the card, a nested group its own overview, any other light Home Assistant's dialog.
 - `controls: toggle | slider | both` adds a switch, a dimmer slider or both to every row (tap the row to open the light when the slider takes the chevron's place).
 - `show_moods: true` adds the mood button (three circles) to every Loxone room, and one for all rooms beside all on / all off. That menu lists the moods at least two rooms have, and a mood is only sent to the rooms that have it.
 - `group_controls: toggle | slider | both` (full layout) replaces all on / all off with a switch, a **dimmer slider** or both for the whole group, as on the other cards. The slider dims the group (every light in `entities` without a group); its brightness is shown after the count ("On in 3 rooms · 40 %"): the group's own, or the mean of the lights that are on.
@@ -332,13 +332,43 @@ controls: false            # optional, full layout: down and up on every row
 extra_button: shade        # optional, tile and row: shade, sun, stop or none
 ```
 
+### Gate (`loxone-gate-card`)
+
+[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#gate)
+
+![Gate cards: a closed garage door, an open gate and a folding door that is partly open, dark theme](docs/images/gate-dark.png)
+
+For Loxone garage doors and gates (`Gate`), with a drawing that follows the position: a garage door rolls up, a gate slides aside and a door folds to both sides.
+
+- **Open, stop and close.** The direction it moves is lit, and the one it cannot go further is dimmed.
+- How far it is open. PyLoxone cannot send a gate to a position, so it is only shown.
+- For a tile or row, use the control card. A tap on it opens this card.
+- Garage doors and gates of other integrations work too, without the activity log.
+
+```yaml
+type: custom:loxone-gate-card
+entity: cover.garage_door
+name: Garage        # optional, default: the entity's name
+activity_log: true  # optional, false removes the button
+```
+
+## Tapping a small card
+
+A tap on a tile, a row or the wide media player opens the **full card** in a dialog, in place of Home Assistant's own. It looks and works as Home Assistant's: on a phone it comes up from the bottom, and a swipe down closes it. The ⓘ button at its top right goes on to Home Assistant's dialog, with the history and settings. In [the demo](https://kristoffer-tungland.github.io/loxone-cards/) every card has a button that opens it this way.
+
+![The full light controller in a dialog, with the buttons for the activity log and Home Assistant's own dialog at the top right, dark theme](docs/images/full-card-dialog.png)
+
+- To go straight to Home Assistant's dialog, choose it under **A tap opens** in the editor, or set `opens: more-info`.
+- The control card does the same for a Loxone light, room controller, blind, window, gate or media player, unless it has a `tap_action`. `tap_action: { action: more-info }` gives Home Assistant's dialog.
+- A single light with colours opens Home Assistant's dialog, which has the colour picker.
+
 ## Activity log
 
 | The button at the top right | The log |
 |---|---|
 | ![Blinds card with the activity log button](docs/images/activity-log-button.png) | ![Activity log of a room controller: what changed, when and by whom](docs/images/activity-log.png) |
 
-What changed, when and by whom, as in the Loxone app. The clock button is on the **full** layout of the light controller, room controller, blinds, load manager and media player cards, and on a light or blind opened in an overview.
+What changed, when and by whom, as in the Loxone app. The clock button is on the **full** layout of the light controller, room controller, blinds, gate, load manager and media player cards, and on a light or blind opened in an overview.
 
 - The Miniserver keeps the log and writes its texts, so they are in the Miniserver's language. It is fetched each time you open it.
 - Needs PyLoxone 0.15.0 or newer and a Loxone entity; otherwise the button is left out.
@@ -362,7 +392,7 @@ The cards take the same cells as the built-in cards: the room controller **tile*
 
 **Low full cards:** a full card made lower than its content (from 4 rows) shows pages instead of a scrollbar. Use the arrows and dots at the bottom, or swipe. The title, all on / all off, the master brightness and the like stay on every page while there is room.
 
-**Narrow rows:** every row can be made as narrow as 3 columns. It first tightens, then leaves out its less important controls, and at a third of the width or less it becomes a small icon button: a tap switches a light or a switch (hold for Home Assistant's dialog), anything else opens the dialog.
+**Narrow rows:** every row can be made as narrow as 3 columns. It first tightens, then leaves out its less important controls, and at a third of the width or less it becomes a small icon button: a tap switches a light or a switch (hold for the full card), anything else opens the full card.
 
 ## Installation
 
