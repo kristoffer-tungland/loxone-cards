@@ -921,8 +921,8 @@ export class LoxoneRoomControllerCard extends LitElement {
 
   private _renderPills(view: RoomView) {
     const off = view.hvacMode === "off";
-    // PyLoxone reports heat_cool for an automatic room as soon as there is an override reason.
     const operating = supportsOperatingMode(this.hass!, view.entityId) ? view.operatingMode : null;
+    // PyLoxone reports heat_cool for an automatic room as soon as there is an override reason.
     const hvac = view.hvacMode === "heat_cool" && view.automatic ? "auto" : (view.hvacMode ?? "off");
     // The pill names the selected operating mode; flame and colour show heating.
     const icon =
