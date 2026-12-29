@@ -4,6 +4,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 
 import { isAvailable, selectSpec, type ServiceCall } from "../control/model";
+import { dialogButton, dialogPageChanged, type DialogPage } from "../dialog/dialog";
 import { closeMoodMenu, moodStyles, openMoodMenu, renderMoodMenu } from "../light-controller/moods";
 import { localize, type StringKey } from "../localize";
 import type { HassEntityState, HomeAssistant } from "../types";
@@ -58,6 +59,8 @@ export class LoxoneMediaLibrary extends LitElement {
   private _broken = new Set<string>();
   /** A source chosen here may bring another library, once the player has it. */
   private _sourcePicked = false;
+  /** The page last rendered, as `_pageKey()`. */
+  private _shownPage = "";
   private _searchTimer?: number;
   private _visible?: IntersectionObserver;
 
@@ -99,6 +102,12 @@ export class LoxoneMediaLibrary extends LitElement {
   protected updated(changed: PropertyValues): void {
     if (changed.has("_path") || (changed.has("_query") && (this._query === null) !== (changed.get("_query") === null))) {
       this.shadowRoot?.querySelector(".content")?.scrollTo({ top: 0 });
+    }
+    // Not with every letter of a search: the dialog takes the focus.
+    const shown = this._pageKey();
+    if (shown !== this._shownPage) {
+      this._shownPage = shown;
+      if (this.hasAttribute("no-title")) dialogPageChanged(this);
     }
     // A shelf is filled when it comes into view: a library may have many, and slow ones.
     this._visible ??= new IntersectionObserver(
@@ -219,6 +228,25 @@ export class LoxoneMediaLibrary extends LitElement {
     else this._call(playCall(this.stateObj!, item));
   }
 
+  /** The search is one page, whatever its text. */
+  private _pageKey(): string {
+    return this._query !== null ? "search" : this._path.map(itemKey).join("\n\n");
+  }
+
+  /** In the dialog around the card. */
+  dialogPage(): DialogPage | undefined {
+    const back = () => this._back();
+    if (this._query !== null) return { title: this._t("mp_search"), back };
+    const page = this._path[this._path.length - 1];
+    if (!page || !this.stateObj) return undefined;
+    const play = playCall(this.stateObj, page);
+    return {
+      title: page.title,
+      back,
+      actions: play ? dialogButton("mdi:play", this._t("mp_play"), () => this._call(play)) : undefined,
+    };
+  }
+
   private _back(): void {
     if (this._query !== null) this._closeSearch();
     else this._go(this._path.slice(0, -1));
@@ -242,7 +270,7 @@ export class LoxoneMediaLibrary extends LitElement {
     return html`
       ${this._renderSidebar(sources)}
       <div class="main">
-        <div class="title-bar ${inside ? "inside" : ""}">
+        <div class="title-bar">
           ${inside ? this._round("mdi:chevron-left", "lc_back", () => this._back()) : html`<span></span>`}
           <button class="title" @click=${this._moreInfo}>${page && !searching ? page.title : this.name}</button>
           ${play ? this._round("mdi:play", "mp_play", () => this._call(play), "accent") : html`<span></span>`}
@@ -501,8 +529,8 @@ export class LoxoneMediaLibrary extends LitElement {
         padding: 8px 12px 0;
         min-height: 40px;
       }
-      /* The dialog around the card has the player's name. */
-      :host([no-title]) .title-bar:not(.inside) {
+      /* The dialog around the card has the name and the buttons. */
+      :host([no-title]) .title-bar {
         display: none;
       }
       .title {

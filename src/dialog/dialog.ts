@@ -47,6 +47,8 @@ export interface DialogPage {
   /** Of what the page is about: the buttons in the header. */
   log?: ActivityLog;
   entity?: string;
+  /** Its own buttons there, of `dialogButton`. */
+  actions?: unknown;
 }
 
 /** A card with pages; none while it shows its first. */

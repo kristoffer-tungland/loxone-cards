@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, svg, type PropertyValues } from "lit";
 
+import { dialogPageChanged, type DialogPage } from "../dialog/dialog";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { formatNumber, localize, type StringKey } from "../localize";
 import { GridSnapper } from "../grid";
@@ -149,6 +150,19 @@ export class LoxoneEnergyFlowCard extends LitElement {
     else this._full.open(this._config!, entityId, name);
   }
 
+  /** To a group, or to the star. */
+  private _go(group: string | null): void {
+    this._group = group;
+    if (this.hasAttribute("in-dialog")) dialogPageChanged(this);
+  }
+
+  /** In the dialog around the card. */
+  dialogPage(): DialogPage | undefined {
+    if (!this._group || !this._config || !this.hass) return undefined;
+    const group = findNode(buildEnergyFlowView(this.hass, this._config).nodes, this._group);
+    return group && { title: group.name, entity: group.entityId, back: () => this._go(this._parentOf(group.id)) };
+  }
+
   /** As Loxone: watts below 1 kW, kilowatts above. */
   private _power(kw: number | null): string {
     if (kw === null) return "– W";
@@ -231,7 +245,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
         power: node.power,
         source: false,
         group,
-        onClick: () => (group ? (this._group = node.id) : this._moreInfo(node.entityId)),
+        onClick: () => (group ? this._go(node.id) : this._moreInfo(node.entityId)),
       });
     }
     return points;
@@ -289,7 +303,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
   /** A group as Loxone shows it: the group, and its members indented under it. */
   private _renderGroup(group: FlowNode) {
     return html`<div class="detail-bar">
-        <button class="back" aria-label=${this._t("lc_back")} @click=${() => (this._group = this._parentOf(group.id))}>
+        <button class="back" aria-label=${this._t("lc_back")} @click=${() => this._go(this._parentOf(group.id))}>
           <ha-icon icon="mdi:chevron-left"></ha-icon>
         </button>
         <span class="group-name">${group.name}</span>
@@ -303,7 +317,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
     const icon = node.icon ?? (node.other ? "mdi:home-lightning-bolt-outline" : node.children.length && !node.stateObj ? "mdi:format-list-bulleted" : undefined);
     return html`<button
       class="tree-row ${child ? "child" : ""} ${active(node.power) ? "on" : ""} ${group || (!child && node.children.length) ? "group" : ""}"
-      @click=${() => (group ? (this._group = node.id) : this._moreInfo(node.entityId))}
+      @click=${() => (group ? this._go(node.id) : this._moreInfo(node.entityId))}
     >
       <span class="circle">${this._icon(icon, node.stateObj)}</span>
       <span class="tree-text">
@@ -382,8 +396,13 @@ export class LoxoneEnergyFlowCard extends LitElement {
         margin-bottom: 4px;
       }
 
-      /* In a dialog, which has the name and the log button. */
-      :host([in-dialog]) .title {
+      /* The card itself is transparent there; the circles cover the lines. */
+      :host([in-dialog]) {
+        --ef-bg: var(--lx-dialog-surface);
+      }
+      /* In a dialog, which has the name and the back button. */
+      :host([in-dialog]) .title,
+      :host([in-dialog]) .detail-bar {
         display: none;
       }
 
