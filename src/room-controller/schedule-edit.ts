@@ -1,0 +1,152 @@
+/**
+ * Changes to the room controller's schedule. PyLoxone's `set_schedule` replaces
+ * all periods of the operating modes it is given, so a change is the new list
+ * for each of those.
+ *
+ * Kept free of Lit and the DOM so it can be unit tested.
+ */
+
+import type { HomeAssistant } from "../types";
+import type { RunningMode } from "./model";
+import { DAY_MINUTES, isWeekday, scheduleDays, type Entry, type Period, type Schedule, type Span } from "./schedule";
+import type { TemperatureRow } from "./temperatures";
+
+/** A period in the form; it can apply to several operating modes. */
+export interface EntryDraft extends Span {
+  mode: RunningMode;
+  days: number[];
+}
+
+/** What the form opens with. */
+export interface EntryEdit {
+  draft: EntryDraft;
+  /** The period that is changed; null for a new one. */
+  original: Entry | null;
+}
+
+/** The data of `set_schedule`. */
+export interface DayData {
+  mode: number;
+  entries: Array<Record<string, unknown>>;
+}
+
+/** Newer PyLoxone versions can change the schedule. */
+export function supportsScheduleEdit(hass: HomeAssistant, entityId: string): boolean {
+  const platform = hass.entities[entityId]?.platform;
+  return Boolean(hass.services?.loxone?.set_schedule) && (!platform || platform === "loxone");
+}
+
+/** And the priority of the operating modes. */
+export function supportsScheduleModes(hass: HomeAssistant, entityId: string): boolean {
+  return supportsScheduleEdit(hass, entityId) && Boolean(hass.services?.loxone?.set_schedule_modes);
+}
+
+/** The list with one operating mode at another place. */
+export function moveMode(modes: number[], id: number, to: number): number[] {
+  const rest = modes.filter((mode) => mode !== id);
+  const at = Math.min(Math.max(to, 0), rest.length);
+  return [...rest.slice(0, at), id, ...rest.slice(at)];
+}
+
+/** The operating modes that can be changed: not with a period this card does not know, as it could not be sent back. */
+export function editableDays(schedule: Schedule): number[] {
+  const days = scheduleDays(schedule).filter((day) => !schedule.entries.some((e) => e.day === day && e.mode === null));
+  return [...days.filter(isWeekday).sort((a, b) => a - b), ...days.filter((day) => !isWeekday(day))];
+}
+
+/** Whether a room heats and cools, by its comfort temperatures. */
+export function roomUses(rows: TemperatureRow[]): { heating: boolean; cooling: boolean } {
+  const cooling = rows.some((row) => row.key === "comfort_cooling");
+  return { heating: !cooling || rows.some((row) => row.key === "comfort_heating"), cooling };
+}
+
+/** A new period: in a gap that was tapped, or two hours from the next whole hour. */
+export function newEntry(schedule: Schedule, now: Date, gap?: { day: number; from: number; to: number }): EntryEdit {
+  const start = Math.min(now.getHours() + 1, 22) * 60;
+  const today = 3 + ((now.getDay() + 6) % 7);
+  const days = editableDays(schedule);
+  const day = gap?.day ?? days.find((d) => d === today) ?? days[0];
+  const { from, to } = gap ?? { from: start, to: start + 120 };
+  return { original: null, draft: { days: day === undefined ? [] : [day], from, to, mode: "comfort", temperature: null } };
+}
+
+export function editEntry(entry: Entry): EntryEdit {
+  const { day, ...span } = entry;
+  return { original: entry, draft: { ...span, mode: span.mode ?? "comfort", days: [day] } };
+}
+
+const samePeriod = (a: Period, b: Period): boolean =>
+  a.mode === b.mode &&
+  a.temperature === b.temperature &&
+  Boolean(a.heating) === Boolean(b.heating) &&
+  Boolean(a.cooling) === Boolean(b.cooling) &&
+  Boolean(a.presence) === Boolean(b.presence);
+
+const same = (a: Span, b: Span): boolean => a.from === b.from && a.to === b.to && samePeriod(a, b);
+
+/**
+ * The periods of a day without the one that is changed. On the other days
+ * that get the change, it takes the place of the same period there.
+ */
+function others(schedule: Schedule, day: number, original: Entry | null): Span[] {
+  return schedule.entries.filter((e) => e.day === day && !(original && same(e, original)));
+}
+
+/** The change runs over other periods, which then get shorter or go. */
+export function overlaps(schedule: Schedule, { draft, original }: EntryEdit): boolean {
+  return draft.days.some((day) => others(schedule, day, original).some((e) => e.from < draft.to && e.to > draft.from));
+}
+
+function data({ from, to, mode, temperature, heating, cooling, presence }: Span): Record<string, unknown> {
+  return {
+    from,
+    to,
+    temperature_mode: mode,
+    ...(mode === "fixed" ? { temperature, heating: heating === true, cooling: cooling === true } : {}),
+    ...(presence ? { need_activate: true } : {}),
+  };
+}
+
+const day = (mode: number, spans: Span[]): DayData => ({ mode, entries: [...spans].sort((a, b) => a.from - b.from).map(data) });
+
+/** No two at once, as Loxone's own calendar: the one that starts first goes on. */
+function apart(spans: Span[]): Span[] {
+  let at = 0;
+  return [...spans]
+    .sort((a, b) => a.from - b.from)
+    .flatMap((span) => {
+      const from = Math.max(at, span.from);
+      at = Math.max(at, span.to);
+      return from < span.to ? [{ ...span, from }] : [];
+    });
+}
+
+/** What to send to store the form. */
+export function saveEntry(schedule: Schedule, { draft, original }: EntryEdit): DayData[] {
+  const moved = original && !draft.days.includes(original.day) ? [original.day] : [];
+  return [
+    ...moved.map((mode) => day(mode, apart(others(schedule, mode, original)))),
+    ...draft.days.map((mode) => {
+      const rest = apart(others(schedule, mode, original)).flatMap((e) =>
+        [
+          { ...e, to: Math.min(e.to, draft.from) },
+          { ...e, from: Math.max(e.from, draft.to) },
+        ].filter((part) => part.from < part.to),
+      );
+      return day(mode, [...rest, draft]);
+    }),
+  ];
+}
+
+/** What to send to remove a period; from its own day only. */
+export function deleteEntry(schedule: Schedule, original: Entry): DayData[] {
+  return [day(original.day, apart(others(schedule, original.day, original)))];
+}
+
+/** The minutes of a time field; null while it is empty. Midnight is the end of the day for an end. */
+export function parseClock(value: string, end: boolean): number | null {
+  const match = /^(\d{2}):(\d{2})/.exec(value);
+  if (!match) return null;
+  const minutes = Number(match[1]) * 60 + Number(match[2]);
+  return end && minutes === 0 ? DAY_MINUTES : minutes;
+}

@@ -299,8 +299,20 @@ export const dialogStyles = css`
   .lx-dialog-body[hidden] {
     display: none;
   }
+  /* A page that takes all there is, such as a calendar. */
+  .lx-dialog-body > [fills-dialog] {
+    display: block;
+    height: min(960px, calc(100dvh - 148px));
+  }
+  dialog.lx-dialog:has(> .lx-dialog-page > .lx-dialog-body > [fills-dialog]) {
+    width: min(1000px, 95vw);
+  }
   @media (max-width: 870px), (max-height: 500px) {
-    dialog.lx-dialog {
+    .lx-dialog-body > [fills-dialog] {
+      height: 100%;
+    }
+    dialog.lx-dialog,
+    dialog.lx-dialog:has(> .lx-dialog-page > .lx-dialog-body > [fills-dialog]) {
       width: 100vw;
       height: calc(100dvh - max(env(safe-area-inset-top), 48px));
       max-height: none;

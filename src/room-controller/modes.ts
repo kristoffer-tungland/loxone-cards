@@ -71,7 +71,7 @@ const TEMPERATURES: Record<TemperatureKey, { label: StringKey; aria: StringKey; 
   heat_protection: { label: "rm_heat_protection", aria: "rm_cooling" },
 };
 
-export type ModesPage = "modes" | "temperatures";
+export type ModesPage = "modes" | "temperatures" | "schedule";
 
 export class LoxoneRoomModes extends LitElement {
   static properties = {
@@ -80,6 +80,7 @@ export class LoxoneRoomModes extends LitElement {
     offerOff: { attribute: false },
     temperatures: { attribute: false },
     temperaturesFailed: { attribute: false },
+    hasSchedule: { attribute: false },
     _draft: { state: true },
     page: { attribute: false },
     _tile: { state: true },
@@ -93,6 +94,8 @@ export class LoxoneRoomModes extends LitElement {
   temperatures?: StoredValues;
   /** The controller did not take the last change. */
   temperaturesFailed = false;
+  /** PyLoxone reports the schedule, so there is a page for it. */
+  hasSchedule = false;
   private _draft: Draft | null = null;
   page: ModesPage = "modes";
   /** The temperature whose − / + are open; one at a time, as in the app. */
@@ -170,16 +173,31 @@ export class LoxoneRoomModes extends LitElement {
     const rows = temperatureRows(this.temperatures ?? {}, view.hvacModes);
     const off = view.hvacMode === "off";
     return html`
-      <button
-        class="item ${view.onSchedule ? "selected" : ""}"
-        aria-current=${view.onSchedule ? "true" : "false"}
-        ?disabled=${view.onSchedule}
-        @click=${() => this._choose({ service: "return_to_schedule", data: {} })}
-      >
-        <ha-icon icon="mdi:calendar-blank-outline"></ha-icon>
-        ${this._renderText(this._t("rc_schedule"), this._t("rm_schedule_text"))}
+      <div class="mode with-edit">
+        <button
+          class="item ${view.onSchedule ? "selected" : ""}"
+          aria-current=${view.onSchedule ? "true" : "false"}
+          ?disabled=${view.onSchedule}
+          @click=${() => this._choose({ service: "return_to_schedule", data: {} })}
+        >
+          <ha-icon icon="mdi:calendar-blank-outline"></ha-icon>
+          ${this._renderText(this._t("rc_schedule"), this._t("rm_schedule_text"))}
+        </button>
+        ${this.hasSchedule
+          ? html`<button
+              class="edit"
+              aria-label=${this._t("rs_show")}
+              title=${this._t("rs_show")}
+              @click=${() => {
+                this._draft = null;
+                this._go("schedule");
+              }}
+            >
+              <ha-icon icon="mdi:square-edit-outline"></ha-icon>
+            </button>`
+          : nothing}
         ${view.onSchedule ? this._renderCurrent() : nothing}
-      </button>
+      </div>
       ${([...TIMED_MODES, "fixed"] as RunningMode[]).map((mode) => this._renderMode(view, mode, rows))}
       ${this.offerOff && view.hvacModes.includes("off")
         ? html`<button
@@ -374,6 +392,29 @@ export class LoxoneRoomModes extends LitElement {
     .mode .item {
       background: none;
     }
+    .with-edit {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-right: 12px;
+    }
+    .with-edit .item {
+      flex: 1;
+      min-width: 0;
+      width: auto;
+      padding-right: 0;
+    }
+    .edit {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--primary-text-color) 9%, transparent);
+      --mdc-icon-size: 20px;
+    }
     .text {
       flex: 1;
       min-width: 0;
@@ -389,10 +430,15 @@ export class LoxoneRoomModes extends LitElement {
       line-height: 1.3;
       color: var(--secondary-text-color);
     }
+    /* As high as the pencil beside it. */
     .current {
       flex: none;
-      padding: 7px 10px;
-      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      box-sizing: border-box;
+      height: 36px;
+      padding: 0 10px;
+      border-radius: 8px;
       background: color-mix(in srgb, var(--lx-green) 26%, transparent);
       color: color-mix(in srgb, var(--lx-green) 75%, var(--primary-text-color));
       font-size: 0.75em;

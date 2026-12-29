@@ -156,7 +156,7 @@ export const fullCardStyles: CSSResultGroup = [
       --ha-card-background: transparent;
       --lx-full-height: 100%;
     }
-    .full-card-body > * {
+    .full-card-body > :not([fills-dialog]) {
       height: auto;
     }
     /* The library scrolls inside its card, which therefore needs a height. */
