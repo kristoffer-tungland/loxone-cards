@@ -48,8 +48,9 @@ describe("the schedule", () => {
 
   it("shows the weekdays first, then the others that are used", () => {
     expect(scheduleDays(read([entry(3, 0, 60), entry(1, 0, 60)]))).toEqual([3, 4, 1]);
-    // The holiday has no entries, but applies today.
-    expect(scheduleDays(read([entry(3, 0, 60)], 0))).toEqual([3, 4, 0]);
+    // The holiday has no entries, but applies today: it goes first.
+    expect(scheduleDays(read([entry(3, 0, 60)], 0))).toEqual([0, 3, 4]);
+    expect(scheduleDays(read([entry(-8, 0, 1440), entry(-7, 0, 60), entry(3, 0, 60)], -8))).toEqual([-8, 3, 4, -7]);
     expect(scheduleDays(read([entry(1, 0, 60)], null))).toEqual([1]);
     expect(scheduleDays(read([], null))).toEqual([]);
   });

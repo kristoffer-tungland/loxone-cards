@@ -86,7 +86,7 @@ export function daySpans(schedule: Schedule, day: number): Span[] {
 
 /**
  * The operating modes worth showing: Monday to Sunday, then the others by
- * priority. One without entries is left out, unless it applies now or is a
+ * priority. A holiday or another special mode that applies now goes first. One without entries is left out, unless it applies now or is a
  * weekday among others that have some.
  */
 export function scheduleDays(schedule: Schedule): number[] {
@@ -94,7 +94,9 @@ export function scheduleDays(schedule: Schedule): number[] {
   const weekdays = [...used].some(isWeekday);
   const known = [...new Set([...schedule.modes.map((m) => m.id), ...used, ...(schedule.active === null ? [] : [schedule.active])])];
   const shown = known.filter((day) => used.has(day) || day === schedule.active || (weekdays && isWeekday(day)));
-  return [...shown.filter(isWeekday).sort((a, b) => a - b), ...shown.filter((day) => !isWeekday(day))];
+  const now = (day: number) => day === schedule.active;
+  const others = shown.filter((day) => !isWeekday(day));
+  return [...others.filter(now), ...shown.filter(isWeekday).sort((a, b) => a - b), ...others.filter((day) => !now(day))];
 }
 
 /** What is left of today's plan from `minute` on. */
