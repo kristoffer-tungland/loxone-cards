@@ -33,11 +33,13 @@ import {
   stepLimit,
   splitTemperature,
   stepTarget,
+  automaticMode,
   supportsEndTime,
   supportsOperatingMode,
   temperatureTrend,
   type LimitSide,
   type RoomView,
+  type RunningMode,
   type Sample,
 } from "./model";
 // Registers the element, which the types alone do not.
@@ -445,14 +447,22 @@ export class LoxoneRoomControllerCard extends LitElement {
     if (!view) return;
     if (action.service === "off") {
       this._call("set_hvac_mode", { hvac_mode: "off" });
-    } else if (action.service === "return_to_schedule" && view.hvacMode === "off") {
-      this._call("set_hvac_mode", { hvac_mode: "auto" });
+    } else if (action.service === "return_to_schedule" && (view.hvacMode === "off" || view.manual)) {
+      this._makeAutomatic(view);
     } else if (action.service === "return_to_schedule" || action.service === "set_operating_mode" || view.automatic || (view.manual && !action.data.until)) {
       this._loxone(action);
     } else {
       this._waiting = { action, entity: view.entityId, expires: Date.now() + WAIT_FOR_AUTO_MS };
-      this._call("set_hvac_mode", { hvac_mode: "auto" });
+      this._makeAutomatic(view);
     }
+  }
+
+  /** On the schedule, and still heating or cooling only where the room does. */
+  private _makeAutomatic(view: RoomView): void {
+    if (supportsOperatingMode(this.hass!, view.entityId)) {
+      this._loxone({ service: "set_operating_mode", data: { mode: automaticMode(view) } });
+    } else if (view.manual) this._loxone({ service: "return_to_schedule", data: {} });
+    else this._call("set_hvac_mode", { hvac_mode: "auto" });
   }
 
   private _sendWaiting(): void {
@@ -482,10 +492,12 @@ export class LoxoneRoomControllerCard extends LitElement {
     return mode ?? this._t("lx_fixed");
   }
 
-  private _modeColor(view: RoomView, mode: string | null): string {
+  private _modeColor(view: RoomView, mode: string | null, running?: RunningMode): string {
     if (mode === "off") return "var(--lx-off)";
     if (mode === null) return FIXED_COLOR;
-    const index = view.presetModes.indexOf(mode);
+    let index = view.presetModes.indexOf(mode);
+    // PyLoxone leaves the list out while the room is off.
+    if (index < 0 && running) index = ["comfort", "eco", "building_protection"].indexOf(running);
     return MODE_COLORS[index >= 0 ? Math.min(index, MODE_COLORS.length - 1) : MODE_COLORS.length - 1];
   }
 
@@ -1093,7 +1105,7 @@ export class LoxoneRoomControllerCard extends LitElement {
           ${segments.map(
             (seg) => html`<span
               class="seg"
-              style=${`left: ${pos(seg.from)}%; width: ${Math.max(pos(seg.to) - pos(seg.from), 0.3)}%; background: ${this._modeColor(view, seg.mode)}`}
+              style=${`left: ${pos(seg.from)}%; width: ${Math.max(pos(seg.to) - pos(seg.from), 0.3)}%; background: ${this._modeColor(view, seg.mode, seg.running)}`}
               title=${this._modeLabel(seg.mode)}
             ></span>`,
           )}

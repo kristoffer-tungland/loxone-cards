@@ -15,6 +15,7 @@ import {
   splitTemperature,
   stepLimit,
   stepTarget,
+  automaticMode,
   operatingMode,
   operatingModes,
   supportsEndTime,
@@ -295,6 +296,21 @@ describe("modes with an end time", () => {
     expect(activity("auto", { ...base, operating_mode: 2, current_temperature: 20, temperature: 25 })).toBe("idle");
     expect(activity("auto", { ...base, operating_mode: 1, current_temperature: 27, temperature: 25 })).toBe("idle");
     expect(activity("auto", { ...base, operating_mode: 1, current_temperature: 20, temperature: 25 })).toBe("heating");
+  });
+
+  it("keeps which mode ran, for when PyLoxone names none", () => {
+    const rows = [
+      { s: "auto", a: { current_temperature: 21, active_mode: 1, preset_mode: "Komforttemperatur" }, lu: 10 },
+      { s: "auto", a: { current_temperature: 21, active_mode: 0, preset_mode: "Eco-temperatur" }, lu: 20 },
+    ];
+    expect(modeSegments(samplesFromHistory(rows), 0, 30_000).map((s) => s.running)).toEqual(["comfort", "eco"]);
+  });
+
+  it("turns a room on, or back to the schedule, without letting it do more than before", () => {
+    const both = ["auto", "off", "heat", "cool"];
+    expect(automaticMode({ hvacModes: ["auto", "off", "heat"], operatingMode: "off" })).toBe("heating");
+    expect(automaticMode({ hvacModes: both, operatingMode: "off" })).toBe("auto");
+    expect(automaticMode({ hvacModes: both, operatingMode: "heating" })).toBe("heating");
   });
 
   it("stays on the schedule when a reason only holds heating or cooling back", () => {

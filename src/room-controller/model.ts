@@ -192,6 +192,12 @@ export function operatingModes(view: Pick<RoomView, "hvacModes" | "operatingMode
   return (Object.keys(offered) as OperatingMode[]).filter((mode) => offered[mode] || mode === view.operatingMode);
 }
 
+/** The operating mode with the schedule for a room that is off or in a manual mode. */
+export function automaticMode(view: Pick<RoomView, "hvacModes" | "operatingMode">): OperatingMode {
+  if (view.operatingMode && view.operatingMode !== "off") return view.operatingMode;
+  return operatingModes(view).find((mode) => mode !== "off") ?? "auto";
+}
+
 /** PyLoxone can choose heating or cooling only and keep the schedule. */
 export function supportsOperatingMode(hass: HomeAssistant, entityId: string): boolean {
   return Boolean(hass.services?.loxone?.set_operating_mode) && supportsEndTime(hass, entityId);
@@ -402,6 +408,8 @@ export function stepTarget(view: Pick<RoomView, "minTemp" | "maxTemp" | "step">,
 
 /** One recorded state of the climate entity. */
 export interface Sample {
+  /** Which mode it was, whatever its name. */
+  running?: RunningMode;
   /** Milliseconds since the epoch. */
   t: number;
   current: number | null;
@@ -436,6 +444,7 @@ export function samplesFromHistory(
       target: num(attributes.temperature),
       heating: activity(hvac ?? "auto", attributes) === "heating",
       mode: hvac === "off" ? "off" : typeof attributes.preset_mode === "string" ? attributes.preset_mode : null,
+      running: runningMode(num(attributes.active_mode)) ?? undefined,
       hvac,
     });
   }
@@ -504,6 +513,8 @@ export function humidityLevel(humidity: number | null): HumidityLevel | null {
 }
 
 export interface ModeSegment {
+  /** Which mode it was, whatever its name. */
+  running?: RunningMode;
   mode: string | null;
   from: number;
   to: number;
@@ -518,7 +529,7 @@ export function modeSegments(samples: Sample[], start: number, now: number): Mod
     if (to <= from) continue;
     const last = segments[segments.length - 1];
     if (last && last.mode === samples[i].mode && last.to >= from) last.to = to;
-    else segments.push({ mode: samples[i].mode, from, to });
+    else segments.push({ mode: samples[i].mode, running: samples[i].running, from, to });
   }
   return segments;
 }
