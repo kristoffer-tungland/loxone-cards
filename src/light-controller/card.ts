@@ -24,7 +24,7 @@ import {
   yFromKelvin,
   type LightView,
 } from "./model";
-import { loxoneMoods, shownMoods, type Mood } from "./mood-edit";
+import { FEW_MOODS, fewMoods, loxoneMoods, type Mood } from "./mood-edit";
 import { MoodEditor, moodEditorStyles } from "./mood-editor";
 import { closeMoodMenu, moodStyles, openMoodMenu, renderMoodButton, renderMoodMenu } from "./moods";
 import { withScenes, type SceneConfig } from "./scenes";
@@ -71,6 +71,7 @@ export class LoxoneLightControllerCard extends LitElement {
     _config: { state: true },
     _drag: { state: true },
     _page: { state: true },
+    _allMoods: { state: true },
     _colorFor: { state: true },
     _wheel: { state: true },
     _pickerMode: { state: true },
@@ -87,6 +88,8 @@ export class LoxoneLightControllerCard extends LitElement {
   private _drag: Record<string, number> = {};
   /** The full layout's page: the light, all moods to edit, or one of them (or a new one). */
   private _page: "main" | "edit" | "mood" = "main";
+  /** Every mood is in view, not only the first ones. */
+  private _allMoods = false;
   /** Where the page for one mood was opened. */
   private _moodFrom: "main" | "edit" = "main";
   private _editor = new MoodEditor(
@@ -111,7 +114,7 @@ export class LoxoneLightControllerCard extends LitElement {
   private _pager = new Pager(this, {
     card: "ha-card.full",
     body: ".full-body",
-    items: ".mood-tile, .edit-tile, .edit-option, .section-head, .section-sub, .circuit-row, .presence",
+    items: ".mood-tile, .mood-all, .edit-tile, .edit-option, .section-head, .section-sub, .circuit-row, .presence",
     pinned: [".edit-field", ".room", ".light-bar"],
     heading: ".section-head, .section-sub",
   });
@@ -142,6 +145,7 @@ export class LoxoneLightControllerCard extends LitElement {
     if (config.entity !== this._config?.entity) this._editor.reset();
     this._config = { layout: "tile", controls: "toggle", show_moods: true, ...config };
     this._page = "main";
+    this._allMoods = false;
   }
 
   getCardSize(): number {
@@ -163,6 +167,7 @@ export class LoxoneLightControllerCard extends LitElement {
     this._grid.disconnect();
     this._press.cancel();
     this._page = "main";
+    this._allMoods = false;
     window.clearTimeout(this._stepTimer);
     this._drag = {};
   }
@@ -489,9 +494,12 @@ export class LoxoneLightControllerCard extends LitElement {
     const canEdit = this._canEdit;
     const { saved } = this._editor;
     const several = (own?.filter((mood) => mood.active).length ?? 0) > 1;
-    const tiles = own
-      ? shownMoods(canEdit ? (this._editor.moods ?? own) : own).map((mood) => this._renderMood(view, mood.name, mood.active, mood, several))
-      : view.moods.map((mood) => this._renderMood(view, mood, mood === view.mood));
+    const moods: Array<{ name: string; active: boolean; mood?: Mood }> = own
+      ? (canEdit ? (this._editor.moods ?? own) : own).map((mood) => ({ name: mood.name, active: mood.active, mood }))
+      : view.moods.map((name) => ({ name, active: name === view.mood }));
+    const tiles = (this._allMoods ? moods : fewMoods(moods, ({ active }) => active)).map(({ name, active, mood }) =>
+      this._renderMood(view, name, active, mood, several),
+    );
     return html`<div class="section-head">
         <span class="section-title">${this._t("lc_moods")}</span>
         ${saved ? this._renderSaved(saved) : nothing}
@@ -501,7 +509,15 @@ export class LoxoneLightControllerCard extends LitElement {
             </button>`
           : nothing}
       </div>
-      <div class="mood-grid" role="group" aria-label=${this._t("lc_moods")}>${tiles}</div>`;
+      <div class="mood-box">
+        <div class="mood-grid ${tiles.length === FEW_MOODS ? "four" : ""}" role="group" aria-label=${this._t("lc_moods")}>${tiles}</div>
+      </div>
+      ${moods.length > FEW_MOODS
+        ? html`<button class="mood-all" aria-expanded=${this._allMoods ? "true" : "false"} @click=${() => (this._allMoods = !this._allMoods)}>
+            ${this._allMoods ? this._t("lc_moods_few") : localize(this.hass, "lc_moods_all", { count: moods.length })}
+            <ha-icon icon=${this._allMoods ? "mdi:chevron-up" : "mdi:chevron-down"}></ha-icon>
+          </button>`
+        : nothing}`;
   }
 
   private _renderSaved(mood: string) {
@@ -1167,12 +1183,47 @@ export class LoxoneLightControllerCard extends LitElement {
       cursor: pointer;
       --mdc-icon-size: 18px;
     }
+    .mood-box {
+      container-type: inline-size;
+    }
+    .mood-all {
+      all: unset;
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: fit-content;
+      height: 36px;
+      margin: 10px auto 0;
+      padding: 0 12px 0 16px;
+      border-radius: 18px;
+      background: var(--lx-surface-2);
+      color: var(--primary-text-color);
+      font-size: 0.9em;
+      font-weight: 600;
+      cursor: pointer;
+      --mdc-icon-size: 18px;
+    }
+    .mood-all:focus-visible {
+      outline: 2px solid var(--primary-color);
+    }
     /* On pages the tiles are lower, the icon beside the name, which needs its room. */
     :host([paged]) .mood-grid:not(.edit-grid) {
       grid-template-columns: repeat(auto-fill, minmax(max(28%, min(160px, 100%)), 1fr));
     }
     :host([paged]) .mood-tile {
       height: 56px;
+    }
+    /* Four are never three and one. */
+    @container (min-width: 230px) {
+      :host(:not([paged])) .mood-grid.four {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @container (min-width: 600px) {
+      :host .mood-grid.four:not(.edit-grid) {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
     }
     :host([paged]) .mood-pick {
       flex-direction: row;

@@ -102,12 +102,12 @@ For the Loxone Lighting Controller (PyLoxone `LightControllerV2`) and its circui
 | ![Light Controller full layout](docs/images/light-controller-full.png) | ![All moods with their tools](docs/images/light-controller-edit-moods.png) | ![One mood with its name and the light circuits](docs/images/light-controller-edit-mood.png) |
 
 - The switch, and the **master brightness** beside it: drag in the field, or press the small or big sun for steps of 5 %.
-- The **moods** as tiles, the active one lit. **+** mixes a mood into the active ones, **−** takes it out.
+- The **moods** as tiles, the active one lit. **+** mixes a mood into the active ones, **−** takes it out. With more than four, the first four are in view and **See all** shows the rest; an active mood from behind it takes the fourth place.
 - Every **light circuit** of the controller: name, brightness and slider, or a switch. RGBW circuits (such as an LED strip) have a colour button; it opens one circle that is either a colour wheel or a white circle (cold to warm), with a button to switch between them. The circuits are the controller's other Loxone lights on the same device.
 - **Presence detection** on or off, when the controller has it.
-- **Edit** opens all moods: drag to change the order (or arrow keys on the handle), hide or show, edit, delete, and **New mood**, which saves the light as it is now. Editing a mood gives it another name and, if you want, the light as it is now. The sliders there control the light in the room, because PyLoxone does not tell what a mood holds.
+- **Edit** opens all moods: drag to change the order (or arrow keys on the handle), edit, delete, and **New mood**, which saves the light as it is now. Editing a mood gives it another name and, if you want, the light as it is now. The sliders there control the light in the room, because PyLoxone does not tell what a mood holds.
 
-Mixing, editing, hidden moods and presence detection need PyLoxone 0.15.0 or newer; with an older version the card shows all moods to choose from. The changes are made in Loxone, so they apply in the Loxone app too. `edit_moods: false` turns editing off, for example on a wall tablet.
+Mixing, editing and presence detection need PyLoxone 0.15.0 or newer; with an older version the card shows all moods to choose from. The changes are made in Loxone, so they apply in the Loxone app too. `edit_moods: false` turns editing off, for example on a wall tablet.
 
 ```yaml
 type: custom:loxone-light-controller-card
