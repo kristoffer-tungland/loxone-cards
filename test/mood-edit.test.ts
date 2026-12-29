@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { applyChange, fewMoods, listPosition, loxoneMoods, moodCall, nameProblem, sameMoods, shownMoods } from "../src/light-controller/mood-edit";
+import { applyChange, fewMoods, listPosition, loxoneMoods, moodCall, nameProblem, sameMoods } from "../src/light-controller/mood-edit";
 import type { HomeAssistant } from "../src/types";
 
 const ID = "light.living";
-const ACTIONS = ["create_mood", "save_mood", "rename_mood", "delete_mood", "move_mood", "set_next_mood", "add_mood", "remove_mood"];
+const ACTIONS = ["create_mood", "save_mood", "rename_mood", "delete_mood", "move_mood", "add_mood", "remove_mood"];
 
 function hass(attributes: Record<string, unknown> = {}, actions = ACTIONS): HomeAssistant {
   return {
@@ -41,7 +41,6 @@ describe("moods by id", () => {
     const moods = loxoneMoods(hass(), ID)!;
     expect(names(moods)).toEqual(["Morning", "Day", "Night", "All on"]);
     expect(moods.map((mood) => mood.active)).toEqual([false, true, false, false]);
-    expect(moods.map((mood) => mood.hidden)).toEqual([false, false, false, true]);
   });
   it("needs the attributes and all actions of PyLoxone 0.15.0", () => {
     expect(loxoneMoods(hass({ moods: undefined }), ID)).toBeNull();
@@ -49,12 +48,8 @@ describe("moods by id", () => {
     expect(loxoneMoods({ ...hass(), services: undefined }, ID)).toBeNull();
     expect(loxoneMoods(hass(), "light.gone")).toBeNull();
   });
-  it("shows the favourites, and a hidden mood while it is active", () => {
-    const shown = (attributes: Record<string, unknown>) => names(shownMoods(loxoneMoods(hass(attributes), ID)!));
-    expect(shown({})).toEqual(["Morning", "Day", "Night"]);
-    expect(shown({ active_moods: [777] })).toEqual(["Morning", "Day", "Night", "All on"]);
-    expect(shown({ favorite_moods: null })).toHaveLength(4);
-    expect(shown({ favorite_moods: [] })).toHaveLength(4);
+  it("leaves out none, whatever Loxone's favourites are", () => {
+    expect(loxoneMoods(hass({ favorite_moods: [1] }), ID)).toHaveLength(4);
   });
 });
 
@@ -98,7 +93,6 @@ describe("changes to moods", () => {
     const moods = loxoneMoods(hass(), ID)!;
     expect(names(applyChange(moods, { kind: "rename", id: 3, name: "Late" }))[2]).toBe("Late");
     expect(names(applyChange(moods, { kind: "delete", id: 1 }))).toEqual(["Day", "Night", "All on"]);
-    expect(applyChange(moods, { kind: "hide", id: 1, hidden: true })[0].hidden).toBe(true);
   });
   it("is confirmed whichever mood is active", () => {
     const moods = loxoneMoods(hass(), ID)!;
@@ -117,6 +111,5 @@ describe("changes to moods", () => {
     expect(moodCall({ kind: "create", name: "Cinema" })).toEqual({ service: "create_mood", data: { name: "Cinema" } });
     expect(moodCall({ kind: "replace", id: 3 })).toEqual({ service: "save_mood", data: { mood_id: 3 } });
     expect(moodCall({ kind: "move", id: 3, to: 0 })).toEqual({ service: "move_mood", data: { mood_id: 3, position: 0 } });
-    expect(moodCall({ kind: "hide", id: 3, hidden: true })).toEqual({ service: "set_next_mood", data: { mood_id: 3, enabled: false } });
   });
 });

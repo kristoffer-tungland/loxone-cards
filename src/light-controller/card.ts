@@ -24,7 +24,7 @@ import {
   yFromKelvin,
   type LightView,
 } from "./model";
-import { FEW_MOODS, fewMoods, loxoneMoods, shownMoods, type Mood } from "./mood-edit";
+import { FEW_MOODS, fewMoods, loxoneMoods, type Mood } from "./mood-edit";
 import { MoodEditor, moodEditorStyles } from "./mood-editor";
 import { closeMoodMenu, moodStyles, openMoodMenu, renderMoodButton, renderMoodMenu } from "./moods";
 import { withScenes, type SceneConfig } from "./scenes";
@@ -495,7 +495,7 @@ export class LoxoneLightControllerCard extends LitElement {
     const { saved } = this._editor;
     const several = (own?.filter((mood) => mood.active).length ?? 0) > 1;
     const moods: Array<{ name: string; active: boolean; mood?: Mood }> = own
-      ? shownMoods(canEdit ? (this._editor.moods ?? own) : own).map((mood) => ({ name: mood.name, active: mood.active, mood }))
+      ? (canEdit ? (this._editor.moods ?? own) : own).map((mood) => ({ name: mood.name, active: mood.active, mood }))
       : view.moods.map((name) => ({ name, active: name === view.mood }));
     const tiles = (this._allMoods ? moods : fewMoods(moods, ({ active }) => active)).map(({ name, active, mood }) =>
       this._renderMood(view, name, active, mood, several),

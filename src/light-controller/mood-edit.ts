@@ -1,6 +1,5 @@
 /**
- * The moods of a Loxone Lighting Controller by their ids: which are active,
- * which the app shows, and the actions of PyLoxone (0.15.0 and newer) that
+ * The moods of a Loxone Lighting Controller by their ids: which are active, and the actions of PyLoxone (0.15.0 and newer) that
  * change them.
  *
  * Kept free of Lit and the DOM so it can be unit tested.
@@ -12,8 +11,6 @@ export interface Mood {
   id: number;
   name: string;
   active: boolean;
-  /** Not among Loxone's favourites, so the app leaves it out. Null when unknown. */
-  hidden: boolean | null;
   /** Loxone does not let anyone change it. */
   fixed: boolean;
 }
@@ -23,10 +20,9 @@ export type MoodChange =
   | { kind: "replace"; id: number }
   | { kind: "rename"; id: number; name: string }
   | { kind: "delete"; id: number }
-  | { kind: "move"; id: number; to: number }
-  | { kind: "hide"; id: number; hidden: boolean };
+  | { kind: "move"; id: number; to: number };
 
-const ACTIONS = ["create_mood", "save_mood", "rename_mood", "delete_mood", "move_mood", "set_next_mood", "add_mood", "remove_mood"];
+const ACTIONS = ["create_mood", "save_mood", "rename_mood", "delete_mood", "move_mood", "add_mood", "remove_mood"];
 
 /** Mood ids that mean "off", as in PyLoxone. */
 const OFF_IDS = [0, 778];
@@ -44,22 +40,15 @@ function moodList(hass: HomeAssistant, entityId: string): Mood[] | null {
   const state = hass.states[entityId];
   const services = hass.services?.loxone;
   if (!state || !ACTIONS.every((action) => services?.[action])) return null;
-  const { moods, active_moods, favorite_moods } = state.attributes;
+  const { moods, active_moods } = state.attributes;
   if (!Array.isArray(moods)) return null;
   const active = Array.isArray(active_moods) ? active_moods.map(Number) : [];
-  const favorites = Array.isArray(favorite_moods) ? favorite_moods.map(Number) : null;
   return (moods as Array<Record<string, unknown>>).map((mood) => ({
     id: Number(mood.id),
     name: String(mood.name),
     active: active.includes(Number(mood.id)),
-    hidden: favorites && !favorites.includes(Number(mood.id)),
     fixed: Boolean(mood.static),
   }));
-}
-
-/** The moods to choose from: the shown ones and any that is active; all when that leaves none. */
-export function shownMoods(moods: Mood[]): Mood[] {
-  return moods.some((mood) => mood.hidden === false) ? moods.filter((mood) => !mood.hidden || mood.active) : moods;
 }
 
 /** Moods in view before "See all", as in the app. */
@@ -99,8 +88,6 @@ export function applyChange(moods: Mood[], change: MoodChange): Mood[] {
   switch (change.kind) {
     case "rename":
       return update(change.id, { name: change.name });
-    case "hide":
-      return update(change.id, { hidden: change.hidden });
     case "delete":
       return moods.filter((mood) => mood.id !== change.id);
     case "move": {
@@ -118,7 +105,7 @@ export function applyChange(moods: Mood[], change: MoodChange): Mood[] {
 export function sameMoods(a: Mood[], b: Mood[]): boolean {
   return (
     a.length === b.length &&
-    a.every((mood, index) => mood.id === b[index].id && mood.name === b[index].name && mood.hidden === b[index].hidden)
+    a.every((mood, index) => mood.id === b[index].id && mood.name === b[index].name)
   );
 }
 
@@ -135,7 +122,5 @@ export function moodCall(change: MoodChange): { service: string; data: Record<st
       return { service: "delete_mood", data: { mood_id: change.id } };
     case "move":
       return { service: "move_mood", data: { mood_id: change.id, position: change.to } };
-    case "hide":
-      return { service: "set_next_mood", data: { mood_id: change.id, enabled: !change.hidden } };
   }
 }

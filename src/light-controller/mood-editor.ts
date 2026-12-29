@@ -230,8 +230,7 @@ export class MoodEditor implements ReactiveController {
       </div>`;
     }
     const label = (key: StringKey) => `${this.t(key)}: ${mood.name}`;
-    const { hidden } = mood;
-    return html`<div class="edit-tile ${hidden ? "hidden" : ""} ${this.drag?.id === mood.id ? "dragged" : ""}" data-mood=${mood.id}>
+    return html`<div class="edit-tile ${this.drag?.id === mood.id ? "dragged" : ""}" data-mood=${mood.id}>
       <button
         class="edit-handle"
         aria-label=${label("le_move")}
@@ -243,11 +242,6 @@ export class MoodEditor implements ReactiveController {
       </button>
       <span class="edit-name">${mood.name}</span>
       <div class="edit-tools">
-        ${hidden === null
-          ? nothing
-          : this.tool(hidden ? "mdi:eye-off-outline" : "mdi:eye-outline", label(hidden ? "le_show" : "le_hide"), () =>
-              void this.change({ kind: "hide", id: mood.id, hidden: !hidden }),
-            )}
         ${mood.fixed
           ? nothing
           : html`${this.tool("mdi:pencil-outline", label("le_edit_mood"), () => edit(mood))}
@@ -413,10 +407,6 @@ export const moodEditorStyles = css`
     background: color-mix(in srgb, var(--primary-text-color) 16%, transparent);
     cursor: pointer;
     --mdc-icon-size: 28px;
-  }
-  .edit-tile.hidden .edit-name {
-    color: var(--secondary-text-color);
-    opacity: 0.7;
   }
   .edit-tile.dragged {
     background: color-mix(in srgb, var(--lx-light) 22%, transparent);

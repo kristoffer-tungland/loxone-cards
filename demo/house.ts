@@ -85,7 +85,7 @@ const SERVICES: HomeAssistant["services"] = {
     [
       "set_temperature_mode", "set_fixed_setpoint", "return_to_schedule", "set_temperature_setting",
       "step_cover", "quick_shade", "enable_sun_automation", "disable_sun_automation",
-      "add_mood", "remove_mood", "create_mood", "save_mood", "rename_mood", "delete_mood", "move_mood", "set_next_mood",
+      "add_mood", "remove_mood", "create_mood", "save_mood", "rename_mood", "delete_mood", "move_mood",
       "set_presence_detection", "get_control_history",
     ].map((action) => [action, {}]),
   ),
@@ -405,7 +405,6 @@ export class House {
         effect_list: moods.map(({ name }) => name),
         moods,
         active_moods: moods.filter(({ name }) => name === mood).map(({ id }) => id),
-        favorite_moods: moods.filter(({ id }) => id < 777).map(({ id }) => id),
         presence: 2,
         effect: on ? mood : null,
         selected_scene: mood,
@@ -786,12 +785,10 @@ export class House {
     const { state, attributes: a } = this.states[id];
     let moods = a.moods as Array<{ id: number; name: string; static: boolean }>;
     let active = a.active_moods as number[];
-    let favorites = a.favorite_moods as number[];
     let mood = moods.find((item) => item.id === data.mood_id);
     if (service === "create_mood") {
       mood = { id: Math.max(...moods.map((item) => item.id).filter((item) => item < 777)) + 1, name: String(data.name), static: false };
       moods = [...moods.slice(0, -2), mood, ...moods.slice(-2)];
-      favorites = [...favorites, mood.id];
     }
     if (!mood) return;
     const { id: key } = mood;
@@ -809,11 +806,10 @@ export class House {
       moods = moods.filter((item) => item !== moved);
       moods.splice(Number(data.position), 0, moved);
     }
-    if (service === "set_next_mood") favorites = [...favorites.filter((item) => item !== key), ...(data.enabled ? [key] : [])];
     if (service === "add_mood") active = [...active.filter((item) => item !== 778), key];
     if (service === "remove_mood") active = active.filter((item) => item !== key);
     const only = active.length === 1 ? (moods.find((item) => item.id === active[0])?.name ?? null) : null;
-    this.set(id, state, { moods, active_moods: active, favorite_moods: favorites, effect_list: moods.map(({ name }) => name), effect: only, selected_scene: only });
+    this.set(id, state, { moods, active_moods: active, effect_list: moods.map(({ name }) => name), effect: only, selected_scene: only });
   }
 
   private applyLight(id: string, service: string, data: Data): void {
