@@ -38,7 +38,7 @@ export class LoxoneGateCard extends LitElement {
   back?: () => void;
   readonly log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
   private _grid = new GridSnapper(this);
-  private _pager = new Pager(this, { card: "ha-card.full", body: ".full-body", items: ".stage" });
+  private _pager = new Pager(this, { card: "ha-card.full", body: ".full-body", items: ".buttons" });
 
   static getConfigElement(): HTMLElement {
     return document.createElement(GT_EDITOR_TAG);
@@ -140,21 +140,17 @@ export class LoxoneGateCard extends LitElement {
                   <ha-icon icon="mdi:chevron-left"></ha-icon>
                 </button>`
               : nothing}
-            <button class="header" @click=${this._moreInfo}>
-              <span class="small">${name}</span>
-              <span class="main" role="status">${this._status(stateObj, view)}</span>
-            </button>
+            <button class="header" @click=${this._moreInfo}>${name}</button>
             ${this.log.button(name)}
           </div>
-          <div class="stage">
-            <button class="picture" aria-label=${name} @click=${this._moreInfo}>
-              ${renderGate(view.kind, view.available ? drawnShare(view, stateObj.state) : null)}
-            </button>
-            <div class="buttons">
-              ${button("open", "mdi:chevron-up", "bl_do_open", fullCall(entity, "open"), view.moving === "opening")}
-              ${button("stop", STOP_ICON, "bl_stop", stopCall(entity))}
-              ${button("close", "mdi:chevron-down", "bl_do_close", fullCall(entity, "close"), view.moving === "closing")}
-            </div>
+          <button class="picture" aria-label=${name} @click=${this._moreInfo}>
+            ${renderGate(view.kind, view.available ? drawnShare(view, stateObj.state) : null)}
+          </button>
+          <div class="main" role="status">${this._status(stateObj, view)}</div>
+          <div class="buttons">
+            ${button("close", "mdi:chevron-down", "bl_do_close", fullCall(entity, "close"), view.moving === "closing")}
+            ${button("open", "mdi:chevron-up", "bl_do_open", fullCall(entity, "open"), view.moving === "opening")}
+            ${button("stop", STOP_ICON, "bl_stop", stopCall(entity))}
           </div>
         </div>
         ${this._pager.template()}
@@ -188,7 +184,7 @@ export class LoxoneGateCard extends LitElement {
       .unavailable .main {
         opacity: 0.5;
       }
-      .small,
+      .header,
       .main,
       .caption {
         white-space: nowrap;
@@ -197,11 +193,9 @@ export class LoxoneGateCard extends LitElement {
         min-width: 0;
         max-width: 100%;
       }
-      .small {
-        font-size: 0.85em;
-        color: var(--secondary-text-color);
-      }
       .main {
+        margin: 10px 0 14px;
+        text-align: center;
         font-size: 1.15em;
         font-weight: 700;
         color: var(--primary-text-color);
@@ -238,35 +232,40 @@ export class LoxoneGateCard extends LitElement {
         background: var(--lx-control-bg);
       }
       .header {
-        display: flex;
-        flex-direction: column;
-        width: 100%;
-        min-width: 0;
-      }
-      /* In a dialog, which has the name and the log button. */
-      :host([in-dialog]) .header .small,
-      :host([in-dialog]) .back,
-      :host([in-dialog]) ha-card .log-button {
-        display: none;
-      }
-      .stage {
-        display: flex;
-        align-items: center;
-        gap: 16px;
-        margin-top: 10px;
-      }
-      .picture {
-        flex: 1.2;
-        min-width: 0;
-        max-width: 300px;
-        aspect-ratio: 4 / 3;
-      }
-      .buttons {
         flex: 1;
         min-width: 0;
+        min-height: 36px;
+        line-height: 36px;
+        font-size: 1.15em;
+      }
+      /* As in the app: the picture, the status, and the buttons under them. */
+      .picture {
+        display: block;
+        width: 100%;
+        height: 128px;
+        margin-top: 8px;
+      }
+      .buttons {
         display: grid;
-        grid-auto-rows: minmax(44px, 1fr);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-auto-rows: 48px;
         gap: 8px;
+      }
+      .button.stop {
+        grid-column: 1 / -1;
+      }
+      /* The dialog has the name and the log button. */
+      :host([in-dialog]) .top {
+        display: none;
+      }
+      :host([in-dialog]) .picture {
+        height: 190px;
+      }
+      :host([in-dialog]) .main {
+        margin: 16px 0 24px;
+      }
+      :host([in-dialog]) .buttons {
+        grid-auto-rows: 56px;
       }
       .button {
         display: flex;
@@ -289,26 +288,17 @@ export class LoxoneGateCard extends LitElement {
         opacity: 0.4;
         cursor: default;
       }
-      :host([in-dialog]) .buttons {
-        grid-auto-rows: minmax(52px, 1fr);
-      }
-      @container (max-width: 240px) {
-        .picture {
-          display: none;
-        }
-      }
       :host([paged]) .full {
         padding: 8px 16px;
       }
-      :host([paged]) .stage {
-        margin-top: 8px;
-      }
       :host([paged]) .picture {
-        max-width: 150px;
+        display: none;
+      }
+      :host([paged]) .main {
+        margin: 4px 0 8px;
       }
       :host([paged]) .buttons {
-        grid-auto-rows: minmax(34px, 1fr);
-        gap: 6px;
+        grid-auto-rows: 40px;
       }
       .missing {
         padding: 16px;
