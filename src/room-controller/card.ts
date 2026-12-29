@@ -978,7 +978,7 @@ export class LoxoneRoomControllerCard extends LitElement {
                 @click=${() => (timed ? this._openModes() : this._toggleMenu("preset"))}
               >
                 <ha-icon icon="mdi:calendar-blank-outline"></ha-icon>
-                <span>${timed && view.onSchedule ? this._t("rc_schedule") : this._withUntil(view, this._shortMode(mode))}</span>
+                <span>${timed && (off || view.onSchedule) ? this._t("rc_schedule") : this._withUntil(view, this._shortMode(mode))}</span>
                 <ha-icon class="chevron" icon=${presetOpen ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
               </button>
               ${this._menuOpen === "preset" && !timed

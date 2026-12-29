@@ -185,11 +185,13 @@ export class LoxoneRoomModes extends LitElement {
     if (this.page === "temperatures" && this.temperatures) return this._renderTemperatures(view, this.temperatures);
     const rows = temperatureRows(this.temperatures ?? {}, view.hvacModes);
     const off = view.hvacMode === "off";
+    // As in the app: a room that is off keeps its schedule, and a tap on it turns the room on.
+    const scheduled = view.onSchedule || (off && !this.offerOff);
     return html`
       <div class="mode with-edit">
         <button
-          class="item ${view.onSchedule ? "selected" : ""}"
-          aria-current=${view.onSchedule ? "true" : "false"}
+          class="item ${scheduled ? "selected" : ""}"
+          aria-current=${scheduled ? "true" : "false"}
           ?disabled=${view.onSchedule}
           @click=${() => this._choose({ service: "return_to_schedule", data: {} })}
         >
@@ -209,12 +211,12 @@ export class LoxoneRoomModes extends LitElement {
               <ha-icon icon="mdi:square-edit-outline"></ha-icon>
             </button>`
           : nothing}
-        ${view.onSchedule ? this._renderCurrent() : nothing}
+        ${scheduled ? this._renderCurrent() : nothing}
       </div>
       ${([...TIMED_MODES, "fixed"] as RunningMode[]).map((mode) => this._renderMode(view, mode, rows))}
       ${this.offerOperating && view.operatingMode
         ? html`<button
-            class="item ${off ? "selected" : ""}"
+            class="item"
             @click=${() => {
               this._draft = null;
               this._go("operating");
