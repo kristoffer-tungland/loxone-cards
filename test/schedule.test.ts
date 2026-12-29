@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { daySpans, readSchedule, restOfDay, scheduleDays, type Schedule } from "../src/room-controller/schedule";
+import { daySpans, periodLimits, readSchedule, restOfDay, scheduleDays, type Schedule } from "../src/room-controller/schedule";
 import { clock, periodLabel } from "../src/room-controller/schedule-view";
+import type { TemperatureRow } from "../src/room-controller/temperatures";
 import type { HomeAssistant } from "../src/types";
 
 const entry = (mode: number, from: number, to: number, temperature_mode: string | null = "comfort", more = {}) => ({ mode, from, to, temperature_mode, ...more });
@@ -46,13 +47,29 @@ describe("the schedule", () => {
     expect(daySpans(read([]), 3)).toEqual([{ from: 0, to: 1440, mode: "eco", temperature: null }]);
   });
 
-  it("shows the weekdays first, then the others that are used", () => {
-    expect(scheduleDays(read([entry(3, 0, 60), entry(1, 0, 60)]))).toEqual([3, 4, 1]);
-    // The holiday has no entries, but applies today: it goes first.
-    expect(scheduleDays(read([entry(3, 0, 60)], 0))).toEqual([0, 3, 4]);
-    expect(scheduleDays(read([entry(-8, 0, 1440), entry(-7, 0, 60), entry(3, 0, 60)], -8))).toEqual([-8, 3, 4, -7]);
-    expect(scheduleDays(read([entry(1, 0, 60)], null))).toEqual([1]);
-    expect(scheduleDays(read([], null))).toEqual([]);
+  it("has a column for every operating mode, in Loxone's order", () => {
+    expect(scheduleDays(read([entry(3, 0, 60)]))).toEqual([0, 1, 4, 3]);
+    // One the list does not name is shown all the same.
+    expect(scheduleDays(read([entry(-8, 0, 1440)], -7))).toEqual([0, 1, 4, 3, -8, -7]);
+    expect(scheduleDays(readSchedule({ schedule: { entries: [] } })!)).toEqual([]);
+  });
+
+  it("shows the temperatures the room uses", () => {
+    const row = (key: TemperatureRow["key"], temperature: number) => ({ key, temperature, group: "heating" }) as TemperatureRow;
+    const heats = [row("comfort_heating", 24), row("eco_heating_offset", 18), row("frost_protection", 12), row("heat_protection", 28)];
+    const of = (mode: "comfort" | "eco" | "building_protection", rows: TemperatureRow[]) => periodLimits({ mode, temperature: null }, rows);
+    expect(of("eco", heats)).toEqual({ heat: 18, cool: null });
+    expect(of("building_protection", heats)).toEqual({ heat: 12, cool: null });
+    expect(of("building_protection", [...heats, row("comfort_cooling", 26)])).toEqual({ heat: 12, cool: 28 });
+    const [fixed] = daySpans(read([entry(3, 0, 1440, "fixed", { temperature: 18, heating: true, cooling: false })]), 3);
+    expect(periodLimits(fixed, heats)).toEqual({ heat: 18, cool: null });
+    expect(periodLimits({ mode: "fixed", temperature: 20, heating: true, cooling: true }, heats)).toEqual({ heat: 20, cool: 20 });
+    expect(periodLimits({ mode: null, temperature: null }, heats)).toEqual({ heat: null, cool: null });
+  });
+
+  it("keeps a period that waits for presence apart", () => {
+    const spans = daySpans(read([entry(3, 0, 600), entry(3, 600, 1440, "comfort", { need_activate: true })]), 3);
+    expect(spans.map((s) => [s.from, s.to, s.presence ?? false])).toEqual([[0, 600, false], [600, 1440, true]]);
   });
 
   it("goes on from now", () => {

@@ -1,6 +1,7 @@
 /**
- * The schedule page of the room controller: one bar from 00 to 24 for each
- * operating mode, today's marked. A tap lists the times. Read only.
+ * The schedule page of the room controller, a calendar as in the Loxone app:
+ * a column for each operating mode with the hours down the side, scrolled to
+ * the one that applies now. Read only.
  */
 
 import { LitElement, css, html, nothing } from "lit";
@@ -8,7 +9,8 @@ import { LitElement, css, html, nothing } from "lit";
 import { formatNumber, formatWeekday, localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
 import type { RunningMode } from "./model";
-import { DAY_MINUTES, daySpans, isWeekday, scheduleDays, type Period, type Schedule, type Span } from "./schedule";
+import { DAY_MINUTES, daySpans, isWeekday, periodLimits, scheduleDays, type Period, type Schedule, type Span } from "./schedule";
+import type { TemperatureRow } from "./temperatures";
 
 export const SCHEDULE_TAG = "loxone-room-schedule";
 
@@ -38,23 +40,69 @@ export function periodLabel(hass: HomeAssistant | undefined, { mode, temperature
 export const clock = (minutes: number): string =>
   `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
-const left = (minutes: number) => (minutes / DAY_MINUTES) * 100;
+/** Pixels for an hour, as in the app. */
+const HOUR = 36;
+const px = (minutes: number) => (minutes / 60) * HOUR;
+/** A shorter block has no room for its temperature. */
+const LABEL_MINUTES = 40;
 
 export class LoxoneRoomSchedule extends LitElement {
   static properties = {
     hass: { attribute: false },
     schedule: { attribute: false },
-    _open: { state: true },
+    rows: { attribute: false },
+    _chosen: { state: true },
   };
 
   hass?: HomeAssistant;
   schedule?: Schedule;
-  /** The day whose times are listed; today's until another is chosen. */
-  private _open?: number | null;
+  /** The stored temperatures behind comfort, eco and building protection. */
+  rows: TemperatureRow[] = [];
+  /** The block that was tapped; its exact times stand below. */
+  private _chosen: { day: number; from: number } | null = null;
+  private _sized?: ResizeObserver;
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this._sized?.disconnect();
+  }
+
+  /** Once it has a size, which it lacks until the dialog is open: to today and the time now. */
+  protected firstUpdated(): void {
+    const scroller = this.shadowRoot?.querySelector<HTMLElement>(".scroller");
+    if (!scroller) return;
+    this._sized = new ResizeObserver(() => {
+      if (!scroller.clientHeight) return;
+      this._sized?.disconnect();
+      const now = new Date();
+      scroller.scrollTop = Math.max(0, px(now.getHours() * 60 + now.getMinutes()) - scroller.clientHeight / 3);
+      const today = scroller.querySelector<HTMLElement>(".head .active");
+      const axis = scroller.querySelector<HTMLElement>(".corner")!;
+      if (today) scroller.scrollLeft = today.offsetLeft - axis.offsetWidth;
+    });
+    this._sized.observe(scroller);
+  }
 
   private _name(day: number): string {
     if (isWeekday(day)) return formatWeekday(this.hass, day - 3);
     return this.schedule!.modes.find((mode) => mode.id === day)?.name ?? String(day);
+  }
+
+  private _text(span: Span): string {
+    const text = `${clock(span.from)}–${clock(span.to)} ${periodLabel(this.hass, span)}`;
+    return span.presence ? `${text}, ${localize(this.hass, "rs_presence")}` : text;
+  }
+
+  private _degrees(value: number): string {
+    const rounded = Math.round(value * 10) / 10;
+    return `${formatNumber(this.hass, rounded, Number.isInteger(rounded) ? 0 : 1)}°`;
+  }
+
+  private _temperatures(period: Period) {
+    const { heat, cool } = periodLimits(period, this.rows);
+    return html`<span class="limits">${heat === null ? nothing : html`<span class="limit"><ha-icon icon="mdi:fire"></ha-icon>${this._degrees(heat)}</span>`}
+    ${cool === null ? nothing : html`<span class="limit"><ha-icon icon="mdi:snowflake"></ha-icon>${this._degrees(cool)}</span>`}
+    ${period.presence ? html`<span class="limit"><ha-icon icon="mdi:motion-sensor"></ha-icon></span>` : nothing}</span>`;
   }
 
   protected render() {
@@ -62,146 +110,199 @@ export class LoxoneRoomSchedule extends LitElement {
     if (!schedule) return nothing;
     const days = scheduleDays(schedule);
     if (!days.length) return html`<div class="hint">${localize(this.hass, "rs_empty")}</div>`;
-    const open = this._open === undefined ? schedule.active : this._open;
-    return html`${days.map((day) => this._renderDay(day, daySpans(schedule, day), day === schedule.active, day === open))}
-      <div class="hint">${localize(this.hass, "rs_hint")}</div>`;
+    const now = new Date();
+    const chosen = this._chosen;
+    const span = chosen ? daySpans(schedule, chosen.day).find((s) => s.from === chosen.from) : undefined;
+    return html`
+      <div class="scroller" tabindex="0" role="group" aria-label=${localize(this.hass, "rc_schedule")}>
+        <div class="calendar">
+          <div class="head">
+            <span class="corner"></span>
+            ${days.map(
+              (day) => html`<span class="name ${day === schedule.active ? "active" : ""}" aria-current=${day === schedule.active ? "true" : "false"} title=${this._name(day)}>${this._name(day)}</span>`,
+            )}
+          </div>
+          <div class="body" style=${`height: ${px(DAY_MINUTES)}px`}>
+            <div class="axis" aria-hidden="true">
+              ${Array.from({ length: 25 }, (_, hour) => html`<span style=${`top: ${hour * HOUR}px`}>${clock(hour * 60)}</span>`)}
+            </div>
+            ${days.map((day) => html`<div class="column">${daySpans(schedule, day).map((s) => this._renderBlock(day, s))}</div>`)}
+            <span class="now" style=${`top: ${px(now.getHours() * 60 + now.getMinutes())}px`}></span>
+          </div>
+        </div>
+      </div>
+      <div class="detail" aria-live="polite">
+        ${chosen && span
+          ? html`<span class="dot" style=${`background: ${periodColor(span)}`}></span>
+              <span><b>${this._name(chosen.day)}</b> ${this._text(span)}</span>`
+          : localize(this.hass, "rs_hint")}
+      </div>
+    `;
   }
 
-  private _renderDay(day: number, spans: Span[], active: boolean, open: boolean) {
-    const now = new Date();
-    return html`<div class="day ${active ? "active" : ""}">
-      <button aria-expanded=${open ? "true" : "false"} @click=${() => (this._open = open ? null : day)}>
-        <span class="head">
-          <span class="name">${this._name(day)}</span>
-          ${active ? html`<span class="current">${localize(this.hass, "rm_current")}</span>` : nothing}
-          <ha-icon icon=${open ? "mdi:chevron-up" : "mdi:chevron-down"}></ha-icon>
-        </span>
-        <span class="bar">
-          ${spans.map(
-            (span) => html`<span
-              class="span"
-              style=${`left: ${left(span.from)}%; width: ${left(span.to - span.from)}%; background: ${periodColor(span)}`}
-            ></span>`,
-          )}
-          ${active ? html`<span class="now" style=${`left: ${left(now.getHours() * 60 + now.getMinutes())}%`}></span>` : nothing}
-        </span>
-        <span class="axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></span>
-      </button>
-      ${open
-        ? html`<ul>
-            ${spans.map(
-              (span) => html`<li>
-                <span class="dot" style=${`background: ${periodColor(span)}`}></span>
-                <span class="times">${clock(span.from)}–${clock(span.to)}</span>
-                <span>${periodLabel(this.hass, span)}</span>
-              </li>`,
-            )}
-          </ul>`
-        : nothing}
-    </div>`;
+  private _renderBlock(day: number, span: Span) {
+    const chosen = this._chosen?.day === day && this._chosen.from === span.from;
+    return html`<button
+      class="block ${chosen ? "chosen" : ""}"
+      style=${`top: ${px(span.from)}px; height: ${px(span.to - span.from)}px; background: ${periodColor(span)}`}
+      aria-pressed=${chosen ? "true" : "false"}
+      aria-label=${`${this._name(day)} ${this._text(span)}`}
+      @click=${() => (this._chosen = chosen ? null : { day, from: span.from })}
+    >
+      ${span.to - span.from >= LABEL_MINUTES ? this._temperatures(span) : nothing}
+    </button>`;
   }
 
   static styles = css`
     :host {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
+      --axis: 46px;
+      --surface: var(--lx-dialog-surface, var(--ha-card-background, var(--card-background-color, #fff)));
+      display: block;
       font-size: 14px;
       font-weight: 400;
       text-align: start;
       color: var(--primary-text-color);
     }
-    .day {
-      border-radius: 10px;
-      background: var(--lx-surface);
+    .scroller {
+      min-height: 220px;
+      max-height: min(720px, calc(100dvh - 250px));
+      overflow: auto;
+      overscroll-behavior: contain;
+      outline: none;
     }
-    button {
-      all: unset;
-      box-sizing: border-box;
-      display: block;
-      width: 100%;
-      padding: 9px 12px;
-      border-radius: 10px;
-      cursor: pointer;
-    }
-    button:focus-visible {
+    .scroller:focus-visible {
       outline: 2px solid var(--primary-color);
     }
-    .head {
+    .calendar {
+      min-width: 100%;
+      width: max-content;
+      padding-bottom: 12px;
+    }
+    .head,
+    .body {
       display: flex;
-      align-items: center;
-      gap: 8px;
-      min-height: 24px;
-      --mdc-icon-size: 20px;
+      gap: 4px;
+    }
+    .head {
+      position: sticky;
+      top: 0;
+      z-index: 3;
+      background: var(--surface);
+    }
+    .corner,
+    .axis {
+      position: sticky;
+      left: 0;
+      flex: none;
+      width: var(--axis);
+      background: var(--surface);
+    }
+    .corner {
+      z-index: 1;
+    }
+    .axis {
+      z-index: 2;
+      font-size: 12px;
+      color: var(--secondary-text-color);
+      font-variant-numeric: tabular-nums;
+    }
+    .axis span {
+      position: absolute;
+      left: 0;
+      transform: translateY(-50%);
+    }
+    .axis span:first-child {
+      transform: none;
+    }
+    .name,
+    .column {
+      box-sizing: border-box;
+      flex: 1 0 96px;
+      width: 96px;
+      min-width: 0;
     }
     .name {
-      flex: 1;
-      min-width: 0;
+      padding: 10px 4px;
       overflow: hidden;
+      text-align: center;
       text-overflow: ellipsis;
       white-space: nowrap;
+      font-size: 13px;
+      color: var(--secondary-text-color);
     }
     .name::first-letter {
       text-transform: uppercase;
     }
-    .active .name {
+    .name.active {
       font-weight: 700;
+      color: var(--primary-text-color);
     }
-    .current {
-      padding: 4px 8px;
-      border-radius: 7px;
-      background: color-mix(in srgb, var(--lx-green) 26%, transparent);
-      color: color-mix(in srgb, var(--lx-green) 75%, var(--primary-text-color));
-      font-size: 0.75em;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.02em;
-    }
-    ha-icon {
-      flex: none;
-      color: var(--secondary-text-color);
-    }
-    .bar {
+    .body {
       position: relative;
-      display: block;
-      height: 10px;
-      margin-top: 8px;
     }
-    .span {
+    .column {
+      position: relative;
+    }
+    .block {
+      all: unset;
+      box-sizing: border-box;
       position: absolute;
-      top: 0;
-      bottom: 0;
-      border-radius: 3px;
-      box-shadow: inset -1px 0 0 var(--lx-surface);
+      left: 0;
+      right: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 5px 8px;
+      /* Not hidden: that would keep the temperature from following. */
+      overflow: clip;
+      border-radius: 8px;
+      border-bottom: 1px solid var(--surface);
+      color: #fff;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .block:focus-visible,
+    .block.chosen {
+      box-shadow: inset 0 0 0 2px var(--primary-text-color);
+    }
+    /* Stays in view below the names while a long block scrolls by. */
+    .limits {
+      position: sticky;
+      top: 42px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .limit {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-weight: 700;
+      text-shadow: 0 0 2px rgba(0, 0, 0, 0.45);
+      --mdc-icon-size: 16px;
     }
     .now {
       position: absolute;
-      top: -4px;
-      bottom: -4px;
-      width: 2px;
-      margin-left: -1px;
-      background: var(--primary-text-color);
+      left: 0;
+      right: 0;
+      z-index: 2;
+      height: 2px;
+      margin-top: -1px;
+      background: color-mix(in srgb, var(--primary-text-color) 60%, transparent);
+      pointer-events: none;
     }
-    .axis {
-      display: flex;
-      justify-content: space-between;
-      margin-top: 4px;
-      font-size: 0.75em;
-      color: var(--secondary-text-color);
-      font-variant-numeric: tabular-nums;
-    }
-    ul {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      margin: 0;
-      padding: 2px 12px 12px;
-      list-style: none;
-    }
-    li {
+    .detail {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
+      min-height: 24px;
+      padding: 10px 4px 0;
+      font-size: 0.95em;
+    }
+    .detail b {
+      display: inline-block;
+    }
+    .detail b::first-letter {
+      text-transform: uppercase;
     }
     .dot {
       flex: none;
@@ -209,13 +310,8 @@ export class LoxoneRoomSchedule extends LitElement {
       height: 10px;
       border-radius: 50%;
     }
-    .times {
-      min-width: 92px;
-      font-variant-numeric: tabular-nums;
-    }
     .hint {
-      padding: 4px 4px 2px;
-      font-size: 0.85em;
+      padding: 4px;
       color: var(--secondary-text-color);
     }
   `;

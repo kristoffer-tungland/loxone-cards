@@ -173,16 +173,31 @@ export class LoxoneRoomModes extends LitElement {
     const rows = temperatureRows(this.temperatures ?? {}, view.hvacModes);
     const off = view.hvacMode === "off";
     return html`
-      <button
-        class="item ${view.onSchedule ? "selected" : ""}"
-        aria-current=${view.onSchedule ? "true" : "false"}
-        ?disabled=${view.onSchedule}
-        @click=${() => this._choose({ service: "return_to_schedule", data: {} })}
-      >
-        <ha-icon icon="mdi:calendar-blank-outline"></ha-icon>
-        ${this._renderText(this._t("rc_schedule"), this._t("rm_schedule_text"))}
+      <div class="mode with-edit">
+        <button
+          class="item ${view.onSchedule ? "selected" : ""}"
+          aria-current=${view.onSchedule ? "true" : "false"}
+          ?disabled=${view.onSchedule}
+          @click=${() => this._choose({ service: "return_to_schedule", data: {} })}
+        >
+          <ha-icon icon="mdi:calendar-blank-outline"></ha-icon>
+          ${this._renderText(this._t("rc_schedule"), this._t("rm_schedule_text"))}
+        </button>
+        ${this.hasSchedule
+          ? html`<button
+              class="edit"
+              aria-label=${this._t("rs_show")}
+              title=${this._t("rs_show")}
+              @click=${() => {
+                this._draft = null;
+                this._go("schedule");
+              }}
+            >
+              <ha-icon icon="mdi:square-edit-outline"></ha-icon>
+            </button>`
+          : nothing}
         ${view.onSchedule ? this._renderCurrent() : nothing}
-      </button>
+      </div>
       ${([...TIMED_MODES, "fixed"] as RunningMode[]).map((mode) => this._renderMode(view, mode, rows))}
       ${this.offerOff && view.hvacModes.includes("off")
         ? html`<button
@@ -192,18 +207,6 @@ export class LoxoneRoomModes extends LitElement {
           >
             <ha-icon icon="mdi:power"></ha-icon>${this._renderText(this._t("rc_off"))}
             ${off ? this._renderCurrent() : nothing}
-          </button>`
-        : nothing}
-      ${this.hasSchedule
-        ? html`<button
-            class="item to-schedule"
-            @click=${() => {
-              this._draft = null;
-              this._go("schedule");
-            }}
-          >
-            <ha-icon icon="mdi:calendar-week-outline"></ha-icon>${this._renderText(this._t("rs_show"))}
-            <ha-icon icon="mdi:chevron-right"></ha-icon>
           </button>`
         : nothing}
       ${rows.length
@@ -388,6 +391,29 @@ export class LoxoneRoomModes extends LitElement {
     }
     .mode .item {
       background: none;
+    }
+    .with-edit {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-right: 12px;
+    }
+    .with-edit .item {
+      flex: 1;
+      min-width: 0;
+      width: auto;
+      padding-right: 0;
+    }
+    .edit {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--primary-text-color) 9%, transparent);
+      --mdc-icon-size: 20px;
     }
     .text {
       flex: 1;

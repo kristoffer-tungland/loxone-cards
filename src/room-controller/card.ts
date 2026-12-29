@@ -44,7 +44,7 @@ import "./modes";
 import type { ModesPage, RoomAction, TemperatureChange } from "./modes";
 import { DAY_MINUTES, restOfDay } from "./schedule";
 import { clock, periodColor, periodLabel } from "./schedule-view";
-import { TemperatureChanges, storedValues, supportsTemperatures, type StoredValues, type TemperatureKey } from "./temperatures";
+import { TemperatureChanges, storedValues, supportsTemperatures, temperatureRows, type StoredValues, type TemperatureKey } from "./temperatures";
 
 export const RC_CARD_TAG = "loxone-room-controller-card";
 export const RC_EDITOR_TAG = "loxone-room-controller-card-editor";
@@ -614,7 +614,7 @@ export class LoxoneRoomControllerCard extends LitElement {
         ${this._t(this._modesPage === "temperatures" ? "rm_temperatures" : this._modesPage === "schedule" ? "rc_schedule" : "lx_modes")}
       </div>
       ${this._modesPage === "schedule" && view.schedule
-        ? html`<loxone-room-schedule .hass=${this.hass} .schedule=${view.schedule}></loxone-room-schedule>`
+        ? html`<loxone-room-schedule .hass=${this.hass} .schedule=${view.schedule} .rows=${temperatureRows(this._stored(view), view.hvacModes)}></loxone-room-schedule>`
         : this._renderModes(view)}`;
   }
 
@@ -932,7 +932,8 @@ export class LoxoneRoomControllerCard extends LitElement {
     const minute = (t: number) => (new Date(t).getHours() * 60 + new Date(t).getMinutes());
     const resumes = view.until ?? now;
     const planned = view.schedule && view.automatic && view.hvacMode !== "off" && resumes < startOfDay(day + 1.5 * DAY_MS) ? restOfDay(view.schedule, minute(resumes)) : [];
-    const next = view.onSchedule ? planned[1] : undefined;
+    // One that waits for presence may never start.
+    const next = view.onSchedule && !planned[1]?.presence ? planned[1] : undefined;
     const nextText = next ? this._t("rs_next", { mode: periodLabel(this.hass, next), time: clock(next.from) }) : null;
     const more = until ?? nextText;
     // Short beside what comes next, so both fit on a line.
@@ -1096,7 +1097,7 @@ export class LoxoneRoomControllerCard extends LitElement {
       height: 100%;
       --lx-green: #69c350;
       --lx-eco: #8fa3b8;
-      --lx-protect: #4a90e2;
+      --lx-protect: #b8a98c;
       --lx-other: #9b6ad6;
       --lx-fixed: #f2c500;
       --lx-off: var(--disabled-color, #8a8a8a);

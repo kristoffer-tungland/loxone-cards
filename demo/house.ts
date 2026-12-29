@@ -171,12 +171,13 @@ function demoSchedule(): Attributes {
   const comfort = (mode: number, from: number, to: number) => ({ mode, from: from * 60, to: to * 60, temperature_mode: "comfort" });
   return {
     active_mode: 3 + ((new Date().getDay() + 6) % 7),
-    modes: [{ id: 0, name: "Holiday" }, ...names.map((name, i) => ({ id: 3 + i, name }))],
+    modes: [{ id: -11, name: "Cooling period" }, { id: 0, name: "Holiday" }, ...names.map((name, i) => ({ id: 3 + i, name }))],
     default: { temperature_mode: "eco" },
     entries: [
       { mode: 0, from: 480, to: 1380, temperature_mode: "fixed", temperature: 22.5, heating: true, cooling: false },
       ...[3, 4, 5, 6, 7].map((mode) => comfort(mode, 6, 22)),
-      ...[8, 9].map((mode) => comfort(mode, 7.5, 23)),
+      comfort(8, 7.5, 23),
+      { ...comfort(9, 7.5, 23), need_activate: true },
     ],
   };
 }

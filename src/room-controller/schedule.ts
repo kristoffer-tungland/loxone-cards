@@ -7,6 +7,7 @@
  */
 
 import type { RunningMode } from "./model";
+import { modeRange, type TemperatureRow } from "./temperatures";
 
 export const DAY_MINUTES = 24 * 60;
 
@@ -15,6 +16,10 @@ export interface Period {
   mode: RunningMode | null;
   /** Only a fixed setpoint has its own temperature. */
   temperature: number | null;
+  heating?: boolean;
+  cooling?: boolean;
+  /** Only applies once presence is detected. */
+  presence?: boolean;
 }
 
 /** Minutes since midnight; `to` is 1440 at the end of the day. */
@@ -43,8 +48,13 @@ const finite = (value: unknown): value is number => typeof value === "number" &&
 const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" ? (value as Record<string, unknown>) : {});
 
 function period(raw: unknown): Period {
-  const { temperature_mode: mode, temperature } = record(raw);
-  return { mode: MODES.includes(mode) ? (mode as RunningMode) : null, temperature: finite(temperature) ? temperature : null };
+  const { temperature_mode: mode, temperature, heating, cooling, need_activate } = record(raw);
+  return {
+    mode: MODES.includes(mode) ? (mode as RunningMode) : null,
+    temperature: finite(temperature) ? temperature : null,
+    ...(mode === "fixed" ? { heating: heating === true, cooling: cooling === true } : {}),
+    ...(need_activate === true ? { presence: true } : {}),
+  };
 }
 
 /** Null when PyLoxone does not report a schedule. */
@@ -68,11 +78,11 @@ export function readSchedule(attributes: Record<string, unknown>): Schedule | nu
 /** The whole day of an operating mode, 00 to 24, without gaps. */
 export function daySpans(schedule: Schedule, day: number): Span[] {
   const spans: Span[] = [];
-  const add = (from: number, to: number, { mode, temperature }: Period) => {
+  const add = (from: number, to: number, { mode, temperature, heating, cooling, presence }: Period) => {
     if (to <= from) return;
     const last = spans[spans.length - 1];
-    if (last && last.mode === mode && last.temperature === temperature) last.to = to;
-    else spans.push({ from, to, mode, temperature });
+    if (last && last.mode === mode && last.temperature === temperature && last.heating === heating && last.cooling === cooling && last.presence === presence) last.to = to;
+    else spans.push({ from, to, mode, temperature, ...(mode === "fixed" ? { heating, cooling } : {}), ...(presence ? { presence } : {}) });
   };
   let at = 0;
   for (const entry of schedule.entries.filter((e) => e.day === day).sort((a, b) => a.from - b.from)) {
@@ -84,19 +94,24 @@ export function daySpans(schedule: Schedule, day: number): Span[] {
   return spans;
 }
 
-/**
- * The operating modes worth showing: Monday to Sunday, then the others by
- * priority. A holiday or another special mode that applies now goes first. One without entries is left out, unless it applies now or is a
- * weekday among others that have some.
- */
+/** All operating modes in the order of Loxone's own calendar: by priority, the weekdays last. */
 export function scheduleDays(schedule: Schedule): number[] {
-  const used = new Set(schedule.entries.map((e) => e.day));
-  const weekdays = [...used].some(isWeekday);
-  const known = [...new Set([...schedule.modes.map((m) => m.id), ...used, ...(schedule.active === null ? [] : [schedule.active])])];
-  const shown = known.filter((day) => used.has(day) || day === schedule.active || (weekdays && isWeekday(day)));
-  const now = (day: number) => day === schedule.active;
-  const others = shown.filter((day) => !isWeekday(day));
-  return [...others.filter(now), ...shown.filter(isWeekday).sort((a, b) => a - b), ...others.filter((day) => !now(day))];
+  const extra = [...schedule.entries.map((e) => e.day), ...(schedule.active === null ? [] : [schedule.active])];
+  return [...new Set([...schedule.modes.map((m) => m.id), ...extra])];
+}
+
+/** The temperatures to show for a period: heating up to `heat`, cooling down to `cool`. */
+export function periodLimits(period: Period, rows: TemperatureRow[]): { heat: number | null; cool: number | null } {
+  const { mode, temperature } = period;
+  if (mode === null) return { heat: null, cool: null };
+  if (mode === "fixed") {
+    // Without either it is still the temperature that was set.
+    return { heat: period.heating || !period.cooling ? temperature : null, cool: period.cooling ? temperature : null };
+  }
+  const { min, max } = modeRange(mode, rows);
+  // Every room has both protections, also one that only heats: as the app, show what it uses.
+  const comfort = modeRange("comfort", rows);
+  return { heat: comfort.min === null && comfort.max !== null ? null : min, cool: comfort.max === null && comfort.min !== null ? null : max };
 }
 
 /** What is left of today's plan from `minute` on. */
