@@ -124,7 +124,8 @@ export class FullCard implements ReactiveController {
       back: log.shown ? this.hideLog : page?.back,
       actions: log.shown
         ? nothing
-        : html`${about.log?.available
+        : html`${page?.actions ?? nothing}
+          ${about.log?.available
             ? dialogButton(LOG_ICON, localize(hass, "al_title"), () => about.log!.open(name))
             : nothing}
           ${about.entity

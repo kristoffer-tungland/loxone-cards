@@ -66,12 +66,12 @@ For the Loxone Lighting Controller (PyLoxone `LightControllerV2`) and its circui
 | ![Light Controller full layout](docs/images/light-controller-full.png) | ![All moods with their tools](docs/images/light-controller-edit-moods.png) | ![One mood with its name and the light circuits](docs/images/light-controller-edit-mood.png) |
 
 - The switch, and the **master brightness** beside it: drag in the field, or press the small or big sun for steps of 5 %.
-- The **moods** as tiles, the active one lit. **+** mixes a mood into the active ones, **−** takes it out.
+- The **moods** as tiles, the active one lit. **+** mixes a mood into the active ones, **−** takes it out. With more than four, the first four are in view and **See all** shows the rest; an active mood from behind it takes the fourth place.
 - Every **light circuit** of the controller: name, brightness and slider, or a switch. RGBW circuits (such as an LED strip) have a colour button; it opens one circle that is either a colour wheel or a white circle (cold to warm), with a button to switch between them. The circuits are the controller's other Loxone lights on the same device.
 - **Presence detection** on or off, when the controller has it.
-- **Edit** opens all moods: drag to change the order (or arrow keys on the handle), hide or show, edit, delete, and **New mood**, which saves the light as it is now. Editing a mood gives it another name and, if you want, the light as it is now. The sliders there control the light in the room, because PyLoxone does not tell what a mood holds.
+- **Edit** opens all moods: drag to change the order (or arrow keys on the handle), edit, delete, and **New mood**, which saves the light as it is now. Editing a mood gives it another name and, if you want, the light as it is now. The sliders there control the light in the room, because PyLoxone does not tell what a mood holds.
 
-Mixing, editing, hidden moods and presence detection need PyLoxone 0.15.0 or newer; with an older version the card shows all moods to choose from. The changes are made in Loxone, so they apply in the Loxone app too. `edit_moods: false` turns editing off, for example on a wall tablet.
+Mixing, editing and presence detection need PyLoxone 0.15.0 or newer; with an older version the card shows all moods to choose from. The changes are made in Loxone, so they apply in the Loxone app too. `edit_moods: false` turns editing off, for example on a wall tablet.
 
 ```yaml
 type: custom:loxone-light-controller-card
@@ -134,6 +134,7 @@ For the Intelligent Room Controller (`IRoomControllerV2`), laid out like the Lox
 - The room temperature in large type (26°,7), orange with a warm glow while heating (as in Loxone: heating while the room is below its target in a heating mode).
 - An operating mode pill (Auto / Heat / Off, with a flame while heating) and a timer mode pill ("Schedule" while the schedule runs, else comfort, eco, building protection, …), each opening a menu. **Locked by load management** and window open show as a banner below.
 - The target with − / + (changes are sent after a short pause, so several taps make one change) and a 00–24 bar with today's modes in the Loxone colours (comfort green, fixed setpoint yellow) and the time now. PyLoxone does not expose the Loxone schedule, so the bar shows today's modes so far ("Comfort since 06:00").
+- **Rooms with both heating and cooling** have two limits while a mode runs: heating below the minimum, cooling above the maximum. The card shows both, and − / + change the one in large type: the one being heated or cooled to, else the nearer one. As in the app, this changes the stored temperature of the running mode, not just the target until the next mode.
 - **Modes until a time you choose**: comfort, eco, building protection or a fixed setpoint, with quick picks (1 h, 3 h, tomorrow 06:00) or any date and time. The card shows when the mode ends ("Eco until 21:30"), lets you change the end, and **Schedule** goes back to the schedule. Each mode tells what it does and the temperatures it keeps, as in the app. A fixed setpoint can also be unlimited. Works in all three layouts and needs PyLoxone 0.15.0 or newer; with an older version the menu lists the modes without an end.
 - **Set temperatures**, at the bottom of the same menu, with the scale of the Loxone app: tap comfort, eco, frost protection or overheating protection and change it with − / +. The change applies from now on, not just until the next change of mode. Eco is stored as a distance to the comfort temperature, so it follows when you change comfort. A room that only heats has no comfort and eco temperature for cooling. Needs PyLoxone 0.15.0 or newer.
 - "Room conditions" tiles; tap one for Home Assistant's own graph and logbook of that value.
@@ -181,7 +182,7 @@ name:
 
 For Loxone blinds, shutters, curtains and awnings (`Jalousie`) and windows (`Window`), with a drawing that follows the position and the slats.
 
-- **Down and up**: a tap is one step, held it moves until you let go. The double arrows go all the way. If the connection is lost while you hold, the blind runs on to its end position.
+- **Up and down**: a tap is one step, held it moves until you let go. **Fully up** and **fully down** go all the way. **Stop** takes the place of shade while the blind moves. If the connection is lost while you hold, the blind runs on to its end position.
 - **Position and slats** as sliders. They count as Loxone does: the closed (or extended) share, for a window the open one. Home Assistant counts the open share everywhere.
 - **Shade** moves the blind to Loxone's shading position.
 - **Sun automation** on and off, with Loxone's own text for what it is doing.

@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
+import type { DialogPage } from "../dialog/dialog";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { domainOf, formatState, isAvailable, type ServiceCall } from "../control/model";
 import { localize, type StringKey } from "../localize";
@@ -8,6 +9,7 @@ import { composeName, type NameConfig } from "../name";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import { canBrowse } from "./browse";
+import type { LoxoneMediaLibrary } from "./library";
 import {
   VOLUME_DOMAINS,
   mediaProgress,
@@ -184,6 +186,11 @@ export class LoxoneMediaPlayerCard extends LitElement {
   private _openFull(entityId: string, name: string): void {
     if (this._config!.opens === "more-info") this._moreInfo(entityId);
     else this._full.open(this._config!, entityId, name);
+  }
+
+  /** In the dialog around the card: a page of the library. */
+  dialogPage(): DialogPage | undefined {
+    return this.shadowRoot?.querySelector<LoxoneMediaLibrary>("loxone-media-library")?.dialogPage();
   }
 
   // --- Volume ------------------------------------------------------------------

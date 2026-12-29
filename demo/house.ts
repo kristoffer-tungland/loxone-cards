@@ -35,6 +35,15 @@ const presetTarget = (preset: string, a: Attributes): number => {
   if (preset === PRESETS[0]) return comfort;
   return preset === PRESETS[1] ? comfort - Number(a.absent_min_offset) : Number(a.frost_protect_temperature);
 };
+/** A room that also cools has two limits in place of one target while a mode runs, as in PyLoxone. */
+const withLimits = (a: Attributes): Attributes => {
+  if (!Array.isArray(a.hvac_modes) || !a.hvac_modes.includes("cool")) return a;
+  const preset = a.preset_mode;
+  if (typeof preset !== "string") return { ...a, target_temp_low: null, target_temp_high: null };
+  const cool = Number(a.comfort_temperature_cool);
+  const high = preset === PRESETS[0] ? cool : preset === PRESETS[1] ? cool + Number(a.absent_max_offset) : Number(a.heat_protect_temperature);
+  return { ...a, temperature: null, target_temp_low: presetTarget(preset, a), target_temp_high: high };
+};
 /** The attribute behind each `setting` of `set_temperature_setting`. */
 const TEMPERATURE_ATTRIBUTES: Record<string, string> = {
   comfort_heating: "comfort_temperature",
@@ -85,7 +94,7 @@ const SERVICES: HomeAssistant["services"] = {
     [
       "set_temperature_mode", "set_fixed_setpoint", "return_to_schedule", "set_temperature_setting",
       "step_cover", "quick_shade", "enable_sun_automation", "disable_sun_automation",
-      "add_mood", "remove_mood", "create_mood", "save_mood", "rename_mood", "delete_mood", "move_mood", "set_next_mood",
+      "add_mood", "remove_mood", "create_mood", "save_mood", "rename_mood", "delete_mood", "move_mood",
       "set_presence_detection", "get_control_history",
     ].map((action) => [action, {}]),
   ),
@@ -224,7 +233,7 @@ export class House {
   }
 
   setHeating(climate: string, heating: boolean): void {
-    const target = Number(this.states[climate].attributes.temperature ?? 22);
+    const target = Number(this.states[climate].attributes.temperature ?? this.states[climate].attributes.target_temp_low ?? 22);
     this.set(climate, "auto", { current_temperature: heating ? target - 1.8 : target + 0.2 });
   }
 
@@ -405,7 +414,6 @@ export class House {
         effect_list: moods.map(({ name }) => name),
         moods,
         active_moods: moods.filter(({ name }) => name === mood).map(({ id }) => id),
-        favorite_moods: moods.filter(({ id }) => id < 777).map(({ id }) => id),
         presence: 2,
         effect: on ? mood : null,
         selected_scene: mood,
@@ -443,9 +451,9 @@ export class House {
     this.add(
       climate,
       "auto",
-      {
+      withLimits({
         friendly_name: `${name} heating`,
-        hvac_modes: ["auto", "off", "heat"],
+        hvac_modes: room === "living_room" ? ["auto", "off", "heat", "cool", "heat_cool"] : ["auto", "off", "heat"],
         min_temp: 5,
         max_temp: 40,
         target_temp_step: 0.5,
@@ -466,7 +474,7 @@ export class House {
         absent_max_offset: 2,
         frost_protect_temperature: 7,
         heat_protect_temperature: 32,
-      },
+      }),
       { ...entry, name: "Room controller" },
     );
     this.add(`sensor.${room}_override_reason`, "None", { friendly_name: "Override reason", device_class: "enum", options: ["None", "Presence", "Window Open", "Comfort Override", "Load shedding"] }, entry);
@@ -563,11 +571,12 @@ export class House {
   private simulateClimate(id: string): void {
     const { state, attributes: a } = this.states[id];
     const current = Number(a.current_temperature);
-    const target = Number(a.temperature);
+    const target = Number(a.temperature ?? a.target_temp_low);
+    const max = Number(a.target_temp_high ?? target + 0.2);
     const shedding = this.states[`${id.replace("climate.", "sensor.")}_override_reason`]?.state === "Load shedding";
     const heating = state !== "off" && !shedding && current < target - 0.05;
     // Slow enough to watch: a tenth of a degree every few seconds.
-    const step = this.tick % 4 ? 0 : heating ? 0.1 : current > target + 0.2 ? -0.1 : 0;
+    const step = this.tick % 4 ? 0 : heating ? 0.1 : current > max ? -0.1 : 0;
     const action = state === "off" ? "off" : heating ? "heating" : "idle";
     if (step || action !== a.hvac_action) {
       this.set(id, state, { current_temperature: round1(current + step), hvac_action: action });
@@ -611,7 +620,7 @@ export class House {
       [id]: {
         ...old,
         state,
-        attributes: { ...old.attributes, ...attributes },
+        attributes: withLimits({ ...old.attributes, ...attributes }),
         last_changed: old.state === state ? old.last_changed : now,
         last_updated: now,
       },
@@ -786,12 +795,10 @@ export class House {
     const { state, attributes: a } = this.states[id];
     let moods = a.moods as Array<{ id: number; name: string; static: boolean }>;
     let active = a.active_moods as number[];
-    let favorites = a.favorite_moods as number[];
     let mood = moods.find((item) => item.id === data.mood_id);
     if (service === "create_mood") {
       mood = { id: Math.max(...moods.map((item) => item.id).filter((item) => item < 777)) + 1, name: String(data.name), static: false };
       moods = [...moods.slice(0, -2), mood, ...moods.slice(-2)];
-      favorites = [...favorites, mood.id];
     }
     if (!mood) return;
     const { id: key } = mood;
@@ -809,11 +816,10 @@ export class House {
       moods = moods.filter((item) => item !== moved);
       moods.splice(Number(data.position), 0, moved);
     }
-    if (service === "set_next_mood") favorites = [...favorites.filter((item) => item !== key), ...(data.enabled ? [key] : [])];
     if (service === "add_mood") active = [...active.filter((item) => item !== 778), key];
     if (service === "remove_mood") active = active.filter((item) => item !== key);
     const only = active.length === 1 ? (moods.find((item) => item.id === active[0])?.name ?? null) : null;
-    this.set(id, state, { moods, active_moods: active, favorite_moods: favorites, effect_list: moods.map(({ name }) => name), effect: only, selected_scene: only });
+    this.set(id, state, { moods, active_moods: active, effect_list: moods.map(({ name }) => name), effect: only, selected_scene: only });
   }
 
   private applyLight(id: string, service: string, data: Data): void {
