@@ -1113,7 +1113,7 @@ export class LoxoneLightControllerCard extends LitElement {
     /* Moods: two tiles beside each other on a phone, more on a wider card. */
     .mood-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(max(104px, 28%), 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(max(104px, 28%, min(132px, 45%)), 1fr));
       gap: 8px;
     }
     .mood-tile {
@@ -1167,15 +1167,33 @@ export class LoxoneLightControllerCard extends LitElement {
       cursor: pointer;
       --mdc-icon-size: 18px;
     }
-    /* On pages the tiles are lower, the icon beside the name. */
+    /* On pages the tiles are lower, the icon beside the name, which needs its room. */
+    :host([paged]) .mood-grid:not(.edit-grid) {
+      grid-template-columns: repeat(auto-fill, minmax(max(28%, min(160px, 100%)), 1fr));
+    }
     :host([paged]) .mood-tile {
       height: 56px;
     }
     :host([paged]) .mood-pick {
       flex-direction: row;
       justify-content: flex-start;
-      padding-right: 44px;
       --mdc-icon-size: 24px;
+    }
+    :host([paged]) .mood-tile:has(.mood-mix) .mood-pick {
+      padding-right: 44px;
+    }
+    /* A long name takes two lines. */
+    :host([paged]) .mood-pick .mood-name {
+      min-width: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      line-height: 1.2;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+    :host([paged]) .section-head {
+      padding: 4px 2px 0;
     }
     :host([paged]) .mood-mix {
       top: 12px;
