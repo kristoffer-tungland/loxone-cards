@@ -8,6 +8,7 @@
  */
 
 import type { HassEntityState, HomeAssistant } from "../types";
+import { readSchedule, type Schedule } from "./schedule";
 import { LIMIT_KEYS, modeRange, stepStored, storedValues, temperatureRows, type StoredValues, type TemperatureKey } from "./temperatures";
 
 export const ROOM_CONTROLLER_MODEL = "RoomControllerV2";
@@ -73,6 +74,8 @@ export interface RoomView {
   onSchedule: boolean;
   /** A manual operating mode: a fixed setpoint without an end. */
   manual: boolean;
+  /** The schedule, when PyLoxone reports it. */
+  schedule: Schedule | null;
 }
 
 export type LimitSide = "min" | "max";
@@ -280,6 +283,7 @@ export function buildRoomView(
     automatic,
     onSchedule: state.state !== "off" && automatic && !overridden && !(until > Date.now()),
     manual: operating !== null && operating >= 3,
+    schedule: readSchedule(a),
   };
 }
 

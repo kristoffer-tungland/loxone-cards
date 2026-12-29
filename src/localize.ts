@@ -241,6 +241,10 @@ const STRINGS = {
     rm_cooling: "Cooling",
     rm_frost: "Frost protection",
     rm_heat_protection: "Overheating protection",
+    rs_show: "Show the schedule",
+    rs_next: "{mode} from {time}",
+    rs_empty: "The schedule has no times yet.",
+    rs_hint: "Change the schedule in the Loxone app.",
     cc_card_name: "Loxone Control",
     cc_card_description: "Any entity in the style of the Loxone app: icon, color, title, status and the buttons you choose.",
     cc_missing: "Entity not found",
@@ -619,6 +623,10 @@ const STRINGS = {
     rm_cooling: "Kjøling",
     rm_frost: "Frostbeskyttelse",
     rm_heat_protection: "Overopphetings\u00adbeskyttelse",
+    rs_show: "Vis tidsplanen",
+    rs_next: "{mode} fra {time}",
+    rs_empty: "Tidsplanen har ingen tider ennå.",
+    rs_hint: "Endre tidsplanen i Loxone-appen.",
     cc_card_name: "Loxone kontroll",
     cc_card_description: "Hvilken som helst entitet i stil med Loxone-appen: ikon, farge, tittel, status og knappene du velger.",
     cc_missing: "Fant ikke entiteten",
@@ -818,6 +826,12 @@ export function formatWeekdayTime(
   const lang = language(hass) === "nb" ? "nb-NO" : "en-GB";
   const day = date.toLocaleDateString(lang, { weekday: "short" });
   return `${day} ${formatTime(hass, date)}`;
+}
+
+/** The name of a weekday, 0 for Monday. */
+export function formatWeekday(hass: Pick<HomeAssistant, "locale" | "language"> | undefined, day: number): string {
+  // 1 January 2024 was a Monday.
+  return new Date(2024, 0, 1 + day).toLocaleDateString(language(hass) === "nb" ? "nb-NO" : "en-GB", { weekday: "long" });
 }
 
 export function formatTime(hass: Pick<HomeAssistant, "locale" | "language"> | undefined, date: Date): string {

@@ -165,6 +165,22 @@ const STATE_NAMES: Record<string, string> = {
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const domainOf = (id: string) => id.split(".")[0];
 
+/** As PyLoxone reports it: weekdays, a longer weekend, and a holiday that goes before them. */
+function demoSchedule(): Attributes {
+  const names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  const comfort = (mode: number, from: number, to: number) => ({ mode, from: from * 60, to: to * 60, temperature_mode: "comfort" });
+  return {
+    active_mode: 3 + ((new Date().getDay() + 6) % 7),
+    modes: [{ id: 0, name: "Holiday" }, ...names.map((name, i) => ({ id: 3 + i, name }))],
+    default: { temperature_mode: "eco" },
+    entries: [
+      { mode: 0, from: 480, to: 1380, temperature_mode: "fixed", temperature: 22.5, heating: true, cooling: false },
+      ...[3, 4, 5, 6, 7].map((mode) => comfort(mode, 6, 22)),
+      ...[8, 9].map((mode) => comfort(mode, 7.5, 23)),
+    ],
+  };
+}
+
 export class House {
   states: Record<string, HassEntityState> = {};
   entities: Record<string, HassEntityRegistryEntry> = {};
@@ -467,6 +483,7 @@ export class House {
         operating_mode: 0,
         active_mode: 1,
         override_until: null,
+        schedule: demoSchedule(),
         demand: 0,
         comfort_temperature: target,
         comfort_temperature_cool: 25,

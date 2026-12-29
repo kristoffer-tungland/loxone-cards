@@ -42,6 +42,8 @@ import {
 // Registers the element, which the types alone do not.
 import "./modes";
 import type { ModesPage, RoomAction, TemperatureChange } from "./modes";
+import { DAY_MINUTES, restOfDay } from "./schedule";
+import { clock, periodColor, periodLabel } from "./schedule-view";
 import { TemperatureChanges, storedValues, supportsTemperatures, type StoredValues, type TemperatureKey } from "./temperatures";
 
 export const RC_CARD_TAG = "loxone-room-controller-card";
@@ -163,6 +165,8 @@ export class LoxoneRoomControllerCard extends LitElement {
   private _menuOpen: "hvac" | "preset" | null = null;
   private _modesOpen = false;
   private _modesPage: ModesPage = "modes";
+  /** The schedule was opened from the day bar, not from the mode menu. */
+  private _scheduleOnly = false;
   /** The mode menu, unless the card is in a dialog itself. */
   private _modesDialog = new Dialog(this, "modes", () => this._modesClosed());
   /** Sent as soon as the controller is in automatic mode. */
@@ -543,6 +547,7 @@ export class LoxoneRoomControllerCard extends LitElement {
       .page=${this._modesPage}
       .offerOff=${this._layout() !== "full"}
       .temperatures=${temperatures}
+      .hasSchedule=${view.schedule !== null}
       .temperaturesFailed=${this._temperatures.failed(view.entityId)}
       @room-action=${this._startAction}
       @modes-page=${(ev: CustomEvent<ModesPage>) => this._goModes(ev.detail)}
@@ -552,10 +557,11 @@ export class LoxoneRoomControllerCard extends LitElement {
   }
 
   /** A page of the dialog around the card, or a dialog of its own. */
-  private _openModes(): void {
+  private _openModes(page: ModesPage = "modes"): void {
     this._menuOpen = null;
     this._modesOpen = true;
-    this._goModes("modes");
+    this._scheduleOnly = page === "schedule";
+    this._goModes(page);
     if (!this.hasAttribute("in-dialog")) this._modesDialog.open();
   }
 
@@ -571,9 +577,14 @@ export class LoxoneRoomControllerCard extends LitElement {
   }
 
   private _modesBack = (): void => {
-    if (this._modesPage === "temperatures") this._goModes("modes");
+    if (this._hasModesBack()) this._goModes("modes");
     else this._closeModes();
   };
+
+  /** A page that was opened from the mode menu. */
+  private _hasModesBack(): boolean {
+    return this._modesPage !== "modes" && !this._scheduleOnly;
+  }
 
   /** A mode was chosen, or back to the card. */
   private _closeModes(): void {
@@ -593,16 +604,18 @@ export class LoxoneRoomControllerCard extends LitElement {
     if (!this._modesOpen) return nothing;
     return this._modesDialog.template({
       title: name,
-      back: this._modesPage === "temperatures" ? this._modesBack : undefined,
+      back: this._hasModesBack() ? this._modesBack : undefined,
       body: html`<div class="lx-dialog-body modes-page">${this._renderModesPage(view)}</div>`,
     });
   }
 
   private _renderModesPage(view: RoomView) {
     return html`<div class="lx-dialog-heading" role="heading" aria-level="2">
-        ${this._t(this._modesPage === "temperatures" ? "rm_temperatures" : "lx_modes")}
+        ${this._t(this._modesPage === "temperatures" ? "rm_temperatures" : this._modesPage === "schedule" ? "rc_schedule" : "lx_modes")}
       </div>
-      ${this._renderModes(view)}`;
+      ${this._modesPage === "schedule" && view.schedule
+        ? html`<loxone-room-schedule .hass=${this.hass} .schedule=${view.schedule}></loxone-room-schedule>`
+        : this._renderModes(view)}`;
   }
 
   private _modePopoverElement(): HTMLElement | null {
@@ -903,7 +916,7 @@ export class LoxoneRoomControllerCard extends LitElement {
     `;
   }
 
-  /** Today's modes from 00 to 24, with a marker for now (Loxone shows the schedule here). */
+  /** Today's modes from 00 to 24, with a marker for now, and then the schedule. */
   private _renderDay(view: RoomView) {
     const now = Date.now();
     const day = startOfDay(now);
@@ -915,9 +928,30 @@ export class LoxoneRoomControllerCard extends LitElement {
     const since = current && current.mode === mode && current.from > day ? formatTime(this.hass, new Date(current.from)) : null;
     const nowPos = pos(now);
     const until = this._untilText(view);
-    const label = since ? this._t("lx_since", { mode: this._modeLabel(mode), time: since }) : this._modeLabel(mode);
+    // The schedule takes over when the running mode ends; a manual mode or off has no end.
+    const minute = (t: number) => (new Date(t).getHours() * 60 + new Date(t).getMinutes());
+    const resumes = view.until ?? now;
+    const planned = view.schedule && view.automatic && view.hvacMode !== "off" && resumes < startOfDay(day + 1.5 * DAY_MS) ? restOfDay(view.schedule, minute(resumes)) : [];
+    const next = view.onSchedule ? planned[1] : undefined;
+    const nextText = next ? this._t("rs_next", { mode: periodLabel(this.hass, next), time: clock(next.from) }) : null;
+    const more = until ?? nextText;
+    // Short beside what comes next, so both fit on a line.
+    const name = nextText ? this._shortMode(mode) : this._modeLabel(mode);
+    const label = since ? this._t("lx_since", { mode: name, time: since }) : name;
+    const open = () => this._openModes("schedule");
     return html`
-      <div class="day">
+      <div
+        class="day ${view.schedule ? "clickable" : ""}"
+        role=${view.schedule ? "button" : nothing}
+        tabindex=${view.schedule ? "0" : nothing}
+        aria-label=${view.schedule ? `${this._t("rs_show")}. ${more ? `${label}, ${more}` : label}` : nothing}
+        @click=${view.schedule ? open : nothing}
+        @keydown=${(ev: KeyboardEvent) => {
+          if (!view.schedule || (ev.key !== "Enter" && ev.key !== " ")) return;
+          ev.preventDefault();
+          open();
+        }}
+      >
         <div
           class="now-label"
           style=${`left: ${Math.min(Math.max(nowPos, 8), 92)}%`}
@@ -936,12 +970,20 @@ export class LoxoneRoomControllerCard extends LitElement {
                 style=${`left: ${nowPos}%; width: ${Math.min(pos(view.until), 100) - nowPos}%; background: ${this._modeColor(view, mode)}`}
               ></span>`
             : nothing}
+          ${planned.map(
+            (span) => html`<span
+              class="seg planned"
+              style=${`left: ${(span.from / DAY_MINUTES) * 100}%; width: ${((span.to - span.from) / DAY_MINUTES) * 100}%; background: ${periodColor(span)}`}
+              title=${`${clock(span.from)}–${clock(span.to)} ${periodLabel(this.hass, span)}`}
+            ></span>`,
+          )}
           <span class="now" style=${`left: ${nowPos}%`}></span>
         </div>
         <div class="day-axis"><span>00</span><span>24</span></div>
         <div class="legend">
           <span class="dot" style=${`background: ${this._modeColor(view, mode)}`}></span>
-          ${until ? `${label} • ${until}` : label}
+          <span>${more ? `${label} • ${more}` : label}</span>
+          ${view.schedule ? html`<ha-icon icon="mdi:chevron-right"></ha-icon>` : nothing}
         </div>
       </div>
     `;
@@ -1383,6 +1425,19 @@ export class LoxoneRoomControllerCard extends LitElement {
     .day {
       position: relative;
       margin: 26px 2px 2px;
+    }
+    .day.clickable {
+      cursor: pointer;
+    }
+    .day.clickable:focus-visible {
+      outline: 2px solid var(--primary-color);
+      outline-offset: 4px;
+      border-radius: 3px;
+    }
+    .legend ha-icon {
+      margin-left: auto;
+      color: var(--secondary-text-color);
+      --mdc-icon-size: 18px;
     }
     .now-label {
       position: absolute;

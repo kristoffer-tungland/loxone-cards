@@ -71,7 +71,7 @@ const TEMPERATURES: Record<TemperatureKey, { label: StringKey; aria: StringKey; 
   heat_protection: { label: "rm_heat_protection", aria: "rm_cooling" },
 };
 
-export type ModesPage = "modes" | "temperatures";
+export type ModesPage = "modes" | "temperatures" | "schedule";
 
 export class LoxoneRoomModes extends LitElement {
   static properties = {
@@ -80,6 +80,7 @@ export class LoxoneRoomModes extends LitElement {
     offerOff: { attribute: false },
     temperatures: { attribute: false },
     temperaturesFailed: { attribute: false },
+    hasSchedule: { attribute: false },
     _draft: { state: true },
     page: { attribute: false },
     _tile: { state: true },
@@ -93,6 +94,8 @@ export class LoxoneRoomModes extends LitElement {
   temperatures?: StoredValues;
   /** The controller did not take the last change. */
   temperaturesFailed = false;
+  /** PyLoxone reports the schedule, so there is a page for it. */
+  hasSchedule = false;
   private _draft: Draft | null = null;
   page: ModesPage = "modes";
   /** The temperature whose − / + are open; one at a time, as in the app. */
@@ -189,6 +192,18 @@ export class LoxoneRoomModes extends LitElement {
           >
             <ha-icon icon="mdi:power"></ha-icon>${this._renderText(this._t("rc_off"))}
             ${off ? this._renderCurrent() : nothing}
+          </button>`
+        : nothing}
+      ${this.hasSchedule
+        ? html`<button
+            class="item to-schedule"
+            @click=${() => {
+              this._draft = null;
+              this._go("schedule");
+            }}
+          >
+            <ha-icon icon="mdi:calendar-week-outline"></ha-icon>${this._renderText(this._t("rs_show"))}
+            <ha-icon icon="mdi:chevron-right"></ha-icon>
           </button>`
         : nothing}
       ${rows.length
