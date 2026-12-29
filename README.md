@@ -354,7 +354,9 @@ activity_log: true  # optional, false removes the button
 
 ## Tapping a small card
 
-A tap on a tile, a row or the wide media player opens the **full card** in a dialog, in place of Home Assistant's own. It looks and works as Home Assistant's: on a phone it comes up from the bottom, and a swipe down closes it. The ⓘ button at its top right goes on to Home Assistant's dialog, with the history and settings.
+A tap on a tile, a row or the wide media player opens the **full card** in a dialog, in place of Home Assistant's own. It looks and works as Home Assistant's: on a phone it comes up from the bottom, and a swipe down closes it. The ⓘ button at its top right goes on to Home Assistant's dialog, with the history and settings. In [the demo](https://kristoffer-tungland.github.io/loxone-cards/) every card has a button that opens it this way.
+
+![The full light controller in a dialog, with the buttons for the activity log and Home Assistant's own dialog at the top right, dark theme](docs/images/full-card-dialog.png)
 
 - To go straight to Home Assistant's dialog, choose it under **A tap opens** in the editor, or set `opens: more-info`.
 - The control card does the same for a Loxone light, room controller, blind, window, gate or media player, unless it has a `tap_action`. `tap_action: { action: more-info }` gives Home Assistant's dialog.
