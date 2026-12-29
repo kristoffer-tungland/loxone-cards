@@ -80,20 +80,21 @@ export function temperatureRows(values: StoredValues, hvacModes: string[] = []):
   });
 }
 
+/** The settings behind the lower and the upper limit of a mode. */
+export const LIMIT_KEYS = {
+  comfort: { min: "comfort_heating", max: "comfort_cooling" },
+  eco: { min: "eco_heating_offset", max: "eco_cooling_offset" },
+  building_protection: { min: "frost_protection", max: "heat_protection" },
+} as const;
+
 /** The range a mode keeps the room in; an end the room does not have is null. */
 export function modeRange(
   mode: "comfort" | "eco" | "building_protection",
   rows: TemperatureRow[],
 ): { min: number | null; max: number | null } {
-  const [low, high] = (
-    {
-      comfort: ["comfort_heating", "comfort_cooling"],
-      eco: ["eco_heating_offset", "eco_cooling_offset"],
-      building_protection: ["frost_protection", "heat_protection"],
-    } as const
-  )[mode];
+  const keys = LIMIT_KEYS[mode];
   const find = (key: TemperatureKey) => rows.find((row) => row.key === key)?.temperature ?? null;
-  return { min: find(low), max: find(high) };
+  return { min: find(keys.min), max: find(keys.max) };
 }
 
 /** PyLoxone 0.15.0 and newer can change the stored temperatures. */
