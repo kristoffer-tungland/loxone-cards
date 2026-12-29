@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
+import { noTapZoom } from "../no-tap-zoom";
 import { fitDetail } from "../fit-detail";
 import type { ActivityLog } from "../activity-log/log";
 import { dialogPageChanged, type DialogPage, type PagedCard } from "../dialog/dialog";
@@ -568,6 +569,7 @@ export class LoxoneLightOverviewCard extends LitElement {
     }
     button {
       all: unset;
+      touch-action: manipulation;
       box-sizing: border-box;
       cursor: pointer;
       color: var(--primary-text-color);
@@ -870,5 +872,6 @@ export class LoxoneLightOverviewCard extends LitElement {
         display: none;
       }
     `,
+    noTapZoom,
   ];
 }

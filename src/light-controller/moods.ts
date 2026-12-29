@@ -81,6 +81,7 @@ export const moodStyles = css`
   /* The mood list button: three circles and a chevron. */
   .moods {
     all: unset;
+    touch-action: manipulation;
     box-sizing: border-box;
     flex: none;
     height: 40px;
@@ -133,6 +134,7 @@ export const moodStyles = css`
   }
   .mood {
     all: unset;
+    touch-action: manipulation;
     padding: 10px 12px;
     border-radius: 6px;
     cursor: pointer;

@@ -268,6 +268,7 @@ export const dialogStyles = css`
   }
   .lx-dialog-button {
     all: unset;
+    touch-action: manipulation;
     box-sizing: border-box;
     flex: none;
     display: flex;

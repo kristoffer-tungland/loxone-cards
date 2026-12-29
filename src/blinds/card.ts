@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
+import { noTapZoom } from "../no-tap-zoom";
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { domainOf, formatState, isAvailable, moveCall, type ServiceCall } from "../control/model";
@@ -521,6 +522,7 @@ export class LoxoneBlindsCard extends LitElement {
       .button,
       .square {
         all: unset;
+        touch-action: manipulation;
         box-sizing: border-box;
         display: flex;
         align-items: center;
@@ -559,6 +561,7 @@ export class LoxoneBlindsCard extends LitElement {
       .header,
       .picture {
         all: unset;
+        touch-action: manipulation;
         box-sizing: border-box;
         cursor: pointer;
       }
@@ -569,6 +572,7 @@ export class LoxoneBlindsCard extends LitElement {
       }
       .back {
         all: unset;
+        touch-action: manipulation;
         box-sizing: border-box;
         flex: none;
         display: flex;
@@ -837,5 +841,6 @@ export class LoxoneBlindsCard extends LitElement {
     pagerStyles,
     activityLogStyles,
     fullCardStyles,
+    noTapZoom,
   ];
 }

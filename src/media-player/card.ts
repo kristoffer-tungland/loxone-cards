@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
+import { noTapZoom } from "../no-tap-zoom";
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
 import type { DialogPage } from "../dialog/dialog";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
@@ -580,6 +581,7 @@ export class LoxoneMediaPlayerCard extends LitElement {
       .square,
       .value {
         all: unset;
+        touch-action: manipulation;
         box-sizing: border-box;
         display: flex;
         align-items: center;
@@ -720,6 +722,7 @@ export class LoxoneMediaPlayerCard extends LitElement {
       .stage,
       .about-now {
         all: unset;
+        touch-action: manipulation;
         box-sizing: border-box;
         cursor: pointer;
         min-width: 0;
@@ -920,5 +923,6 @@ export class LoxoneMediaPlayerCard extends LitElement {
         display: none;
       }
     `,
+    noTapZoom,
   ];
 }

@@ -155,6 +155,7 @@ export const activityLogStyles: CSSResultGroup = [
   css`
     .log-button {
       all: unset;
+      touch-action: manipulation;
       box-sizing: border-box;
       flex: none;
       display: flex;
@@ -233,6 +234,7 @@ export const activityLogStyles: CSSResultGroup = [
     }
     .log-retry {
       all: unset;
+      touch-action: manipulation;
       padding: 8px 16px;
       border-radius: 10px;
       background: color-mix(in srgb, var(--primary-text-color) 10%, transparent);

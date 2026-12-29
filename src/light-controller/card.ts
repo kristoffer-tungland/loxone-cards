@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
+import { noTapZoom } from "../no-tap-zoom";
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
 import { dialogPageChanged, type DialogPage } from "../dialog/dialog";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
@@ -1013,6 +1014,7 @@ export class LoxoneLightControllerCard extends LitElement {
     }
     .room-name {
       all: unset;
+      touch-action: manipulation;
       min-width: 0;
       font-size: 1.3em;
       font-weight: 700;
@@ -1037,6 +1039,7 @@ export class LoxoneLightControllerCard extends LitElement {
     }
     .power {
       all: unset;
+      touch-action: manipulation;
       box-sizing: border-box;
       flex: none;
       width: 68px;
@@ -1094,6 +1097,7 @@ export class LoxoneLightControllerCard extends LitElement {
     }
     .sun {
       all: unset;
+      touch-action: manipulation;
       box-sizing: border-box;
       flex: none;
       width: 52px;
@@ -1145,6 +1149,7 @@ export class LoxoneLightControllerCard extends LitElement {
     }
     .mood-pick {
       all: unset;
+      touch-action: manipulation;
       box-sizing: border-box;
       width: 100%;
       height: 100%;
@@ -1170,6 +1175,7 @@ export class LoxoneLightControllerCard extends LitElement {
     }
     .mood-mix {
       all: unset;
+      touch-action: manipulation;
       position: absolute;
       top: 8px;
       right: 8px;
@@ -1188,6 +1194,7 @@ export class LoxoneLightControllerCard extends LitElement {
     }
     .mood-all {
       all: unset;
+      touch-action: manipulation;
       box-sizing: border-box;
       display: flex;
       align-items: center;
@@ -1293,6 +1300,7 @@ export class LoxoneLightControllerCard extends LitElement {
     .more,
     .back {
       all: unset;
+      touch-action: manipulation;
       flex: none;
       display: inline-flex;
       align-items: center;
@@ -1307,6 +1315,7 @@ export class LoxoneLightControllerCard extends LitElement {
     }
     .back {
       all: unset;
+      touch-action: manipulation;
       display: inline-flex;
       align-items: center;
       gap: 2px;
@@ -1383,6 +1392,7 @@ export class LoxoneLightControllerCard extends LitElement {
     }
     .circuit-name {
       all: unset;
+      touch-action: manipulation;
       flex: 1;
       min-width: 0;
       color: var(--primary-text-color);
@@ -1452,6 +1462,7 @@ export class LoxoneLightControllerCard extends LitElement {
     /* Colour button: the light's colour in a ring, a hollow ring when off. */
     .swatch {
       all: unset;
+      touch-action: manipulation;
       flex: none;
       box-sizing: border-box;
       width: 26px;
@@ -1531,6 +1542,7 @@ export class LoxoneLightControllerCard extends LitElement {
        white gradient to go to white. */
     .mode-switch {
       all: unset;
+      touch-action: manipulation;
       position: absolute;
       right: -4px;
       bottom: -4px;
@@ -1563,5 +1575,6 @@ export class LoxoneLightControllerCard extends LitElement {
         display: none;
       }
     `,
+    noTapZoom,
   ];
 }

@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, svg, type PropertyValues } from "lit";
 
+import { noTapZoom } from "../no-tap-zoom";
 import { dialogPageChanged, type DialogPage } from "../dialog/dialog";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { formatNumber, localize, type StringKey } from "../localize";
@@ -379,6 +380,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
       }
       button {
         all: unset;
+        touch-action: manipulation;
         box-sizing: border-box;
         cursor: pointer;
         color: var(--primary-text-color);
@@ -636,5 +638,6 @@ export class LoxoneEnergyFlowCard extends LitElement {
         display: none;
       }
     `,
+    noTapZoom,
   ];
 }

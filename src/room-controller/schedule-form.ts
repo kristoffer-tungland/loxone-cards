@@ -6,6 +6,7 @@
 
 import { LitElement, css, html, nothing } from "lit";
 
+import { noTapZoom } from "../no-tap-zoom";
 import { formatNumber, localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
 import { stepTarget, type RoomView, type RunningMode } from "./model";
@@ -209,7 +210,7 @@ export class LoxoneRoomScheduleForm extends LitElement {
     </label>`;
   }
 
-  static styles = css`
+  static styles = [css`
     :host {
       display: block;
       font-size: 14px;
@@ -219,6 +220,7 @@ export class LoxoneRoomScheduleForm extends LitElement {
     }
     fieldset {
       all: unset;
+      touch-action: manipulation;
       display: flex;
       flex-direction: column;
       gap: 16px;
@@ -228,6 +230,7 @@ export class LoxoneRoomScheduleForm extends LitElement {
     }
     button {
       all: unset;
+      touch-action: manipulation;
       box-sizing: border-box;
       cursor: pointer;
       -webkit-tap-highlight-color: transparent;
@@ -371,7 +374,7 @@ export class LoxoneRoomScheduleForm extends LitElement {
       background: var(--lx-surface);
       color: var(--error-color, #db4437);
     }
-  `;
+  `, noTapZoom];
 }
 
 if (!customElements.get(SCHEDULE_FORM_TAG)) customElements.define(SCHEDULE_FORM_TAG, LoxoneRoomScheduleForm);

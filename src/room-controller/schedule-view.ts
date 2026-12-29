@@ -7,6 +7,7 @@
 
 import { LitElement, css, html, nothing, unsafeCSS } from "lit";
 
+import { noTapZoom } from "../no-tap-zoom";
 import { formatNumber, formatWeekday, localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
 import type { RunningMode } from "./model";
@@ -209,7 +210,7 @@ export class LoxoneRoomSchedule extends LitElement {
     </button>`;
   }
 
-  static styles = css`
+  static styles = [css`
     :host {
       --axis: 54px;
       --surface: var(--lx-dialog-surface, var(--ha-card-background, var(--card-background-color, #fff)));
@@ -302,6 +303,7 @@ export class LoxoneRoomSchedule extends LitElement {
     }
     .block {
       all: unset;
+      touch-action: manipulation;
       box-sizing: border-box;
       position: absolute;
       left: 0;
@@ -395,7 +397,7 @@ export class LoxoneRoomSchedule extends LitElement {
       padding: 16px;
       color: var(--secondary-text-color);
     }
-  `;
+  `, noTapZoom];
 }
 
 if (!customElements.get(SCHEDULE_TAG)) customElements.define(SCHEDULE_TAG, LoxoneRoomSchedule);

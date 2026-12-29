@@ -92,7 +92,7 @@ export const LOAD_MANAGER_DEVICE = "demo-load-manager";
 const SERVICES: HomeAssistant["services"] = {
   loxone: Object.fromEntries(
     [
-      "set_temperature_mode", "set_fixed_setpoint", "return_to_schedule", "set_temperature_setting", "set_schedule", "set_schedule_modes",
+      "set_temperature_mode", "set_fixed_setpoint", "return_to_schedule", "set_temperature_setting", "set_operating_mode", "set_schedule", "set_schedule_modes",
       "step_cover", "quick_shade", "enable_sun_automation", "disable_sun_automation",
       "add_mood", "remove_mood", "create_mood", "save_mood", "rename_mood", "delete_mood", "move_mood",
       "set_presence_detection", "get_control_history",
@@ -792,6 +792,9 @@ export class House {
     } else if (service === "set_fixed_setpoint") {
       const operating_mode = until ? 0 : 3;
       this.set(id, "auto", { preset_mode: null, active_mode: until ? 56432 : 3, operating_mode, temperature: data.temperature, override_until: until });
+    } else if (service === "set_operating_mode") {
+      const operating_mode = { auto: 0, heating: 1, cooling: 2, off: -1 }[String(data.mode)] ?? 0;
+      this.set(id, operating_mode < 0 ? "off" : "auto", { operating_mode });
     } else if (service === "return_to_schedule") {
       this.set(id, "auto", { preset_mode: PRESETS[0], active_mode: 1, operating_mode: 0, temperature: presetTarget(PRESETS[0], a), override_until: null, is_overridden: false });
     }

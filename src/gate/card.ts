@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
+import { noTapZoom } from "../no-tap-zoom";
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
 import { STOP_ICON, fullCall, stopCall } from "../blinds/model";
 import { domainOf, formatState, type ServiceCall } from "../control/model";
@@ -217,6 +218,7 @@ export class LoxoneGateCard extends LitElement {
       .picture,
       .button {
         all: unset;
+        touch-action: manipulation;
         box-sizing: border-box;
         cursor: pointer;
         -webkit-tap-highlight-color: transparent;
@@ -307,5 +309,6 @@ export class LoxoneGateCard extends LitElement {
     `,
     pagerStyles,
     activityLogStyles,
+    noTapZoom,
   ];
 }

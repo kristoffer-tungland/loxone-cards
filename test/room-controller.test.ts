@@ -15,6 +15,9 @@ import {
   splitTemperature,
   stepLimit,
   stepTarget,
+  automaticMode,
+  operatingMode,
+  operatingModes,
   supportsEndTime,
   temperatureTrend,
   toLocalInput,
@@ -279,6 +282,44 @@ describe("modes with an end time", () => {
     expect(on("None", { operating_mode: 0, override_until: new Date(Date.now() + 60_000).toISOString() })).toBe(false);
     expect(on("None", { operating_mode: 3 })).toBe(false);
     expect(on("None", {})).toBe(false);
+  });
+
+  it("reads the operating mode, with and without the schedule", () => {
+    expect([-1, 0, 1, 2, 3, 4, 5, null].map(operatingMode)).toEqual(["off", "auto", "heating", "cooling", "auto", "heating", "cooling", null]);
+    expect(operatingModes({ hvacModes: ["auto", "off", "heat", "cool"], operatingMode: "heating" })).toEqual(["auto", "cooling", "heating", "off"]);
+    expect(operatingModes({ hvacModes: ["auto", "off", "heat"], operatingMode: "auto" })).toEqual(["auto", "heating", "off"]);
+    expect(operatingModes({ hvacModes: ["auto", "off", "heat"], operatingMode: "off" })).toEqual(["heating", "off"]);
+  });
+
+  it("neither heats a room that may only cool nor cools one that may only heat", () => {
+    const base = { hvac_modes: ["auto", "off", "heat", "cool"], hvac_action: "idle" };
+    expect(activity("auto", { ...base, operating_mode: 2, current_temperature: 20, temperature: 25 })).toBe("idle");
+    expect(activity("auto", { ...base, operating_mode: 1, current_temperature: 27, temperature: 25 })).toBe("idle");
+    expect(activity("auto", { ...base, operating_mode: 1, current_temperature: 20, temperature: 25 })).toBe("heating");
+  });
+
+  it("keeps which mode ran, for when PyLoxone names none", () => {
+    const rows = [
+      { s: "auto", a: { current_temperature: 21, active_mode: 1, preset_mode: "Komforttemperatur" }, lu: 10 },
+      { s: "auto", a: { current_temperature: 21, active_mode: 0, preset_mode: "Eco-temperatur" }, lu: 20 },
+    ];
+    expect(modeSegments(samplesFromHistory(rows), 0, 30_000).map((s) => s.running)).toEqual(["comfort", "eco"]);
+  });
+
+  it("turns a room on, or back to the schedule, without letting it do more than before", () => {
+    const both = ["auto", "off", "heat", "cool"];
+    expect(automaticMode({ hvacModes: ["auto", "off", "heat"], operatingMode: "off" })).toBe("heating");
+    expect(automaticMode({ hvacModes: both, operatingMode: "off" })).toBe("auto");
+    expect(automaticMode({ hvacModes: both, operatingMode: "heating" })).toBe("heating");
+  });
+
+  it("stays on the schedule when a reason only holds heating or cooling back", () => {
+    // PyLoxone sets is_overridden for every reason.
+    const on = (reason: string, climate: Record<string, unknown> = {}) =>
+      buildRoomView(hass(reason, { operating_mode: 0, active_mode: 1, is_overridden: true, ...climate }), ID)!.onSchedule;
+    for (const reason of ["No Heating Available", "Heating Forbidden", "Presence", "Prepare State Heat Up"]) expect(on(reason)).toBe(true);
+    for (const reason of ["Comfort Override", "Eco Override", "Manual", "Window Open", "Load shedding", "unavailable"]) expect(on(reason)).toBe(false);
+    expect(on("No Heating Available", { override_until: new Date(Date.now() + 60_000).toISOString() })).toBe(false);
   });
 
   describe("with heating and cooling", () => {

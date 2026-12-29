@@ -388,6 +388,7 @@ export const moodEditorStyles = css`
   }
   .edit-tile {
     all: unset;
+    touch-action: manipulation;
     box-sizing: border-box;
     min-width: 0;
     height: 124px;
@@ -436,6 +437,7 @@ export const moodEditorStyles = css`
   .edit-tool,
   .edit-action {
     all: unset;
+    touch-action: manipulation;
     box-sizing: border-box;
     display: flex;
     align-items: center;
@@ -481,6 +483,7 @@ export const moodEditorStyles = css`
   }
   .edit-option {
     all: unset;
+    touch-action: manipulation;
     box-sizing: border-box;
     display: flex;
     align-items: center;

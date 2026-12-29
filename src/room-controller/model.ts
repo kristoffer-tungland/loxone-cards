@@ -27,7 +27,31 @@ export const OVERRIDE_REASON = {
   manual: "Manual",
   pause: "Pause timer",
   loadShedding: "Load shedding",
+  locked: "Locked",
+  coolingForbidden: "Cooling Forbidden",
+  heatingForbidden: "Heating Forbidden",
+  noCooling: "No Cooling Available",
+  noHeating: "No Heating Available",
 } as const;
+
+/**
+ * The reasons that take the room off its schedule. The others, such as "No
+ * Heating Available", only say what holds heating or cooling back.
+ */
+const OFF_SCHEDULE: ReadonlySet<string> = new Set([
+  OVERRIDE_REASON.window,
+  OVERRIDE_REASON.comfort,
+  OVERRIDE_REASON.eco,
+  OVERRIDE_REASON.ecoPlus,
+  OVERRIDE_REASON.source,
+  OVERRIDE_REASON.manual,
+  OVERRIDE_REASON.pause,
+  OVERRIDE_REASON.loadShedding,
+  OVERRIDE_REASON.locked,
+]);
+
+/** The names of PyLoxone's action `set_operating_mode`. */
+export type OperatingMode = "auto" | "cooling" | "heating" | "off";
 
 export interface RoomSiblings {
   overrideReason?: string;
@@ -70,6 +94,8 @@ export interface RoomView {
   runningMode: RunningMode | null;
   /** Operating mode follows the schedule (0-2); manual modes (3-5) and off do not. */
   automatic: boolean;
+  /** What the room may do at all: heat and cool, one of them, or nothing. */
+  operatingMode: OperatingMode | null;
   /** Nothing overrides the schedule. */
   onSchedule: boolean;
   /** A manual operating mode: a fixed setpoint without an end. */
@@ -146,6 +172,35 @@ export function runningMode(active: number | null): RunningMode | null {
   if (active === null) return null;
   if (active >= 256 || active === 3 || active === 14 || active === 112) return "fixed";
   return ({ 0: "eco", 1: "comfort", 2: "building_protection" } as const)[active as 0 | 1 | 2] ?? null;
+}
+
+/** Loxone's operating modes: 0-2 follow the schedule, 3-5 are the same without it, -1 is off. */
+export function operatingMode(value: number | null): OperatingMode | null {
+  if (value === null) return null;
+  return value < 0 ? "off" : ((["auto", "heating", "cooling"] as const)[value % 3] ?? null);
+}
+
+/** The choices of the operating mode, in the app's order. */
+export function operatingModes(view: Pick<RoomView, "hvacModes" | "operatingMode">): OperatingMode[] {
+  const offered: Record<OperatingMode, boolean> = {
+    // With only one of the two, auto is no choice of its own.
+    auto: view.hvacModes.includes("cool") && view.hvacModes.includes("heat"),
+    cooling: view.hvacModes.includes("cool"),
+    heating: view.hvacModes.includes("heat"),
+    off: view.hvacModes.includes("off"),
+  };
+  return (Object.keys(offered) as OperatingMode[]).filter((mode) => offered[mode] || mode === view.operatingMode);
+}
+
+/** The operating mode with the schedule for a room that is off or in a manual mode. */
+export function automaticMode(view: Pick<RoomView, "hvacModes" | "operatingMode">): OperatingMode {
+  if (view.operatingMode && view.operatingMode !== "off") return view.operatingMode;
+  return operatingModes(view).find((mode) => mode !== "off") ?? "auto";
+}
+
+/** PyLoxone can choose heating or cooling only and keep the schedule. */
+export function supportsOperatingMode(hass: HomeAssistant, entityId: string): boolean {
+  return Boolean(hass.services?.loxone?.set_operating_mode) && supportsEndTime(hass, entityId);
 }
 
 /** PyLoxone 0.15.0 and newer can start a mode with an end time. */
@@ -252,7 +307,9 @@ export function buildRoomView(
   const preset = typeof a.preset_mode === "string" ? a.preset_mode : null;
   const limits = state.state === "off" ? null : buildLimits(a, stored, side);
   const automatic = operating !== null && operating >= 0 && operating < 3;
-  const overridden = Boolean(a.is_overridden) || (reason !== null && reason !== OVERRIDE_REASON.presence);
+  // PyLoxone's `is_overridden` is true for every reason, so it only counts without one.
+  const known = reason !== null && reason !== "unknown" && reason !== "unavailable";
+  const overridden = known ? OFF_SCHEDULE.has(reason) : Boolean(a.is_overridden);
   return {
     entityId,
     name: roomName(hass, entityId),
@@ -281,6 +338,7 @@ export function buildRoomView(
     until: until > Date.now() ? until : null,
     runningMode: state.state === "off" ? null : runningMode(num(a.active_mode)),
     automatic,
+    operatingMode: operatingMode(operating),
     onSchedule: state.state !== "off" && automatic && !overridden && !(until > Date.now()),
     manual: operating !== null && operating >= 3,
     schedule: readSchedule(a),
@@ -315,6 +373,10 @@ export function activity(
   if (hvacMode === "off") return "off";
   if (a.hvac_action === "heating") return "heating";
   if (a.hvac_action === "cooling") return "cooling";
+  // An automatic room says "auto" also when it may only heat or only cool.
+  const only = operatingMode(num(a.operating_mode));
+  if (only === "heating") hvacMode = "heat";
+  else if (only === "cooling") hvacMode = "cool";
   const current = num(a.current_temperature);
   const target = num(a.temperature);
   const limits = reportedLimits(a);
@@ -346,6 +408,8 @@ export function stepTarget(view: Pick<RoomView, "minTemp" | "maxTemp" | "step">,
 
 /** One recorded state of the climate entity. */
 export interface Sample {
+  /** Which mode it was, whatever its name. */
+  running?: RunningMode;
   /** Milliseconds since the epoch. */
   t: number;
   current: number | null;
@@ -380,6 +444,7 @@ export function samplesFromHistory(
       target: num(attributes.temperature),
       heating: activity(hvac ?? "auto", attributes) === "heating",
       mode: hvac === "off" ? "off" : typeof attributes.preset_mode === "string" ? attributes.preset_mode : null,
+      running: runningMode(num(attributes.active_mode)) ?? undefined,
       hvac,
     });
   }
@@ -448,6 +513,8 @@ export function humidityLevel(humidity: number | null): HumidityLevel | null {
 }
 
 export interface ModeSegment {
+  /** Which mode it was, whatever its name. */
+  running?: RunningMode;
   mode: string | null;
   from: number;
   to: number;
@@ -462,7 +529,7 @@ export function modeSegments(samples: Sample[], start: number, now: number): Mod
     if (to <= from) continue;
     const last = segments[segments.length - 1];
     if (last && last.mode === samples[i].mode && last.to >= from) last.to = to;
-    else segments.push({ mode: samples[i].mode, from, to });
+    else segments.push({ mode: samples[i].mode, running: samples[i].running, from, to });
   }
   return segments;
 }

@@ -309,6 +309,7 @@ export const pagerStyles = css`
   .pager-arrow,
   .pager-dot {
     all: unset;
+    touch-action: manipulation;
     box-sizing: border-box;
     display: flex;
     align-items: center;
