@@ -22,6 +22,7 @@ The cards read the entities of the [PyLoxone](https://github.com/JoDehli/PyLoxon
 | **Shading** | [Blinds](#blinds-loxone-blinds-card) | Blinds, shutters, curtains, awnings and windows | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#blinds) |
 |  | [Blinds Overview](#blinds-overview-loxone-blinds-overview-card) | All the blinds together | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#blinds-overview) |
 | **Gates** | [Gate](#gate-loxone-gate-card) | Garage doors and gates | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#gate) |
+| **Presence** | [Presence](#presence-loxone-presence-card) | Whether someone is in the room, and since when | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#presence) |
 | **Media** | [Media Player](#media-player-loxone-media-player-card) | What plays, the volume and the music library | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#media) |
 | **Energy** | [Energy Flow](#energy-flow-loxone-energy-flow-card) | Grid, solar, battery and consumers, live | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#energy) |
 |  | [Load Manager](#load-manager-loxone-load-manager-card) | Power used against the maximum, and which loads are locked | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#loads) |
@@ -248,6 +249,32 @@ name: Garage        # optional, default: the entity's name
 activity_log: true  # optional, false removes the button
 ```
 
+## Presence
+
+### Presence (`loxone-presence-card`)
+
+[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#presence)
+
+![Presence cards: active and not active, as a full card, tile and row, dark theme](docs/images/presence-dark.png)
+
+For Loxone's presence block (`PresenceDetector`), as in the Loxone app: whether someone is in the room, and since when.
+
+- **Deactivate until** keeps presence off until a time of your choice, and **Activate until** keeps it on.
+- **End presence** ends it now. The next movement starts it again.
+- **Stays on after movement** shows Loxone's overrun time; a tap offers other times. This, whether the block is locked and why, and the exact start of the presence need a PyLoxone with the presence attributes and actions. Without them the time is that of the last change Home Assistant has seen, which starts again when Home Assistant restarts.
+- **Deactivated until** and **Active until** show when it ends, with the same PyLoxone.
+- Presence, occupancy and motion sensors of other integrations work too, without the buttons and the activity log.
+
+```yaml
+type: custom:loxone-presence-card
+entity: binary_sensor.living_room
+layout: full        # full | tile | row
+name: Living room   # optional, default: the entity's name
+controls: true      # optional, full layout: false removes the buttons
+activity_log: true  # optional, full layout: false removes the button
+opens: full         # optional, tile and row: full | more-info
+```
+
 ## Media
 
 ### Media Player (`loxone-media-player-card`)
@@ -433,7 +460,7 @@ A tap on a tile, a row or the wide media player opens the **full card** in a dia
 ![The full light controller in a dialog, with the buttons for the activity log and Home Assistant's own dialog at the top right, dark theme](docs/images/full-card-dialog.png)
 
 - To go straight to Home Assistant's dialog, choose it under **A tap opens** in the editor, or set `opens: more-info`.
-- The control card does the same for a Loxone light, room controller, blind, window, gate or media player, unless it has a `tap_action`. `tap_action: { action: more-info }` gives Home Assistant's dialog.
+- The control card does the same for a Loxone light, room controller, blind, window, gate, presence block or media player, unless it has a `tap_action`. `tap_action: { action: more-info }` gives Home Assistant's dialog.
 - A single light with colours opens Home Assistant's dialog, which has the colour picker.
 
 ## Activity log
@@ -442,7 +469,7 @@ A tap on a tile, a row or the wide media player opens the **full card** in a dia
 |---|---|
 | ![Blinds card with the activity log button](docs/images/activity-log-button.png) | ![Activity log of a room controller: what changed, when and by whom](docs/images/activity-log.png) |
 
-What changed, when and by whom, as in the Loxone app. The clock button is on the **full** layout of the light controller, room controller, blinds, gate, load manager and media player cards, and on a light or blind opened in an overview.
+What changed, when and by whom, as in the Loxone app. The clock button is on the **full** layout of the light controller, room controller, blinds, gate, presence, load manager and media player cards, and on a light or blind opened in an overview.
 
 - The Miniserver keeps the log and writes its texts, so they are in the Miniserver's language. It is fetched each time you open it.
 - Needs PyLoxone 0.15.0 or newer and a Loxone entity; otherwise the button is left out.

@@ -1,6 +1,7 @@
 /** Which full card shows an entity, for a card that is not made for one kind of control. */
 
 import { hasFullPage } from "../light-controller/model";
+import { isPresenceBlock } from "../presence/model";
 import { ROOM_CONTROLLER_MODEL } from "../room-controller/model";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 
@@ -20,6 +21,8 @@ export function fullCardFor(hass: HomeAssistant, entityId: string): LovelaceCard
     case "cover":
       if (stateObj.attributes.device_type === "Gate") return card("gate");
       return ["Jalousie", "Window"].includes(String(stateObj.attributes.device_type)) ? card("blinds") : undefined;
+    case "binary_sensor":
+      return isPresenceBlock(hass, stateObj) ? card("presence") : undefined;
     case "media_player":
       return card("media-player");
     default:

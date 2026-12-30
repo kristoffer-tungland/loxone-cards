@@ -48,6 +48,15 @@ describe("the full card of an entity", () => {
     expect(fullCardFor(h, "cover.gate")?.type).toBe("custom:loxone-gate-card");
   });
 
+  it("is the presence card for a presence block, not for the value of a ventilation unit", () => {
+    const h = hass(
+      ["binary_sensor.living", { device_type: "presence", state_uuid: "u" }],
+      ["binary_sensor.fan_presence", { device_type: "presence" }],
+    );
+    expect(fullCardFor(h, "binary_sensor.living")?.type).toBe("custom:loxone-presence-card");
+    expect(fullCardFor(h, "binary_sensor.fan_presence")).toBeUndefined();
+  });
+
   it("is only for Loxone entities that exist and have a full card", () => {
     const h = hass(["media_player.kitchen"], ["media_player.tv", {}, { platform: "cast" }], ["switch.fan"]);
     expect(fullCardFor(h, "media_player.kitchen")?.type).toBe("custom:loxone-media-player-card");
