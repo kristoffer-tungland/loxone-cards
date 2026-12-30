@@ -98,6 +98,7 @@ const MEDIA = "custom:loxone-media-player-card";
 const BLINDS = "custom:loxone-blinds-card";
 const BLINDS_OVERVIEW = "custom:loxone-blinds-overview-card";
 const GATE = "custom:loxone-gate-card";
+const PRESENCE = "custom:loxone-presence-card";
 
 const HEATING = {
   name: "Heating",
@@ -490,6 +491,30 @@ export const PLAYGROUNDS: Playground[] = [
       { label: "Folding door", config: { type: GATE, entity: "cover.barn_door" } },
     ],
   },
+  {
+    id: "presence",
+    title: "Presence",
+    text: "Whether someone is in the room and since when. End presence, or keep it off until a time of your choice.",
+    fields: [
+      {
+        key: "entity",
+        label: "Entity",
+        type: "select",
+        options: [["binary_sensor.living_room_presence", "Living room"], ["binary_sensor.hallway_presence", "Hallway"]],
+      },
+      layout(FULL, TILE, ROW),
+      OPENS,
+      NAME,
+      { key: "controls", label: "Buttons to activate, deactivate and end", type: "boolean", default: true, when: isLayout("full") },
+      { key: "activity_log", label: "Show the activity log", type: "boolean", default: true, when: isLayout("full") },
+    ],
+    examples: [
+      { label: "Full", config: { type: PRESENCE, entity: "binary_sensor.living_room_presence", layout: "full" } },
+      { label: "No presence", config: { type: PRESENCE, entity: "binary_sensor.hallway_presence", layout: "full" } },
+      { label: "Tile", config: { type: PRESENCE, entity: "binary_sensor.living_room_presence", layout: "tile" } },
+      { label: "Row", config: { type: PRESENCE, entity: "binary_sensor.living_room_presence", layout: "row" } },
+    ],
+  },
 ];
 
 /** The house at the top of the page: three sections of a dashboard. */
@@ -513,6 +538,7 @@ export const HOUSE: Config[][] = [
     { type: CONTROL, entity: "sensor.water_meter", layout: "row", color: "blue", state_content: ["state", "total"] },
     { type: CONTROL, entity: "switch.coffee_machine", layout: "row", color: "orange" },
     { type: BLINDS, entity: "cover.living_room_blinds", layout: "row" },
+    { type: PRESENCE, entity: "binary_sensor.living_room_presence", layout: "row" },
     { type: GATE, entity: "cover.driveway_gate" },
   ],
 ];

@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+
+import { endCall, holdCall, isPresence, presenceView } from "../src/presence/model";
+import type { HassEntityState, HomeAssistant } from "../src/types";
+
+/** As PyLoxone 0.17.0 gives a presence block. */
+const sensor = (state: string, attributes: Record<string, unknown> = {}): HassEntityState => ({
+  entity_id: "binary_sensor.living_room",
+  state,
+  attributes: { device_type: "presence", device_class: "presence", state_uuid: "uuid", ...attributes },
+  last_changed: "2026-12-30T12:38:00+00:00",
+  last_updated: "2026-12-30T12:38:00+00:00",
+});
+const hass = (platform = "loxone", services: HomeAssistant["services"] = { loxone: { event_websocket_command: {} } }): HomeAssistant => ({
+  states: {},
+  entities: { "binary_sensor.living_room": { entity_id: "binary_sensor.living_room", platform } },
+  devices: {},
+  services,
+});
+
+describe("presence", () => {
+  it("is active or not, since the last change", () => {
+    const on = presenceView(hass(), sensor("on"));
+    expect([on.active, on.status, on.since?.toISOString()]).toEqual([true, "pr_active", "2026-12-30T12:38:00.000Z"]);
+    expect(presenceView(hass(), sensor("off")).status).toBe("pr_inactive");
+  });
+
+  it("says nothing of its own while the state is not known", () => {
+    for (const state of ["unknown", "unavailable"]) {
+      const view = presenceView(hass(), sensor(state));
+      expect([view.status, view.since, view.canCommand]).toEqual([null, null, false]);
+    }
+  });
+
+  it("takes commands only as a Loxone block, with the service for them", () => {
+    expect(presenceView(hass(), sensor("on")).canCommand).toBe(true);
+    expect(presenceView(hass("hue"), sensor("on")).canCommand).toBe(false);
+    expect(presenceView(hass("loxone", {}), sensor("on")).canCommand).toBe(false);
+    // The presence of a ventilation unit.
+    expect(presenceView(hass(), sensor("on", { state_uuid: undefined })).canCommand).toBe(false);
+  });
+
+  it("is also a sensor of another integration", () => {
+    expect(isPresence(sensor("on", { device_type: undefined, device_class: "motion" }))).toBe(true);
+    expect(isPresence(sensor("on", { device_type: "smoke", device_class: "smoke" }))).toBe(false);
+  });
+});
+
+describe("the commands", () => {
+  const id = "binary_sensor.living_room";
+  const sent = (value: string) => ({ domain: "loxone", service: "event_websocket_command", data: { device: id, value } });
+
+  it("hold presence on or off for the seconds until the end", () => {
+    const now = new Date(2026, 11, 30, 20, 0);
+    const end = new Date(2026, 11, 30, 21, 30);
+    expect(holdCall(id, "on", end, now)).toEqual(sent("presence/5400"));
+    expect(holdCall(id, "off", end, now)).toEqual(sent("deactivate/5400"));
+    expect(holdCall(id, "off", now, now)).toBeNull();
+    expect(holdCall(id, "on", new Date(""), now)).toBeNull();
+  });
+
+  it("end presence without keeping it off", () => {
+    expect(endCall(id)).toEqual(sent("deactivate/1"));
+  });
+});
