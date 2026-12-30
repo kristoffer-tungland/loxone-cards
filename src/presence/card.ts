@@ -186,7 +186,7 @@ export class LoxonePresenceCard extends LitElement {
           </button>
           <div class="main" role="status">${this._status(stateObj, view)}</div>
           <div class="list">
-            ${view.locked !== null
+            ${view.locked !== null || view.lockedUntil
               ? html`<div class="banner">
                   <ha-icon icon="mdi:lock"></ha-icon>
                   <span>${this._lock(view)}</span>
@@ -304,8 +304,8 @@ export class LoxonePresenceCard extends LitElement {
     const icon = renderPresenceIcon(view.active, stateObj, this.hass);
     // The reason is on the full card.
     const mark =
-      view.locked !== null
-        ? html`<ha-icon class="mark" icon="mdi:lock" title=${this._t("bl_locked")}></ha-icon>`
+      view.locked !== null || view.lockedUntil
+        ? html`<ha-icon class="mark" icon="mdi:lock" title=${this._lock(view)}></ha-icon>`
         : nothing;
     return html`
       <ha-card

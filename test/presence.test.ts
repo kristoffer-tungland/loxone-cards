@@ -63,7 +63,9 @@ describe("presence", () => {
     expect([off.lockedUntil?.toISOString(), off.activeUntil]).toEqual([later, null]);
     expect(presenceView(newer, sensor("on", { active_until: later })).activeUntil?.toISOString()).toBe(later);
     expect(presenceView(newer, sensor("on", { active_until: "2026-01-01T00:00:00+00:00" })).activeUntil).toBeNull();
-    expect(presenceView(newer, sensor("off", { locked: false, locked_until: later })).lockedUntil).toBeNull();
+    // A deactivation has an end without the block being locked.
+    expect(presenceView(newer, sensor("off", { locked: false, locked_until: later })).lockedUntil?.toISOString()).toBe(later);
+    expect(presenceView(newer, sensor("on", { locked: false, locked_until: later })).lockedUntil).toBeNull();
   });
 
   it("is also a sensor of another integration", () => {
