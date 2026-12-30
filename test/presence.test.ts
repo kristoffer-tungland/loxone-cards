@@ -57,6 +57,15 @@ describe("presence", () => {
     expect([view.locked, view.overrun, view.canCommand, view.canSetOverrun]).toEqual(["", 900, true, true]);
   });
 
+  it("tells the end of a deactivation and an activation, while it is to come", () => {
+    const later = new Date(Date.now() + 3_600_000).toISOString();
+    const off = presenceView(newer, sensor("off", { locked: true, locked_until: later, active_until: later }));
+    expect([off.lockedUntil?.toISOString(), off.activeUntil]).toEqual([later, null]);
+    expect(presenceView(newer, sensor("on", { active_until: later })).activeUntil?.toISOString()).toBe(later);
+    expect(presenceView(newer, sensor("on", { active_until: "2026-01-01T00:00:00+00:00" })).activeUntil).toBeNull();
+    expect(presenceView(newer, sensor("off", { locked: false, locked_until: later })).lockedUntil).toBeNull();
+  });
+
   it("is also a sensor of another integration", () => {
     expect(isPresence(sensor("on", { device_type: undefined, device_class: "motion" }))).toBe(true);
     expect(isPresence(sensor("on", { device_type: "smoke", device_class: "smoke" }))).toBe(false);

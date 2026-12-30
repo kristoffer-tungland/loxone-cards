@@ -262,7 +262,7 @@ For Loxone's presence block (`PresenceDetector`), as in the Loxone app: whether 
 - **Deactivate until** keeps presence off until a time of your choice, and **Activate until** keeps it on.
 - **End presence** ends it now. The next movement starts it again.
 - **Stays on after movement** shows Loxone's overrun time; a tap offers other times. This, whether the block is locked and why, and the exact start of the presence need a PyLoxone with the presence attributes and actions. Without them the time is that of the last change Home Assistant has seen, which starts again when Home Assistant restarts.
-- The card does not show until when presence is deactivated: Loxone has no value for it.
+- **Deactivated until** and **Active until** show when it ends, with the same PyLoxone.
 - Presence, occupancy and motion sensors of other integrations work too, without the buttons and the activity log.
 
 ```yaml

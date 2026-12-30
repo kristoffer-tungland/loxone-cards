@@ -157,6 +157,8 @@ const presence = (minutes: number | null) => ({
   overrun_time: 900,
 });
 
+const after = (data: Data) => new Date(Date.now() + (data.duration as { seconds: number }).seconds * 1000).toISOString();
+
 const STATE_NAMES: Record<string, string> = {
   on: "On",
   off: "Off",
@@ -721,8 +723,12 @@ export class House {
         return;
       case "binary_sensor":
         if (service === "set_presence_overrun_time") this.set(id, state, { overrun_time: (data.duration as { seconds: number }).seconds });
-        else if (service === "activate_presence") this.set(id, "on", { active_since: new Date().toISOString() });
-        else this.set(id, "off", { active_since: null });
+        else if (service === "activate_presence") this.set(id, "on", { active_since: new Date().toISOString(), active_until: after(data), locked: false, locked_until: null });
+        else {
+          // A second only ends the presence.
+          const until = (data.duration as { seconds: number }).seconds > 1 ? after(data) : null;
+          this.set(id, "off", { active_since: null, active_until: null, locked: until !== null, locked_until: until });
+        }
         return;
       case "cover": {
         const now = Number(a.current_position);

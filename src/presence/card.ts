@@ -189,7 +189,7 @@ export class LoxonePresenceCard extends LitElement {
             ${view.locked !== null
               ? html`<div class="banner">
                   <ha-icon icon="mdi:lock"></ha-icon>
-                  <span>${view.locked ? this._t("bl_locked_by", { reason: view.locked }) : this._t("bl_locked")}</span>
+                  <span>${this._lock(view)}</span>
                 </div>`
               : nothing}
             ${controls ? this._renderControls(id, view) : nothing}
@@ -199,6 +199,12 @@ export class LoxonePresenceCard extends LitElement {
                   <span class="time">${formatUntil(this.hass, view.since)}</span>
                 </button>`
               : nothing}
+            ${view.activeUntil
+              ? html`<div class="since plain">
+                  <span>${this._t("pr_active_until")}</span>
+                  <span class="time">${formatUntil(this.hass, view.activeUntil)}</span>
+                </div>`
+              : nothing}
             ${view.overrun !== null ? this._renderOverrun(id, view.overrun, controls && view.canSetOverrun) : nothing}
           </div>
         </div>
@@ -206,6 +212,11 @@ export class LoxonePresenceCard extends LitElement {
       </ha-card>
       ${this.log.template()}
     `;
+  }
+
+  private _lock(view: PresenceView): string {
+    if (view.lockedUntil) return this._t("pr_deactivated_until", { time: formatUntil(this.hass, view.lockedUntil) });
+    return view.locked ? this._t("bl_locked_by", { reason: view.locked }) : this._t("bl_locked");
   }
 
   /** How long presence lasts after the last movement; a tap offers other times. */

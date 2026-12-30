@@ -38,10 +38,19 @@ export interface PresenceView {
   since: Date | null;
   /** The reason ("" without one) while the block is locked, else null. */
   locked: string | null;
+  /** The end of a deactivation, and of an activation, when Loxone tells. */
+  lockedUntil: Date | null;
+  activeUntil: Date | null;
   /** Seconds that presence lasts after the last movement; null when not known. */
   overrun: number | null;
   canCommand: boolean;
   canSetOverrun: boolean;
+}
+
+/** A time that is still to come. */
+function future(value: unknown): Date | null {
+  const time = typeof value === "string" ? Date.parse(value) : NaN;
+  return time > Date.now() ? new Date(time) : null;
 }
 
 export function presenceView(hass: HomeAssistant, stateObj: HassEntityState): PresenceView {
@@ -57,6 +66,8 @@ export function presenceView(hass: HomeAssistant, stateObj: HassEntityState): Pr
     status: available ? (active ? "pr_active" : "pr_inactive") : null,
     since: available && Number.isFinite(changed) ? new Date(changed) : null,
     locked: available && a.locked === true ? String(a.locked_reason ?? "") : null,
+    lockedUntil: available && a.locked === true ? future(a.locked_until) : null,
+    activeUntil: available && active ? future(a.active_until) : null,
     overrun: available && typeof a.overrun_time === "number" && a.overrun_time > 0 ? a.overrun_time : null,
     canCommand: block && Boolean(hass.services?.loxone?.deactivate_presence ?? hass.services?.loxone?.event_websocket_command),
     canSetOverrun: block && Boolean(hass.services?.loxone?.set_presence_overrun_time),
