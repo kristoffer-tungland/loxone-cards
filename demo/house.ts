@@ -95,7 +95,7 @@ const SERVICES: HomeAssistant["services"] = {
       "set_temperature_mode", "set_fixed_setpoint", "return_to_schedule", "set_temperature_setting", "set_operating_mode", "set_schedule", "set_schedule_modes",
       "step_cover", "quick_shade", "enable_sun_automation", "disable_sun_automation",
       "add_mood", "remove_mood", "create_mood", "save_mood", "rename_mood", "delete_mood", "move_mood",
-      "set_presence_detection", "get_control_history", "event_websocket_command",
+      "set_presence_detection", "get_control_history", "activate_presence", "deactivate_presence", "set_presence_overrun_time",
     ].map((action) => [action, {}]),
   ),
 };
@@ -148,6 +148,14 @@ const PAST: Record<string, Past[]> = {
     [4.5, "Switched on", "Anna (app)"],
   ],
 };
+
+/** The attributes of a presence block, active since so many minutes. */
+const presence = (minutes: number | null) => ({
+  active_since: minutes === null ? null : new Date(Date.now() - minutes * 60_000).toISOString(),
+  locked: false,
+  locked_reason: null,
+  overrun_time: 900,
+});
 
 const STATE_NAMES: Record<string, string> = {
   on: "On",
@@ -249,6 +257,10 @@ export class House {
 
   setRoomSituation(climate: string, reason: string): void {
     this.set(climate.replace("climate.", "sensor.") + "_override_reason", reason);
+  }
+
+  setPresence(id: string, attributes: Attributes): void {
+    this.set(id, this.states[id].state, attributes);
   }
 
   setBlind(cover: string, attributes: Attributes): void {
@@ -372,8 +384,8 @@ export class House {
     this.add("cover.garage_door", "closed", { friendly_name: "Garage door", device_type: "Gate", device_class: "garage", supported_features: 11, current_position: 0 }, { area_id: "garage" });
     this.add("cover.driveway_gate", "open", { friendly_name: "Driveway gate", device_type: "Gate", device_class: "gate", supported_features: 11, current_position: 100 });
     this.add("cover.barn_door", "open", { friendly_name: "Barn door", device_type: "Gate", device_class: "door", supported_features: 11, current_position: 40 });
-    this.add("binary_sensor.living_room_presence", "on", { friendly_name: "Living room", device_type: "presence", device_class: "presence", state_uuid: "living" }, { area_id: "living_room" });
-    this.add("binary_sensor.hallway_presence", "off", { friendly_name: "Hallway", device_type: "presence", device_class: "presence", state_uuid: "hallway" }, { area_id: "hallway" });
+    this.add("binary_sensor.living_room_presence", "on", { friendly_name: "Living room", device_type: "presence", device_class: "presence", state_uuid: "living", ...presence(12) }, { area_id: "living_room" });
+    this.add("binary_sensor.hallway_presence", "off", { friendly_name: "Hallway", device_type: "presence", device_class: "presence", state_uuid: "hallway", ...presence(null) }, { area_id: "hallway" });
     this.add("cover.living_room_blinds", "open", { friendly_name: "Blinds", device_type: "Jalousie", device_class: "blind", supported_features: 191 | 1024 | 2048, current_position: 30, current_tilt_position: 60, auto_state: "on", automatic_text: "" }, { area_id: "living_room" });
     this.add("cover.bedroom_shutter", "open", { friendly_name: "Roller blind", device_type: "Jalousie", device_class: "shutter", supported_features: 15 | 1024, current_position: 19, auto_state: "off", automatic_text: "" }, { area_id: "bedroom" });
     this.add("cover.living_room_curtain", "open", { friendly_name: "Curtain", device_type: "Jalousie", device_class: "curtain", supported_features: 15, current_position: 60 }, { area_id: "living_room" });
@@ -672,11 +684,6 @@ export class House {
     // A real house answers after a moment.
     await new Promise((resolve) => window.setTimeout(resolve, 120));
     if (service === "get_control_history") return { response: { entries: this.activity(String(data.device)) } };
-    if (service === "event_websocket_command") {
-      const id = String(data.device);
-      this.set(id, String(data.value).startsWith("presence/") ? "on" : "off");
-      return undefined;
-    }
     for (const id of ids) {
       const words = service.replace(/_/g, " ");
       (this.done[id] ??= []).push({ ts: Math.floor(Date.now() / 1000), what: words.charAt(0).toUpperCase() + words.slice(1), trigger: "Demo (Home Assistant)", impacts: [] });
@@ -711,6 +718,11 @@ export class House {
         this.applyRoomMode(id, service, data);
         if (service === "turn_on" || service === "turn_off") this.set(id, service === "turn_on" ? "auto" : "off", {});
         this.simulateClimate(id);
+        return;
+      case "binary_sensor":
+        if (service === "set_presence_overrun_time") this.set(id, state, { overrun_time: (data.duration as { seconds: number }).seconds });
+        else if (service === "activate_presence") this.set(id, "on", { active_since: new Date().toISOString() });
+        else this.set(id, "off", { active_since: null });
         return;
       case "cover": {
         const now = Number(a.current_position);

@@ -514,6 +514,10 @@ export const PLAYGROUNDS: Playground[] = [
       { label: "Tile", config: { type: PRESENCE, entity: "binary_sensor.living_room_presence", layout: "tile" } },
       { label: "Row", config: { type: PRESENCE, entity: "binary_sensor.living_room_presence", layout: "row" } },
     ],
+    situations: [
+      { label: "Locked", run: (house, config) => house.setPresence(String(config.entity), { locked: true, locked_reason: "Alarm" }) },
+      { label: "Not locked", run: (house, config) => house.setPresence(String(config.entity), { locked: false, locked_reason: null }) },
+    ],
   },
 ];
 

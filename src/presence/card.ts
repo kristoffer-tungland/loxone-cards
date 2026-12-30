@@ -5,17 +5,20 @@ import { ActivityLog, activityLogStyles } from "../activity-log/log";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { domainOf, formatState, type ServiceCall } from "../control/model";
 import { GridSnapper } from "../grid";
-import { formatTime, formatUntil, localize, type StringKey } from "../localize";
+import { formatMinutes, formatTime, formatUntil, localize, type StringKey } from "../localize";
 import { composeName, type NameConfig } from "../name";
 import { Pager, pagerStyles } from "../pager";
 import { defaultEnd, toLocalInput, tomorrowAt } from "../room-controller/model";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import { presenceIconStyles, renderPresenceIcon } from "./icon";
-import { endCall, holdCall, isPresence, isPresenceBlock, presenceView, type Hold, type PresenceView } from "./model";
+import { endCall, holdCall, isPresence, isPresenceBlock, overrunCall, presenceView, type Hold, type PresenceView } from "./model";
 
 export const PR_CARD_TAG = "loxone-presence-card";
 export const PR_EDITOR_TAG = "loxone-presence-card-editor";
+
+/** The choices for the overrun time, in minutes. */
+const OVERRUN = [1, 5, 10, 15, 30, 60];
 
 export interface PresenceCardConfig extends LovelaceCardConfig {
   entity?: string;
@@ -36,6 +39,7 @@ export class LoxonePresenceCard extends LitElement {
     layout: { attribute: false },
     _config: { state: true },
     _draft: { state: true },
+    _overrun: { state: true },
   };
 
   hass?: HomeAssistant;
@@ -44,10 +48,12 @@ export class LoxonePresenceCard extends LitElement {
   private _config?: PresenceCardConfig;
   /** The open "until": for on or off, with the value of the date and time field. */
   private _draft: { hold: Hold; end: string; invalid: boolean } | null = null;
+  /** The choices for the overrun time are open. */
+  private _overrun = false;
   readonly log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
   private _grid = new GridSnapper(this);
   private _full = new FullCard(this);
-  private _pager = new Pager(this, { card: "ha-card.full", body: ".full-body", items: ".button, .panel, .since" });
+  private _pager = new Pager(this, { card: "ha-card.full", body: ".full-body", items: ".banner, .button, .panel, .since" });
 
   constructor() {
     super();
@@ -70,6 +76,7 @@ export class LoxonePresenceCard extends LitElement {
       throw new Error("'entity' must be a binary_sensor entity");
     }
     this._draft = null;
+    this._overrun = false;
     this._config = { layout: "full", ...config };
   }
 
@@ -132,7 +139,7 @@ export class LoxonePresenceCard extends LitElement {
   private _send(id: string): void {
     const draft = this._draft!;
     // An emptied field has no valid date.
-    const call = holdCall(id, draft.hold, new Date(draft.end));
+    const call = holdCall(this.hass!, id, draft.hold, new Date(draft.end));
     this._draft = call ? null : { ...draft, invalid: true };
     if (call) this._call(call);
   }
@@ -179,6 +186,12 @@ export class LoxonePresenceCard extends LitElement {
           </button>
           <div class="main" role="status">${this._status(stateObj, view)}</div>
           <div class="list">
+            ${view.locked !== null
+              ? html`<div class="banner">
+                  <ha-icon icon="mdi:lock"></ha-icon>
+                  <span>${view.locked ? this._t("bl_locked_by", { reason: view.locked }) : this._t("bl_locked")}</span>
+                </div>`
+              : nothing}
             ${controls ? this._renderControls(id, view) : nothing}
             ${view.since
               ? html`<button class="since" @click=${this._moreInfo}>
@@ -186,6 +199,7 @@ export class LoxonePresenceCard extends LitElement {
                   <span class="time">${formatUntil(this.hass, view.since)}</span>
                 </button>`
               : nothing}
+            ${view.overrun !== null ? this._renderOverrun(id, view.overrun, controls && view.canSetOverrun) : nothing}
           </div>
         </div>
         ${this._pager.template()}
@@ -194,11 +208,39 @@ export class LoxonePresenceCard extends LitElement {
     `;
   }
 
+  /** How long presence lasts after the last movement; a tap offers other times. */
+  private _renderOverrun(id: string, seconds: number, canSet: boolean) {
+    const time = seconds < 60 ? `${Math.round(seconds)} s` : formatMinutes(this.hass, Math.round(seconds / 60));
+    const row = html`<span>${this._t("pr_overrun")}</span><span class="time">${time}</span>`;
+    if (!canSet) return html`<div class="since plain">${row}</div>`;
+    return html`<button class="since" aria-expanded=${this._overrun ? "true" : "false"} @click=${() => (this._overrun = !this._overrun)}>
+        ${row}
+      </button>
+      ${this._overrun
+        ? html`<div class="panel">
+            <div class="chips">
+              ${OVERRUN.map(
+                (minutes) => html`<button
+                  class="chip ${minutes * 60 === seconds ? "current" : ""}"
+                  aria-pressed=${minutes * 60 === seconds ? "true" : "false"}
+                  @click=${() => {
+                    this._overrun = false;
+                    if (minutes * 60 !== seconds) this._call(overrunCall(id, minutes * 60));
+                  }}
+                >
+                  ${formatMinutes(this.hass, minutes)}
+                </button>`,
+              )}
+            </div>
+          </div>`
+        : nothing}`;
+  }
+
   private _renderControls(id: string, view: PresenceView) {
     return html`
       ${view.active ? nothing : this._renderUntil(id, "on")} ${this._renderUntil(id, "off")}
       ${view.active
-        ? html`<button class="button" @click=${() => this._call(endCall(id))}>
+        ? html`<button class="button" @click=${() => this._call(endCall(this.hass!, id))}>
             <span class="caption">${this._t("pr_end")}</span>
           </button>`
         : nothing}
@@ -249,6 +291,11 @@ export class LoxonePresenceCard extends LitElement {
   private _renderSmall(stateObj: HassEntityState, view: PresenceView, name: string, layout: "tile" | "row") {
     const status = this._status(stateObj, view);
     const icon = renderPresenceIcon(view.active, stateObj, this.hass);
+    // The reason is on the full card.
+    const mark =
+      view.locked !== null
+        ? html`<ha-icon class="mark" icon="mdi:lock" title=${this._t("bl_locked")}></ha-icon>`
+        : nothing;
     return html`
       <ha-card
         class="${layout} ${view.available ? "" : "unavailable"}"
@@ -261,13 +308,14 @@ export class LoxonePresenceCard extends LitElement {
         }}
       >
         ${layout === "tile"
-          ? html`<div class="head">${icon}<span class="small">${name}</span></div>
+          ? html`<div class="head">${icon}<span class="corner">${mark}<span class="small">${name}</span></span></div>
               <span class="main">${status}</span>`
           : html`${icon}
               <div class="text">
                 <span class="small">${name}</span>
                 <span class="main">${status}</span>
-              </div>`}
+              </div>
+              ${mark}`}
       </ha-card>
       ${this._full.template()}
     `;
@@ -422,6 +470,36 @@ export class LoxonePresenceCard extends LitElement {
         border-radius: 10px;
         background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
       }
+      .since.plain {
+        cursor: default;
+      }
+      .chip.current {
+        background: color-mix(in srgb, var(--lx-presence) 30%, transparent);
+      }
+      .banner {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        border-radius: 10px;
+        background: color-mix(in srgb, var(--lx-critical) 18%, transparent);
+        font-size: 0.9em;
+        --mdc-icon-size: 18px;
+      }
+      .banner ha-icon {
+        color: var(--lx-critical);
+      }
+      .mark {
+        flex: none;
+        --mdc-icon-size: 16px;
+        color: var(--lx-critical);
+      }
+      .corner {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+      }
       .since .time {
         color: var(--secondary-text-color);
         font-variant-numeric: tabular-nums;
@@ -555,6 +633,7 @@ export class LoxonePresenceCard extends LitElement {
     rowSizeStyles,
     css`
       /* The smallest row shows the name; the icon's colour tells the state. */
+      :host([row-size="xs"]) .row .mark,
       :host([row-size="xs"]) .row .main {
         display: none;
       }

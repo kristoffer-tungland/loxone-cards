@@ -34,42 +34,65 @@ export interface PresenceView {
   available: boolean;
   active: boolean;
   status: StringKey | null;
-  /** The last change Home Assistant knows of. */
+  /** Loxone's own start of the presence, else the last change Home Assistant knows of. */
   since: Date | null;
+  /** The reason ("" without one) while the block is locked, else null. */
+  locked: string | null;
+  /** Seconds that presence lasts after the last movement; null when not known. */
+  overrun: number | null;
   canCommand: boolean;
+  canSetOverrun: boolean;
 }
 
 export function presenceView(hass: HomeAssistant, stateObj: HassEntityState): PresenceView {
   const available = isAvailable(stateObj);
   const active = stateObj.state === "on";
-  const changed = Date.parse(stateObj.last_changed);
+  const a = stateObj.attributes;
+  const started = active ? Date.parse(String(a.active_since ?? "")) : NaN;
+  const changed = Number.isFinite(started) ? started : Date.parse(stateObj.last_changed);
+  const block = available && isPresenceBlock(hass, stateObj);
   return {
     available,
     active,
     status: available ? (active ? "pr_active" : "pr_inactive") : null,
     since: available && Number.isFinite(changed) ? new Date(changed) : null,
-    canCommand: available && isPresenceBlock(hass, stateObj) && Boolean(hass.services?.loxone?.event_websocket_command),
+    locked: available && a.locked === true ? String(a.locked_reason ?? "") : null,
+    overrun: available && typeof a.overrun_time === "number" && a.overrun_time > 0 ? a.overrun_time : null,
+    canCommand: block && Boolean(hass.services?.loxone?.deactivate_presence ?? hass.services?.loxone?.event_websocket_command),
+    canSetOverrun: block && Boolean(hass.services?.loxone?.set_presence_overrun_time),
   };
 }
-
-const command = (device: string, value: string): ServiceCall => ({
-  domain: "loxone",
-  service: "event_websocket_command",
-  data: { device, value },
-});
 
 /** What a time is chosen for: presence on or off until then. */
 export type Hold = "on" | "off";
 
 /**
- * Presence on or off for a duration, as Loxone's structure file describes
- * `presence/{value}` and `deactivate/{value}`. It names no unit; its other
- * durations are in seconds. Null when `end` has passed.
+ * Presence on or off for some seconds. A PyLoxone without actions for it gets
+ * Loxone's own `presence/{value}` and `deactivate/{value}`; the structure file
+ * names no unit, and its other durations are in seconds.
  */
-export function holdCall(id: string, hold: Hold, end: Date, now = new Date()): ServiceCall | null {
+function hold(hass: HomeAssistant, id: string, to: Hold, seconds: number): ServiceCall {
+  const service = to === "on" ? "activate_presence" : "deactivate_presence";
+  return hass.services?.loxone?.[service]
+    ? { domain: "loxone", service, data: { entity_id: id, duration: { seconds } } }
+    : {
+        domain: "loxone",
+        service: "event_websocket_command",
+        data: { device: id, value: `${to === "on" ? "presence" : "deactivate"}/${seconds}` },
+      };
+}
+
+/** Null when `end` has passed. */
+export function holdCall(hass: HomeAssistant, id: string, to: Hold, end: Date, now = new Date()): ServiceCall | null {
   const seconds = Math.round((end.getTime() - now.getTime()) / 1000);
-  return seconds > 0 ? command(id, `${hold === "on" ? "presence" : "deactivate"}/${seconds}`) : null;
+  return seconds > 0 ? hold(hass, id, to, seconds) : null;
 }
 
 /** Off for a moment only: there is no command of its own, and the next movement starts presence again. */
-export const endCall = (id: string): ServiceCall => command(id, "deactivate/1");
+export const endCall = (hass: HomeAssistant, id: string): ServiceCall => hold(hass, id, "off", 1);
+
+export const overrunCall = (id: string, seconds: number): ServiceCall => ({
+  domain: "loxone",
+  service: "set_presence_overrun_time",
+  data: { entity_id: id, duration: { seconds } },
+});
