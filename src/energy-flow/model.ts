@@ -214,7 +214,9 @@ export function stubFlow(hass: HomeAssistant): Pick<EnergyFlowConfig, "grid" | "
     )
     .map((state) => state.entity_id)
     .sort();
-  const grid = power.find((id) => /grid|nett|total/i.test(String(hass.states[id].attributes.friendly_name ?? id)));
+  // The Miniserver names its blocks in the language of the house.
+  const isGrid = /grid|nett|netz(?!werk)|síť|total|gesamt|celkem/i;
+  const grid = power.find((id) => isGrid.test(String(hass.states[id].attributes.friendly_name ?? id)));
   if (!grid) return {};
-  return { grid, nodes: power.filter((id) => id !== grid && !/grid|nett|total/i.test(id)).slice(0, 5) };
+  return { grid, nodes: power.filter((id) => id !== grid && !isGrid.test(id)).slice(0, 5) };
 }

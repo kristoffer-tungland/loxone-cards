@@ -521,7 +521,9 @@ hold_action:
 
 ## Language
 
-All cards, their editors and the card picker are in **English and Norwegian** (bokmål). They follow the language of your Home Assistant user profile; there is nothing to set on a card. Any other language shows English. Names that come from Loxone or Home Assistant, such as moods, rooms and entries in the activity log, are shown as they are there.
+All cards, their editors and the card picker are in **English, Norwegian** (bokmål), **German and Czech**. They follow the language of your Home Assistant user profile; there is nothing to set on a card. Any other language shows English. Names that come from Loxone or Home Assistant, such as moods, rooms and entries in the activity log, are shown as they are there.
+
+The texts are in [`src/translations`](src/translations), one file per language and one line per text. To correct one, change it there. The demo page shows the cards in a language with `?lang=de` after the address (`nb`, `de` or `cs`).
 
 ## Sizes in the sections grid
 
@@ -548,4 +550,4 @@ Copy `dist/pyloxone-cards.js` to `config/www/` of a test instance and add it as 
 
 ## License
 
-MIT
+MIT. The German and Czech texts build on those of [PyLoxone-Ui](https://github.com/JoDehli/PyLoxone-Ui) by JoDehli, under the [Apache License 2.0](LICENSES/Apache-2.0.txt).
