@@ -270,8 +270,8 @@ For Loxone's presence block (`PresenceDetector`), as in the Loxone app: whether 
 
 - **Deactivate until** keeps presence off until a time of your choice, and **Activate until** keeps it on.
 - **End presence** ends it now. The next movement starts it again.
-- **Stays on after movement** shows Loxone's overrun time; a tap offers other times. This, whether the block is locked and why, and the exact start of the presence need a PyLoxone with the presence attributes and actions. Without them the time is that of the last change Home Assistant has seen, which starts again when Home Assistant restarts.
-- **Deactivated until** and **Active until** show when it ends, with the same PyLoxone.
+- **Stays on after movement** shows Loxone's overrun time; a tap offers other times. This, whether the block is locked and why, and the exact start of the presence need PyLoxone 0.18.0 or newer. Without them the time is that of the last change Home Assistant has seen, which starts again when Home Assistant restarts.
+- **Deactivated until** and **Active until** show when it ends, also with PyLoxone 0.18.0 or newer.
 - Presence, occupancy and motion sensors of other integrations work too, without the buttons and the activity log.
 
 ```yaml
@@ -299,7 +299,7 @@ For Loxone's schedule block (`Daytimer`), as in the Loxone app: what it does now
 - **Periods** opens a calendar with a column for every operating mode and weekday. The three lines in the header show the same as a list, one day or mode at a time, with a bin that puts a red minus on every period, to delete them one by one or all at once. A tap on the day bar opens the calendar too.
 - Tap a period to change or delete it, a gap or the **+** for a new one. Hold a period in the calendar to drag it to another time or day, or drag one of its ends, and press **Save**. The cogwheel has the operating modes in use and their priority.
 
-Needs a PyLoxone with the schedule block ([JoDehli/PyLoxone#561](https://github.com/JoDehli/PyLoxone/pull/561), not in 0.17.0). To change periods, the Loxone user may need the right to change operating times.
+Needs PyLoxone 0.18.0 or newer, which has the schedule block. To change periods, the Loxone user may need the right to change operating times.
 
 ```yaml
 type: custom:loxone-schedule-card
@@ -356,7 +356,7 @@ As Loxone's Energy Flow Monitor draws it:
 - Tile and row layouts as Loxone's favourite: the grid's power with an arrow for import or export, then the home, solar and battery.
 - Tap a circle for Home Assistant's history dialog.
 
-PyLoxone doesn't expose the Energy Flow Monitor itself, so the card is built from power sensors: Loxone meters, or any other sensor in W or kW. Consumers are named after their device ("Meter TV" → "TV", without the prefix they share).
+The card does not read Loxone's Energy Flow Monitor yet, which PyLoxone has since 0.18.0. It is built from power sensors: Loxone meters, or any other sensor in W or kW. Consumers are named after their device ("Meter TV" → "TV", without the prefix they share).
 
 ```yaml
 type: custom:loxone-energy-flow-card

@@ -8,7 +8,7 @@ PyLoxone Cards (called Loxone Cards until 0.19.0) are Home Assistant dashboard c
 
 Agreed with JoDehli, who maintains PyLoxone, in [discussion #645](https://github.com/JoDehli/PyLoxone/discussions/645):
 
-- **This repository has the user interface.** It is to take over from [PyLoxone-Ui](https://github.com/JoDehli/PyLoxone-Ui).
+- **This repository has the user interface.** It is to replace [PyLoxone-Ui](https://github.com/JoDehli/PyLoxone-Ui) step by step, as the [release notes of PyLoxone 0.18.0](https://github.com/JoDehli/PyLoxone/releases/tag/0.18.0) tell its users.
 - **The cards belong to PyLoxone and need it.** They are not an official Loxone product: do not write or design anything that suggests so.
 - **PyLoxone has the connection to Loxone**, and JoDehli alone decides what goes into it.
 - **Issue first.** When a card needs something PyLoxone lacks, draft an issue for PyLoxone that says what the card needs and why. Do not start on a pull request there before JoDehli has answered how it fits in.
@@ -33,7 +33,7 @@ Do not copy these or build on them. Remove a line when it is fixed.
 | Where | Now | Wanted |
 |---|---|---|
 | `src/schedule/model.ts`, `modesCall` | Sends raw `modeslist/…` for the operating modes of the schedule block | An action in PyLoxone, issue first |
-| `src/presence/model.ts`, `hold` | Falls back to raw `presence/…` and `deactivate/…` | Only `loxone.activate_presence` and `loxone.deactivate_presence`, which are in PyLoxone's `master` (after 0.17.0) |
+| `src/presence/model.ts`, `hold` | Falls back to raw `presence/…` and `deactivate/…` | Only `loxone.activate_presence` and `loxone.deactivate_presence`, in PyLoxone 0.18.0 and newer |
 | `src/energy-flow` | Power sensors chosen in the options | Loxone's Energy Flow Monitor: its `sensor` and `loxone.get_energy_flow`; own sensors stay possible |
 | `src/light-controller/model.ts`, `findCircuits` | Finds the circuits as separate light entities | The `circuits` attribute of the light controller, with `loxone.set_circuit` |
 
@@ -76,7 +76,7 @@ The code belongs to Loxone. **Only look things up in it:** never copy it, commit
 
 Follow its own [CONTRIBUTING.md](https://github.com/JoDehli/PyLoxone/blob/master/CONTRIBUTING.md), [AGENTS.md](https://github.com/JoDehli/PyLoxone/blob/master/AGENTS.md) and [#641](https://github.com/JoDehli/PyLoxone/issues/641), read fresh from `master`, since a fork may be old. In short: one topic per pull request, existing unique IDs never change, tests and docs in the same change, and say what was tested on a real Miniserver and what was not. Audio belongs in a separate integration.
 
-Which actions and attributes exist: [services.yaml](https://github.com/JoDehli/PyLoxone/blob/master/custom_components/loxone/services.yaml) and [implemented control types](https://github.com/JoDehli/PyLoxone/blob/master/site-docs/developer/implemented-control-types.md). `master` can be ahead of the latest release, so write in the README which version a feature needs.
+Which actions and attributes exist: [services.yaml](https://github.com/JoDehli/PyLoxone/blob/master/custom_components/loxone/services.yaml) and [implemented control types](https://github.com/JoDehli/PyLoxone/blob/master/site-docs/developer/implemented-control-types.md). `master` can be ahead of the latest release, so write in the README which version a feature needs. PyLoxone 0.18.0 (31 December 2026) added the schedule block, the presence actions, the energy flow monitor, the smoke alarm's level and causes, and the alarm clock.
 
 ## Commands
 
