@@ -16,6 +16,7 @@ import { renderSlider, sliderStyles } from "../light-controller/slider";
 import { renderSwitch, switchStyles } from "../light-controller/switch";
 import { localize, type StringKey } from "../localize";
 import { composeName, namePart, type NameConfig } from "../name";
+import { iconStyles } from "../icon-size";
 import { RowSize, TapHold, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import {
@@ -661,8 +662,6 @@ export class LoxoneControlCard extends LitElement {
         opacity: 0.5;
       }
       .icon {
-        flex: none;
-        --mdc-icon-size: 26px;
         color: var(--secondary-text-color);
         transition:
           color 0.2s ease,
@@ -760,7 +759,7 @@ export class LoxoneControlCard extends LitElement {
         align-items: flex-start;
         justify-content: space-between;
         gap: 8px;
-        min-height: 26px;
+        min-height: var(--lx-icon);
         flex: none;
       }
       /* The dropdown beside the status, as the light card's mood button. */
@@ -853,6 +852,7 @@ export class LoxoneControlCard extends LitElement {
       }
     `,
     rowSizeStyles,
+    iconStyles,
     css`
       /* The smallest row shows one line. */
       :host([row-size="xs"]) .row.by-name .small + .main,

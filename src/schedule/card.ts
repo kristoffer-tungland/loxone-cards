@@ -14,6 +14,7 @@ import { DAY_MINUTES, type Entry } from "../room-controller/schedule";
 import { editableDays, type DayData, type EntryEdit } from "../room-controller/schedule-edit";
 import "../room-controller/schedule-modes";
 import { clock, dayName, type CalendarPosition } from "../room-controller/schedule-view";
+import { iconStyles } from "../icon-size";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import { BLOCK_CALENDAR_TAG, type LoxoneScheduleCalendar } from "./calendar";
@@ -436,7 +437,7 @@ export class LoxoneScheduleCard extends LitElement {
             ${this.log.button(name)}
           </div>
           ${stateObj.attributes.room ? html`<div class="small room">${stateObj.attributes.room}</div>` : nothing}
-          <button class="picture" aria-label=${name} @click=${this._moreInfo}>
+          <button class="picture round" aria-label=${name} @click=${this._moreInfo}>
             ${this._icon(stateObj, view.on)}
             ${badge ? html`<span class="badge"><ha-icon icon=${badge}></ha-icon></span>` : nothing}
           </button>
@@ -642,8 +643,6 @@ export class LoxoneScheduleCard extends LitElement {
         color: var(--primary-text-color);
       }
       .icon {
-        flex: none;
-        --mdc-icon-size: 26px;
         color: var(--secondary-text-color);
       }
       .icon.on {
@@ -662,7 +661,7 @@ export class LoxoneScheduleCard extends LitElement {
       .picture,
       .button,
       .link,
-      button.today,
+      :where(button.today),
       .chip,
       .confirm {
         all: unset;
@@ -685,15 +684,6 @@ export class LoxoneScheduleCard extends LitElement {
       }
       .picture {
         position: relative;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 104px;
-        height: 104px;
-        margin: 8px auto 0;
-        border-radius: 50%;
-        background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
-        --mdc-icon-size: 52px;
       }
       .room {
         text-align: center;
@@ -931,11 +921,6 @@ export class LoxoneScheduleCard extends LitElement {
       :host([in-dialog]) .top {
         display: none;
       }
-      :host([in-dialog]) .picture {
-        width: 136px;
-        height: 136px;
-        --mdc-icon-size: 68px;
-      }
       :host([in-dialog]) .full .main {
         margin: 20px 0 24px;
       }
@@ -971,7 +956,7 @@ export class LoxoneScheduleCard extends LitElement {
         align-items: flex-start;
         justify-content: space-between;
         gap: 8px;
-        min-height: 26px;
+        min-height: var(--lx-icon);
         flex: none;
       }
       .row {
@@ -991,6 +976,7 @@ export class LoxoneScheduleCard extends LitElement {
       }
     `,
     rowSizeStyles,
+    iconStyles,
     css`
       /* The smallest row shows the name; the icon's colour tells the state. */
       :host([row-size="xs"]) .row .mark,

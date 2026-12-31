@@ -69,6 +69,8 @@ Defined as CSS variables on `:host`, falling back to HA theme variables:
 | Warning (window open, dry air) | `--lx-warning` | `--warning-color` |
 | Surfaces | `--lx-surface`, `--lx-surface-2` | from `--secondary-background-color` / text colour mix |
 
+**Icon sizes** are the same on all cards and live in `src/icon-size.ts`: 30 px for a card's own icon beside a name (24 px in the narrowest row), and in the round field of a full card (`.picture.round`, 104 px, 136 px in the dialog) 60 px, 78 px in the dialog. A card gives its icon the class `icon` and sets no size itself; own drawings use `--lx-icon`. Icons in buttons and badges are smaller.
+
 **Icons come from Home Assistant** (`ha-state-icon` with the state object), so an icon set by the user or the integration is kept; the card only colours it (yellow + glow when a light is on).
 
 **Activity colours the hero, not the controls.** While heating, the large temperature turns orange and the card gets a soft orange glow from the left (`radial-gradient`); the status pill is tinted. Small layouts (tile, row) keep the temperature white, as the Loxone tiles do.

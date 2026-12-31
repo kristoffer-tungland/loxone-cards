@@ -9,6 +9,7 @@ import { GridSnapper } from "../grid";
 import { composeName, type NameConfig } from "../name";
 import { Pager, pagerStyles } from "../pager";
 import { closedByButton, showFrom } from "../popover";
+import { iconStyles } from "../icon-size";
 import { RowSize, TapHold, rowSizeStyles } from "../row-size";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 import {
@@ -894,8 +895,6 @@ export class LoxoneLightControllerCard extends LitElement {
       color: inherit;
     }
     .icon {
-      flex: none;
-      --mdc-icon-size: 26px;
       color: var(--secondary-text-color);
       transition:
         color 0.2s ease,
@@ -1569,6 +1568,7 @@ export class LoxoneLightControllerCard extends LitElement {
     }
   `,
     rowSizeStyles,
+    iconStyles,
     css`
       /* The smallest row shows one line. */
       :host([row-size="xs"]) .row .status {

@@ -6,6 +6,7 @@ import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { formatNumber, localize, type StringKey } from "../localize";
 import { GridSnapper } from "../grid";
 import { Pager, pagerStyles } from "../pager";
+import { iconStyles } from "../icon-size";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import {
@@ -598,8 +599,6 @@ export class LoxoneEnergyFlowCard extends LitElement {
         text-align: right;
       }
       .icon {
-        flex: none;
-        --mdc-icon-size: 26px;
         color: var(--lx-green);
       }
       .small-name,
@@ -630,6 +629,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
       }
     `,
     rowSizeStyles,
+    iconStyles,
     css`
       :host([row-size]) .row .side {
         display: none;

@@ -25,8 +25,8 @@ export function renderPresenceIcon(active: boolean, own?: HassEntityState, hass?
 export const presenceIconStyles = css`
   .presence-icon {
     display: block;
-    width: 30px;
-    height: 30px;
+    width: var(--lx-icon, 30px);
+    height: var(--lx-icon, 30px);
     fill: none;
     stroke: currentColor;
     stroke-width: 1.3;
