@@ -100,6 +100,7 @@ const BLINDS_OVERVIEW = "custom:loxone-blinds-overview-card";
 const GATE = "custom:loxone-gate-card";
 const PRESENCE = "custom:loxone-presence-card";
 const SCHEDULE = "custom:loxone-schedule-card";
+const HVAC = "custom:loxone-hvac-card";
 
 const HEATING = {
   name: "Heating",
@@ -277,6 +278,7 @@ export const PLAYGROUNDS: Playground[] = [
     ],
     examples: [
       { label: "Rooms", config: { type: OVERVIEW, entity: "light.all_rooms", layout: "full" } },
+      { label: "Loxone's central block", config: { type: OVERVIEW, entity: "light.central", layout: "full" } },
       { label: "With moods", config: { type: OVERVIEW, entity: "light.all_rooms", layout: "full", show_moods: true } },
       { label: "With scenes", config: { type: OVERVIEW, entity: "light.all_rooms", layout: "full", show_moods: true, mood_source: "scenes" } },
       { label: "Group slider", config: { type: OVERVIEW, entity: "light.all_rooms", layout: "full", group_controls: "both", show_moods: true } },
@@ -547,6 +549,30 @@ export const PLAYGROUNDS: Playground[] = [
     situations: [
       { label: "Activation required", run: (house, config) => house.setWaiting(String(config.entity), true) },
       { label: "Not required", run: (house, config) => house.setWaiting(String(config.entity), false) },
+    ],
+  },
+  {
+    id: "hvac",
+    title: "HVAC Controller",
+    text: "Heating and cooling for the whole house: what the rooms ask for, what the outdoor temperature allows, and the operating mode. A room opens its own controller inside the card.",
+    fields: [
+      layout(FULL, TILE, ROW),
+      OPENS,
+      NAME,
+      { key: "controls", label: "Buttons for the mode and the limits", type: "boolean", default: true, when: isLayout("full") },
+      { key: "rooms", label: "Show the rooms", type: "boolean", default: true, when: isLayout("full") },
+      { key: "activity_log", label: "Show the activity log", type: "boolean", default: true, when: isLayout("full") },
+    ],
+    examples: [
+      { label: "Full", config: { type: HVAC, entity: "sensor.hvac", layout: "full" } },
+      { label: "Tile", config: { type: HVAC, entity: "sensor.hvac", layout: "tile" } },
+      { label: "Row", config: { type: HVAC, entity: "sensor.hvac", layout: "row" } },
+    ],
+    situations: [
+      { label: "Winter", run: (house) => house.setHvac({ outdoor_temperature: 1.4 }) },
+      { label: "Too warm to heat", run: (house) => house.setHvac({ outdoor_temperature: 19.5 }) },
+      { label: "Timer mode", run: (house) => house.setHvac({ mode_timer_until: new Date(Date.now() + 7_200_000).toISOString() }) },
+      { label: "No timer", run: (house) => house.setHvac({ mode_timer_until: null }) },
     ],
   },
 ];

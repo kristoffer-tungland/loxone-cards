@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { noTapZoom } from "../no-tap-zoom";
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
+import { ControlNotes, notesStyles } from "../notes/notes";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { domainOf, formatState, isAvailable, moveCall, type ServiceCall } from "../control/model";
 import { GridSnapper } from "../grid";
@@ -89,12 +90,13 @@ export class LoxoneBlindsCard extends LitElement {
   private _wantedTimer?: number;
   private _hold = new HoldToMove();
   readonly log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
+  private _notes = new ControlNotes(this, () => (this._config?.layout === "full" ? this._config.entity : undefined));
   private _grid = new GridSnapper(this);
   private _full = new FullCard(this);
   private _pager = new Pager(this, {
     card: "ha-card.full",
     body: ".full-body",
-    items: ".banner, .stage, .setting",
+    items: ".banner, .stage, .setting, .control-note",
     pinned: [".banner"],
   });
 
@@ -318,6 +320,7 @@ export class LoxoneBlindsCard extends LitElement {
                 ${renderSwitch(view.sun.on, view.available, this._t("bl_sun"), () => this._setSun(!view.sun!.on))}
               </div>`
             : nothing}
+          ${this._notes.template()}
         </div>
         ${this._pager.template()}
       </ha-card>
@@ -839,6 +842,7 @@ export class LoxoneBlindsCard extends LitElement {
       }
     `,
     pagerStyles,
+    notesStyles,
     activityLogStyles,
     fullCardStyles,
     noTapZoom,

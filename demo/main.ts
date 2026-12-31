@@ -539,6 +539,8 @@ function note(title: string, detail: string): void {
 }
 
 house.onCall(({ domain, service, data }) => {
+  // Fetched by the cards themselves; nothing was pressed.
+  if (service === "get_control_notes" || service === "get_energy_flow") return;
   const { entity_id, ...rest } = data;
   const details = Object.entries(rest).map(([key, value]) => `${key}: ${Array.isArray(value) ? value.map((v) => (v && typeof v === "object" ? JSON.stringify(v) : v)).join(", ") : value}`);
   note(`${domain}.${service}`, [([] as unknown[]).concat(entity_id ?? []).join(", "), ...details].filter(Boolean).join(" · "));

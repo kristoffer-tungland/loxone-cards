@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { noTapZoom } from "../no-tap-zoom";
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
+import { ControlNotes, notesStyles } from "../notes/notes";
 import { STOP_ICON, fullCall, stopCall } from "../blinds/model";
 import { domainOf, formatState, type ServiceCall } from "../control/model";
 import { GridSnapper } from "../grid";
@@ -38,8 +39,9 @@ export class LoxoneGateCard extends LitElement {
   /** Set by a card this one is opened in: it gets a back button that calls it. */
   back?: () => void;
   readonly log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
+  private _notes = new ControlNotes(this, () => this._config?.entity);
   private _grid = new GridSnapper(this);
-  private _pager = new Pager(this, { card: "ha-card.full", body: ".full-body", items: ".buttons" });
+  private _pager = new Pager(this, { card: "ha-card.full", body: ".full-body", items: ".buttons, .control-note" });
 
   static getConfigElement(): HTMLElement {
     return document.createElement(GT_EDITOR_TAG);
@@ -153,6 +155,7 @@ export class LoxoneGateCard extends LitElement {
             ${button("open", "mdi:chevron-up", "bl_do_open", fullCall(entity, "open"), view.moving === "opening")}
             ${button("stop", STOP_ICON, "bl_stop", stopCall(entity))}
           </div>
+          ${this._notes.template()}
         </div>
         ${this._pager.template()}
       </ha-card>
@@ -308,6 +311,7 @@ export class LoxoneGateCard extends LitElement {
       }
     `,
     pagerStyles,
+    notesStyles,
     activityLogStyles,
     noTapZoom,
   ];

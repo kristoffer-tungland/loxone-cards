@@ -25,6 +25,8 @@ import { LoxonePresenceCard, PR_CARD_TAG, PR_EDITOR_TAG } from "./presence/card"
 import { LoxonePresenceCardEditor } from "./presence/editor";
 import { LoxoneScheduleCard, SC_CARD_TAG, SC_EDITOR_TAG } from "./schedule/card";
 import { LoxoneScheduleCardEditor } from "./schedule/editor";
+import { HV_CARD_TAG, HV_EDITOR_TAG, LoxoneHvacCard } from "./hvac/card";
+import { LoxoneHvacCardEditor } from "./hvac/editor";
 
 declare const __VERSION__: string;
 
@@ -63,6 +65,8 @@ define(PR_CARD_TAG, LoxonePresenceCard);
 define(PR_EDITOR_TAG, LoxonePresenceCardEditor);
 define(SC_CARD_TAG, LoxoneScheduleCard);
 define(SC_EDITOR_TAG, LoxoneScheduleCardEditor);
+define(HV_CARD_TAG, LoxoneHvacCard);
+define(HV_EDITOR_TAG, LoxoneHvacCardEditor);
 
 /** Read when the card picker asks, so that its texts follow a change of language. */
 const currentHass = () => (document.querySelector("home-assistant") as unknown as { hass?: HomeAssistant } | null)?.hass;
@@ -79,6 +83,7 @@ const cards: Array<[string, StringKey, StringKey]> = [
   [GT_CARD_TAG, "gt_card_name", "gt_card_description"],
   [PR_CARD_TAG, "pr_card_name", "pr_card_description"],
   [SC_CARD_TAG, "sc_card_name", "sc_card_description"],
+  [HV_CARD_TAG, "hv_card_name", "hv_card_description"],
 ];
 window.customCards = window.customCards || [];
 for (const [type, name, description] of cards) {

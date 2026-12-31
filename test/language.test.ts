@@ -8,6 +8,7 @@ import { LoxoneLightControllerCardEditor } from "../src/light-controller/editor"
 import { LoxoneLightOverviewCardEditor } from "../src/light-overview/editor";
 import { LoxoneLoadManagerCardEditor } from "../src/load-manager/editor";
 import { LoxoneGateCardEditor } from "../src/gate/editor";
+import { LoxoneHvacCardEditor } from "../src/hvac/editor";
 import { language, localize } from "../src/localize";
 import { LoxoneMediaPlayerCardEditor } from "../src/media-player/editor";
 import { LoxoneRoomControllerCardEditor } from "../src/room-controller/editor";
@@ -56,6 +57,7 @@ const EDITORS: Array<[string, new () => unknown, Record<string, unknown>]> = [
   ["media player", LoxoneMediaPlayerCardEditor, { entity: "media_player.a", layout: "full" }],
   ["blinds", LoxoneBlindsCardEditor, { entity: "cover.a", layout: "tile" }],
   ["schedule", LoxoneScheduleCardEditor, { entity: "sensor.a", layout: "tile" }],
+  ["hvac", LoxoneHvacCardEditor, { entity: "sensor.a", layout: "full" }],
   ["blinds overview", LoxoneBlindsOverviewCardEditor, { entity: "cover.a" }],
 ];
 

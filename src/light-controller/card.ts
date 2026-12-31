@@ -2,6 +2,10 @@ import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { noTapZoom } from "../no-tap-zoom";
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
+import type { ServiceCall } from "../control/model";
+import { ColorPage, colorPageStyles } from "./color-page";
+import { MASTER, daylightKey, masterCall, masterColor, masterView, startDaylightCall, type LoxoneColor } from "./colors";
+import { ControlNotes, notesStyles } from "../notes/notes";
 import { dialogPageChanged, type DialogPage } from "../dialog/dialog";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { localize, type StringKey } from "../localize";
@@ -88,8 +92,9 @@ export class LoxoneLightControllerCard extends LitElement {
   private _config?: LightControllerCardConfig;
   /** Brightness per light while its slider is dragged, before the light reports back. */
   private _drag: Record<string, number> = {};
-  /** The full layout's page: the light, all moods to edit, or one of them (or a new one). */
-  private _page: "main" | "edit" | "mood" = "main";
+  /** The full layout's page: the light, all moods to edit, one of them (or a new one), or the colours and the daylight. */
+  private _page: "main" | "edit" | "mood" | "colors" = "main";
+  private _colors = new ColorPage(this, (call) => this._send(call));
   /** Every mood is in view, not only the first ones. */
   private _allMoods = false;
   /** Where the page for one mood was opened. */
@@ -108,6 +113,7 @@ export class LoxoneLightControllerCard extends LitElement {
   /** White temperature while the white circle is dragged. */
   private _kelvin: number | null = null;
   readonly log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
+  private _notes = new ControlNotes(this, () => (this._config?.layout === "full" ? this._config.entity : undefined));
   private _grid = new GridSnapper(this);
   private _rowSize = new RowSize(this);
   private _press = new TapHold();
@@ -116,7 +122,7 @@ export class LoxoneLightControllerCard extends LitElement {
   private _pager = new Pager(this, {
     card: "ha-card.full",
     body: ".full-body",
-    items: ".mood-tile, .mood-all, .edit-tile, .edit-option, .section-head, .section-sub, .circuit-row, .presence",
+    items: ".mood-tile, .mood-all, .edit-tile, .edit-option, .section-head, .section-sub, .circuit-row, .presence, .control-note, .color-link, .color-box",
     pinned: [".edit-field", ".room", ".light-bar"],
     heading: ".section-head, .section-sub",
   });
@@ -400,6 +406,7 @@ export class LoxoneLightControllerCard extends LitElement {
   private _renderPage(view: LightView, name: string) {
     if (this._canEdit && this._page === "edit") return this._renderEditPage(name);
     if (this._canEdit && this._page === "mood") return this._renderMoodPage(view, name);
+    if (this._page === "colors" && this._colors.available(view.stateObj)) return this._renderColorsPage(view, name);
     return this._config!.page === "individual" ? this._renderIndividual(view, name) : this._renderMain(view, name);
   }
 
@@ -419,14 +426,17 @@ export class LoxoneLightControllerCard extends LitElement {
     this._go(page);
   }
 
-  private _go(page: "main" | "edit" | "mood"): void {
+  private _go(page: "main" | "edit" | "mood" | "colors"): void {
+    this._colors.reset();
     this._page = page;
     dialogPageChanged(this);
   }
 
   /** In the dialog around the card. */
   dialogPage(): DialogPage | undefined {
-    if (!this._config || !this._canEdit || this._page === "main") return undefined;
+    if (!this._config) return undefined;
+    if (this._page === "colors") return { title: this._t("lc_colors_page"), back: () => this._go("main") };
+    if (!this._canEdit || this._page === "main") return undefined;
     if (this._page === "edit") return { title: this._t("le_edit"), back: () => this._go("main") };
     return { title: this._t(this._editor.mood ? "le_edit_mood" : "le_new"), back: () => this._leave(this._moodFrom) };
   }
@@ -446,6 +456,33 @@ export class LoxoneLightControllerCard extends LitElement {
       </div>
       ${this._editor.renderAll((mood) => this._editMood(mood))}
     `;
+  }
+
+  /** What concerns all circuits together. */
+  private _renderColorsPage(view: LightView, name: string) {
+    const master = masterColor(this.hass!, view.stateObj);
+    return html`
+      <div class="page-head">
+        ${this._back(() => this._go("main"))}
+        <div class="page-text">
+          <span class="page-title">${this._t("lc_colors_page")}</span>
+          <span class="page-value">${name}</span>
+        </div>
+      </div>
+      ${this._colors.template(
+        view.stateObj,
+        master ? this._renderSwatch(masterView(view.stateObj, master), this._t("lc_master_color")) : nothing,
+      )}
+    `;
+  }
+
+  /** The way to that page. */
+  private _renderColorsLink(view: LightView) {
+    if (!this._colors.available(view.stateObj)) return nothing;
+    return html`<button class="color-link" @click=${() => this._go("colors")}>
+      <ha-icon icon="mdi:palette"></ha-icon><span>${this._t("lc_colors_page")}</span>
+      <ha-icon icon="mdi:chevron-right"></ha-icon>
+    </button>`;
   }
 
   /** One mood: its name and, as the moods hold the light of the room, the light circuits. */
@@ -485,7 +522,9 @@ export class LoxoneLightControllerCard extends LitElement {
         </button>
         ${view.dimmable ? this._renderMaster(view) : nothing}
       </div>
-      ${this._renderMoods(view)} ${this._renderCircuits(view)} ${this._renderPresence(view)}
+      ${this._renderMoods(view)} ${this._renderCircuits(view)} ${this._renderColorsLink(view)}
+      ${this._renderPresence(view)}
+      ${this._notes.template()}
     `;
   }
 
@@ -556,6 +595,10 @@ export class LoxoneLightControllerCard extends LitElement {
   /** An action of PyLoxone; Home Assistant shows its errors itself. */
   private _loxone(service: string, data: Record<string, unknown>): void {
     this.hass?.callService?.("loxone", service, { entity_id: this._config!.entity, ...data })?.catch(() => undefined);
+  }
+
+  private _send(call: ServiceCall): void {
+    this.hass?.callService?.(call.domain, call.service, call.data)?.catch(() => undefined);
   }
 
   /** The light circuits in one box; `sub` stands under the title. */
@@ -694,8 +737,25 @@ export class LoxoneLightControllerCard extends LitElement {
     </div>`;
   }
 
+  /** The light of the colour picker: a circuit, or the master colour. */
+  private _pickerView(id: string): LightView | undefined {
+    if (id !== MASTER) return buildLightView(this.hass!, id);
+    const stateObj = this.hass!.states[this._config!.entity!];
+    const master = stateObj && masterColor(this.hass!, stateObj);
+    return master ? masterView(stateObj, master) : undefined;
+  }
+
   /** A change to one light; on the page for a mood it is what the mood shall hold. */
   private _callCircuit(service: string, data: Record<string, unknown>, entityId: string): void {
+    if (entityId === MASTER) {
+      const brightness = this._pickerView(MASTER)?.brightness ?? 0;
+      const [hue, saturation] = (data.hs_color as [number, number] | undefined) ?? [0, 0];
+      const color: LoxoneColor = data.hs_color
+        ? { mode: "color", hue, saturation, brightness }
+        : { mode: "white", kelvin: Number(data.color_temp_kelvin), brightness };
+      this._send(masterCall(this._config!.entity!, color));
+      return;
+    }
     this._call(service, data, entityId);
     if (this._page === "mood") this._editor.touched();
   }
@@ -703,8 +763,9 @@ export class LoxoneLightControllerCard extends LitElement {
 
   /** The current colour of a light as CSS, for its swatch. */
   private _swatchColor(circuit: LightView): string {
-    const { rgb, kelvin } = circuit.color;
+    const { rgb, hsColor, kelvin } = circuit.color;
     if (!circuit.on) return "transparent";
+    if (!rgb && hsColor && !circuit.color.white) return `hsl(${hsColor[0]} 100% ${100 - hsColor[1] / 2}%)`;
     if (rgb) return `rgb(${rgb.join(", ")})`;
     if (kelvin) return `rgb(${kelvinToRgb(kelvin).join(", ")})`;
     return "var(--lx-light)";
@@ -729,7 +790,7 @@ export class LoxoneLightControllerCard extends LitElement {
     this._colorFor = entityId;
     this._wheel = null;
     this._kelvin = null;
-    const color = buildLightView(this.hass!, entityId)?.color;
+    const color = this._pickerView(entityId)?.color;
     this._pickerMode = color && (color.white || !color.hs) && color.temp ? "white" : "color";
     await this.updateComplete;
     const popover = this.shadowRoot?.querySelector<HTMLElement>(".color-popover");
@@ -770,8 +831,9 @@ export class LoxoneLightControllerCard extends LitElement {
    */
   private _renderColorPopover() {
     const id = this._colorFor;
-    const circuit = id ? buildLightView(this.hass!, id) : undefined;
-    const name = id && circuit ? circuitNames(this.hass!, [id])[0] : "";
+    const circuit = id ? this._pickerView(id) : undefined;
+    const name = !id || !circuit ? "" : id === MASTER ? this._t("lc_master_color") : circuitNames(this.hass!, [id])[0];
+    const daylight = id ? daylightKey(this.hass!, this._config!.entity!, id) : null;
     const color = circuit?.color;
     const mode = color && !color.hs ? "white" : color && !color.temp ? "color" : this._pickerMode;
     const canSwitch = Boolean(color?.hs && color?.temp);
@@ -789,6 +851,19 @@ export class LoxoneLightControllerCard extends LitElement {
                   ></button>`
                 : nothing}
             </div>
+            ${daylight
+              ? html`<button
+                  class="color-start color-daylight"
+                  ?disabled=${!circuit.available}
+                  @click=${() => {
+                    this._send(startDaylightCall(this._config!.entity!, daylight, circuit.brightness));
+                    if (this._page === "mood") this._editor.touched();
+                    this.shadowRoot?.querySelector<HTMLElement>(".color-popover")?.hidePopover?.();
+                  }}
+                >
+                  <ha-icon icon="mdi:weather-sunset-up"></ha-icon>${this._t("lc_start_daylight")}
+                </button>`
+              : nothing}
           `
         : nothing}
     </div>`;
@@ -861,6 +936,8 @@ export class LoxoneLightControllerCard extends LitElement {
   }
 
   static styles = [
+    notesStyles,
+    colorPageStyles,
     activityLogStyles,
     fullCardStyles,
     pagerStyles,
