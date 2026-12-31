@@ -17,8 +17,9 @@ The cards read the entities of the [PyLoxone](https://github.com/JoDehli/PyLoxon
 | | Card | For | Demo |
 |---|---|---|---|
 | **Light** | [Light Controller](#light-controller-loxone-light-controller-card) | A light or a whole room: moods, dimming, colours and every light circuit | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#lights) |
-|  | [Light Overview](#light-overview-loxone-light-overview-card) | A light group: all on, all off and a row per room | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#overview) |
+|  | [Light Overview](#light-overview-loxone-light-overview-card) | A light group or Loxone's central lighting: all on, all off and a row per room | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#overview) |
 | **Heating** | [Room Controller](#room-controller-loxone-room-controller-card) | Room temperature, target, operating mode and schedule | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#room) |
+|  | [HVAC Controller](#hvac-controller-loxone-hvac-card) | Heating and cooling of the whole house | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#hvac) |
 | **Shading** | [Blinds](#blinds-loxone-blinds-card) | Blinds, shutters, curtains, awnings and windows | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#blinds) |
 |  | [Blinds Overview](#blinds-overview-loxone-blinds-overview-card) | All the blinds together | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#blinds-overview) |
 | **Gates** | [Gate](#gate-loxone-gate-card) | Garage doors and gates | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#gate) |
@@ -29,7 +30,7 @@ The cards read the entities of the [PyLoxone](https://github.com/JoDehli/PyLoxon
 |  | [Load Manager](#load-manager-loxone-load-manager-card) | Power used against the maximum, and which loads are locked | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#loads) |
 | **Everything else** | [Control](#control-loxone-control-card) | Any other entity: switches, buttons, scenes, dropdowns | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#control) |
 
-For all cards: [the full card in a dialog](#tapping-a-small-card) · [activity log](#activity-log) · [language](#language) · [sizes](#sizes-in-the-sections-grid)
+For all cards: [the full card in a dialog](#tapping-a-small-card) · [activity log](#activity-log) · [notes](#notes-from-loxone) · [language](#language) · [sizes](#sizes-in-the-sections-grid)
 
 ## Installation
 
@@ -81,7 +82,13 @@ For the Loxone Lighting Controller (PyLoxone `LightControllerV2`) and its circui
 - **Presence detection** on or off, when the controller has it.
 - **Edit** opens all moods: drag to change the order (or arrow keys on the handle), edit, delete, and **New mood**, which saves the light as it is now. Editing a mood gives it another name and, if you want, the light as it is now. The sliders there control the light in the room, because PyLoxone does not tell what a mood holds.
 
-Mixing, editing and presence detection need PyLoxone 0.15.0 or newer; with an older version the card shows all moods to choose from. The changes are made in Loxone, so they apply in the Loxone app too. `edit_moods: false` turns editing off, for example on a wall tablet.
+- **Colors and daylight** (a link under the circuits): one colour for all colour circuits, favourite colours, a **colour changer** with your own colours and interval, and when the white tone follows the **daylight**. Tunable white circuits can follow the daylight from their colour button.
+
+<img src="docs/images/light-controller-colors.png" alt="The page Colors and daylight: master color, color changer and daylight" width="418">
+
+The favourite colours are kept in the browser, not in Loxone, so another device has its own. They are the same ones as in PyLoxone-Ui.
+
+Mixing, editing, colours for all circuits and presence detection need PyLoxone 0.15.0 or newer; with an older version the card shows all moods to choose from. The changes are made in Loxone, so they apply in the Loxone app too. `edit_moods: false` turns editing off, for example on a wall tablet.
 
 ```yaml
 type: custom:loxone-light-controller-card
@@ -105,7 +112,7 @@ scenes: [scene.evening, scene.cinema]   # optional, with mood_source: scenes; de
 |---|---|
 | ![Light Overview: full, tile and row, dark theme](docs/images/light-overview-dark.png) | ![Light Overview with a room opened](docs/images/light-overview-detail.png) |
 
-A Home Assistant **light group** in the style of the Loxone app's central light overview. It works with any light group, not only Loxone lights:
+A Home Assistant **light group** in the style of the Loxone app's central light overview. It works with any light group, not only Loxone lights, and with **Loxone's own central lighting** (`CentralLightController`, PyLoxone 0.17.0 or newer), which brings its rooms along:
 
 - **All on** and **all off**, and how many rooms or lights are on ("On in 5 rooms").
 - A row per member with its icon, name (its room when every member has its own) and mood, brightness or on/off.
@@ -118,7 +125,7 @@ A Home Assistant **light group** in the style of the Loxone app's central light 
 
 ```yaml
 type: custom:loxone-light-overview-card
-entity: light.all_rooms   # a light group
+entity: light.all_rooms   # a light group, or Loxone's central lighting
 # entities: [light.kitchen, light.hall]   # or a list of lights, without a group
 layout: full              # optional: full, tile or row
 controls: none            # optional: none, toggle, slider or both
@@ -186,6 +193,33 @@ name:
     text: floor heating   # "Bathroom floor heating"
 ```
 
+### HVAC Controller (`loxone-hvac-card`)
+
+[Try it in the demo](https://kristoffer-tungland.github.io/pyloxone-cards/#hvac)
+
+<img src="docs/images/hvac-dark.png" alt="HVAC Controller: heating is active and cooling is blocked, with the demand, the modes, the outdoor limits and the rooms" width="418">
+
+For the Loxone HVAC Controller (`ClimateController` and `ClimateControllerUS`), which gives the rooms heating or cooling:
+
+- **What it does and why:** heating or cooling active, or what stops it, such as "Too cold outside for cooling".
+- The **demand** for heating and cooling, with a mark where the system starts.
+- The **operating mode:** automatic, heating, cooling or off, as far as the system can. While a timer or logic in Loxone decides, the buttons are dimmed and the card says so.
+- The **outdoor temperature**, and the limits for heating and cooling. Tap a limit to change it.
+- The **rooms** with their temperature and target. Tap one for its room controller.
+- `tile` and `row` layouts with the mode and the demand.
+
+Needs PyLoxone 0.17.0 or newer. With an older version it shows what that one has.
+
+```yaml
+type: custom:loxone-hvac-card
+entity: sensor.hvac_controller
+name: Heating and cooling   # optional, default: the entity's name
+layout: full        # optional: full, tile or row
+controls: true      # optional, false for a card that only shows
+rooms: true         # optional, false leaves out the rooms
+activity_log: true  # optional, false removes the button
+```
+
 ## Shading
 
 ### Blinds (`loxone-blinds-card`)
@@ -248,6 +282,7 @@ For Loxone garage doors and gates (`Gate`), with a drawing that follows the posi
 
 - **Open, stop and close.** The direction it moves is lit, and the one it cannot go further is dimmed.
 - How far it is open. PyLoxone cannot send a gate to a position, so it is only shown.
+- **Blocked:** when the Miniserver holds back a direction, the card says so and dims that button. Needs PyLoxone 0.17.0 or newer.
 - For a tile or row, use the control card. A tap on it opens this card.
 - Garage doors and gates of other integrations work too, without the activity log.
 
@@ -348,7 +383,7 @@ layout: wide                            # optional: wide, full, tile or row
 |---|---|
 | ![Energy Flow card, dark theme](docs/images/energy-flow-card-dark.png) | ![Energy Flow card, light theme, the Heating group opened](docs/images/energy-flow-card-light-group.png) |
 
-As Loxone's Energy Flow Monitor draws it:
+As Loxone's Energy Flow Monitor draws it, from that monitor or from your own power sensors:
 
 - A star: the grid at the top, then solar, battery and the consumers clockwise, each a circle on a line to the hub. A circle with power is orange, and a dot runs along its line the way the power goes; an idle one is grey. Watts below 1 kW, as in Loxone.
 - A group of consumers ("Heating") has a second circle behind it. It opens inside the card as a tree: the group, and its members indented under it. A group without a sensor of its own is the sum of its members.
@@ -356,7 +391,18 @@ As Loxone's Energy Flow Monitor draws it:
 - Tile and row layouts as Loxone's favourite: the grid's power with an arrow for import or export, then the home, solar and battery.
 - Tap a circle for Home Assistant's history dialog.
 
-The card does not read Loxone's Energy Flow Monitor yet, which PyLoxone has since 0.18.0. It is built from power sensors: Loxone meters, or any other sensor in W or kW. Consumers are named after their device ("Meter TV" → "TV", without the prefix they share).
+**With Loxone's Energy Flow Monitor** (PyLoxone 0.18.0 or newer), choose its sensor and you are done: the meters, groups and names come from Loxone. The card then also has **Live, Day, Week, Month and Year**, and the prices for import and export.
+
+<img src="docs/images/energy-flow-monitor-dark.png" alt="Energy Flow card with Loxone's monitor: live power, the periods and the prices" width="418">
+
+```yaml
+type: custom:loxone-energy-flow-card
+entity: sensor.energy_flow_monitor
+```
+
+`title`, `layout` and `show_other` work here too; the options for sensors below are not used.
+
+**With your own power sensors:** Loxone meters, or any other sensor in W or kW. Consumers are named after their device ("Meter TV" → "TV", without the prefix they share).
 
 ```yaml
 type: custom:loxone-energy-flow-card
@@ -505,7 +551,7 @@ A tap on a tile, a row or the wide media player opens the **full card** in a dia
 |---|---|
 | ![Blinds card with the activity log button](docs/images/activity-log-button.png) | ![Activity log of a room controller: what changed, when and by whom](docs/images/activity-log.png) |
 
-What changed, when and by whom, as in the Loxone app. The clock button is on the **full** layout of the light controller, room controller, blinds, gate, presence, schedule, load manager and media player cards, and on a light or blind opened in an overview.
+What changed, when and by whom, as in the Loxone app. The clock button is on the **full** layout of the light controller, room controller, HVAC controller, blinds, gate, presence, schedule, load manager and media player cards, and on a light or blind opened in an overview.
 
 - The Miniserver keeps the log and writes its texts, so they are in the Miniserver's language. It is fetched each time you open it.
 - Needs PyLoxone 0.15.0 or newer and a Loxone entity; otherwise the button is left out.
@@ -518,6 +564,10 @@ entity: switch.coffee_machine
 hold_action:
   action: activity-log
 ```
+
+## Notes from Loxone
+
+A note written on a control in Loxone Config is shown at the bottom of its **full** card. It needs PyLoxone 0.16.0 or newer; without a note, nothing is shown.
 
 ## Language
 
@@ -550,4 +600,4 @@ Copy `dist/pyloxone-cards.js` to `config/www/` of a test instance and add it as 
 
 ## License
 
-MIT. The German and Czech texts build on those of [PyLoxone-Ui](https://github.com/JoDehli/PyLoxone-Ui) by JoDehli, under the [Apache License 2.0](LICENSES/Apache-2.0.txt).
+MIT. The German and Czech texts, and parts of the HVAC, energy flow and light colour code, build on [PyLoxone-Ui](https://github.com/JoDehli/PyLoxone-Ui) by JoDehli and contributors, under the [Apache License 2.0](LICENSES/Apache-2.0.txt).
