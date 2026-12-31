@@ -210,6 +210,11 @@ export class LoxoneRoomSchedule extends LitElement {
       : this._spans(day).map((s) => this._renderBlock(day, s));
   }
 
+  /** It is dragged, so its place is only marked. */
+  protected _isLoose(_entry: Entry): boolean {
+    return false;
+  }
+
   /** `entry` is null for a gap, and left out where nothing can be changed. */
   protected _renderBlock(day: number, span: Span, entry?: Entry | null) {
     const edits = entry !== undefined;
@@ -219,8 +224,9 @@ export class LoxoneRoomSchedule extends LitElement {
     };
     const chosen = !edits && this._chosen?.day === day && this._chosen.from === span.from;
     return html`<button
-      class="block ${chosen ? "chosen" : ""} ${span.to - span.from < LINES_MINUTES ? "short" : ""}"
+      class="block ${chosen ? "chosen" : ""} ${entry && this._isLoose(entry) ? "dimmed" : ""} ${span.to - span.from < LINES_MINUTES ? "short" : ""}"
       style=${`top: ${px(span.from)}px; height: ${px(span.to - span.from)}px; background: ${periodColor(span)}`}
+      data-entry=${entry ? this.schedule!.entries.indexOf(entry) : nothing}
       aria-pressed=${edits ? nothing : chosen ? "true" : "false"}
       aria-label=${`${this._name(day)} ${this._text(span)}${edits ? `, ${localize(this.hass, entry ? "rs_edit" : "rs_new")}` : ""}`}
       @click=${press}

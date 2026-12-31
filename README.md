@@ -288,8 +288,8 @@ For Loxone's schedule block (`Daytimer`), as in the Loxone app: what it does now
 
 - **Start timer** switches the output on or off (or to a value) until a time of your choice, and **Stop override** ends it.
 - A period that needs activation is orange with a padlock. **Activate period** starts it.
-- **Periods** opens a calendar with a column for every operating mode and weekday. The three lines in the header show the same as a list, one day or mode at a time, with a bin that deletes all its periods.
-- Tap a period to change or delete it, a gap or the **+** for a new one. The cogwheel has the operating modes in use and their priority.
+- **Periods** opens a calendar with a column for every operating mode and weekday. The three lines in the header show the same as a list, one day or mode at a time, with a bin that puts a red minus on every period, to delete them one by one or all at once. A tap on the day bar opens the calendar too.
+- Tap a period to change or delete it, a gap or the **+** for a new one. Hold a period in the calendar to drag it to another time or day, or drag one of its ends, and press **Save**. The cogwheel has the operating modes in use and their priority.
 
 Needs a PyLoxone with the schedule block ([JoDehli/PyLoxone#561](https://github.com/JoDehli/PyLoxone/pull/561), not in 0.17.0). To change periods, the Loxone user may need the right to change operating times.
 

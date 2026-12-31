@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { dayEntries, weekdayOf } from "../src/room-controller/schedule";
 import { deleteEntry, editEntry, newEntry, saveEntry } from "../src/room-controller/schedule-edit";
 import { periodColor } from "../src/room-controller/schedule-view";
+import { dragTo } from "../src/schedule/calendar";
 import { activateCall, blockStatus, blockView, isScheduleBlock, lockAt, modesCall, readBlockSchedule, shortStatus, startTimerCall, stopTimerCall } from "../src/schedule/model";
 import type { HassEntityState, HomeAssistant } from "../src/types";
 
@@ -133,6 +134,27 @@ describe("its periods", () => {
     const analog = readBlockSchedule({ schedule: plan([{ mode: 3, from: 0, to: 60, value: 20 }], { value: 0 }) })!;
     const { draft } = newEntry(analog, at(1), { day: 3, from: 60, to: 120 }, { mode: "output", temperature: null, value: 21.5 });
     expect(saveEntry(analog, { draft, original: null })).toEqual([{ mode: 3, entries: [{ from: 0, to: 60, value: 20 }, { from: 60, to: 120, value: 21.5 }] }]);
+  });
+});
+
+describe("a period that is dragged", () => {
+  const { draft } = editEntry(readBlockSchedule({ schedule: plan(AWAY) })!.entries[0]);
+  const at = (...args: [part: "move" | "from" | "to", minutes: number, day?: number]) => {
+    const { from, to, days } = dragTo(draft, args[0], args[1], args[2] ?? 2);
+    return [from, to, days[0]];
+  };
+
+  it("keeps its length, goes in quarters and stays within the day", () => {
+    expect(at("move", 97, 4)).toEqual([90, 990, 4]);
+    expect(at("move", -50)).toEqual([0, 900, 2]);
+    expect(at("move", 1000)).toEqual([540, 1440, 2]);
+  });
+
+  it("changes one end, never past the other", () => {
+    expect(at("from", 62)).toEqual([60, 908, 2]);
+    expect(at("from", 2000)).toEqual([893, 908, 2]);
+    expect(at("to", 1500)).toEqual([8, 1440, 2]);
+    expect(at("to", 0)).toEqual([8, 23, 2]);
   });
 });
 

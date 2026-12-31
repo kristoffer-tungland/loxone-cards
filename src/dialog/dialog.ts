@@ -206,9 +206,9 @@ export class Dialog implements ReactiveController {
   }
 }
 
-/** A round button of the header. */
-export function dialogButton(icon: string, label: string, press: () => void): TemplateResult {
-  return html`<button class="lx-dialog-button" aria-label=${label} title=${label} @click=${press}>
+/** A round button of the header. With `on` it switches something, such as deleting. */
+export function dialogButton(icon: string, label: string, press: () => void, on?: boolean): TemplateResult {
+  return html`<button class="lx-dialog-button" aria-pressed=${on === undefined ? nothing : on ? "true" : "false"} aria-label=${label} title=${label} @click=${press}>
     <ha-icon icon=${icon}></ha-icon>
   </button>`;
 }
@@ -280,6 +280,10 @@ export const dialogStyles = css`
     cursor: pointer;
     --mdc-icon-size: 24px;
     -webkit-tap-highlight-color: transparent;
+  }
+  .lx-dialog-button[aria-pressed="true"] {
+    color: var(--error-color, #db4437);
+    background: color-mix(in srgb, currentColor 14%, transparent);
   }
   .lx-dialog-button:focus-visible {
     outline: 2px solid var(--primary-color);

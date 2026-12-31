@@ -16,6 +16,7 @@ import "../room-controller/schedule-modes";
 import { clock, dayName, type CalendarPosition } from "../room-controller/schedule-view";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
+import { BLOCK_CALENDAR_TAG, type LoxoneScheduleCalendar } from "./calendar";
 import {
   activateCall,
   blockStatus,
@@ -31,7 +32,7 @@ import {
   withWeekdays,
   type BlockView,
 } from "./model";
-import { BLOCK_CALENDAR_TAG, BLOCK_LIST_TAG, type LoxoneScheduleCalendar, type LoxoneScheduleList } from "./pages";
+import { BLOCK_LIST_TAG, type LoxoneScheduleList } from "./pages";
 
 export const SC_CARD_TAG = "loxone-schedule-card";
 export const SC_EDITOR_TAG = "loxone-schedule-card-editor";
@@ -68,6 +69,7 @@ export class LoxoneScheduleCard extends LitElement {
     _timer: { state: true },
     _page: { state: true },
     _day: { state: true },
+    _removing: { state: true },
     _failed: { state: true },
   };
 
@@ -83,6 +85,8 @@ export class LoxoneScheduleCard extends LitElement {
   /** Where the calendar was scrolled to, and the operating mode of the list; null for today. */
   private _calendarAt: CalendarPosition | null = null;
   private _day: number | null = null;
+  /** The bin of the list is on. */
+  private _removing = false;
   /** The last command was refused. */
   private _failed = false;
   private _refreshTimer?: number;
@@ -90,7 +94,10 @@ export class LoxoneScheduleCard extends LitElement {
   private _grid = new GridSnapper(this);
   private _full = new FullCard(this);
   private _pager = new Pager(this, { card: "ha-card.full", body: ".full-body", items: ".today, .button, .panel, .error, .link" });
-  private _dialog = new Dialog(this, "schedule-pages", () => (this._page = null));
+  private _dialog = new Dialog(this, "schedule-pages", () => {
+    this._page = null;
+    this._removing = false;
+  });
 
   constructor() {
     super();
@@ -221,6 +228,7 @@ export class LoxoneScheduleCard extends LitElement {
   private _go(page: Page | null): void {
     if (page === "calendar" || page === "list") this._from = page;
     this._page = page;
+    this._removing = false;
     if (this.hasAttribute("in-dialog")) dialogPageChanged(this);
     else if (page) this._dialog.focus();
     else this._dialog.close();
@@ -231,6 +239,11 @@ export class LoxoneScheduleCard extends LitElement {
     this._day = null;
     this._go("calendar");
     if (!this.hasAttribute("in-dialog")) this._dialog.open();
+  };
+
+  private _toggleRemoving = (): void => {
+    this._removing = !this._removing;
+    if (this.hasAttribute("in-dialog")) dialogPageChanged(this);
   };
 
   private _pageBack = (): void => {
@@ -267,6 +280,7 @@ export class LoxoneScheduleCard extends LitElement {
           .at=${this._calendarAt}
           .format=${this._format}
           .value=${value}
+          .save=${editable ? this._store : undefined}
           @edit-entry=${edit}
         ></loxone-schedule-calendar>`,
       };
@@ -276,7 +290,7 @@ export class LoxoneScheduleCard extends LitElement {
         title: this._t("sc_periods"),
         actions: html`${editable ? dialogButton("mdi:plus", this._t("rs_new"), () => this._list()?.startEdit()) : nothing}
         ${dialogButton("mdi:calendar-week", this._t("sc_calendar"), () => this._go("calendar"))}
-        ${editable ? dialogButton("mdi:delete-outline", this._t("sc_clear"), () => this._list()?.askClear()) : nothing}`,
+        ${editable ? dialogButton("mdi:delete-outline", this._t("sc_delete"), this._toggleRemoving, this._removing) : nothing}`,
         body: html`<loxone-schedule-list
           .hass=${this.hass}
           .schedule=${schedule}
@@ -284,6 +298,7 @@ export class LoxoneScheduleCard extends LitElement {
           .day=${this._day}
           .format=${this._format}
           .value=${value}
+          .removing=${this._removing}
           .save=${this._store}
           @choose-day=${(ev: CustomEvent<number>) => (this._day = ev.detail)}
           @edit-entry=${edit}
@@ -460,7 +475,7 @@ export class LoxoneScheduleCard extends LitElement {
     // Nothing is known about the day until Loxone tells which mode applies.
     const none = schedule.active === null ? "" : this._t("sc_no_periods");
     const about = view.today.length ? view.today.map(text).join("; ") : none;
-    return html`<div class="today" role="img" aria-label=${`${mode}: ${about}`}>
+    return html`<button class="today" aria-haspopup="dialog" aria-label=${`${mode}: ${about}. ${this._t("sc_periods")}`} @click=${this._openPeriods}>
       <div class="hours">${[0, 6, 12, 18, 24].map((hour) => html`<span style=${`left: ${at(hour * 60)}`}>${String(hour).padStart(2, "0")}</span>`)}</div>
       <div class="day">
         ${Array.from({ length: 25 }, (_, hour) => html`<span class="tick ${hour % 3 ? "" : "third"}" style=${`left: ${at(hour * 60)}`}></span>`)}
@@ -477,7 +492,7 @@ export class LoxoneScheduleCard extends LitElement {
         <span class="now" style=${`left: ${at(now)}`}></span>
       </div>
       <div class="mode">${mode}${view.today.length || !none ? nothing : html`<span class="small"> · ${none}</span>`}</div>
-    </div>`;
+    </button>`;
   }
 
   private _renderTimer(id: string, view: BlockView) {
@@ -647,6 +662,7 @@ export class LoxoneScheduleCard extends LitElement {
       .picture,
       .button,
       .link,
+      button.today,
       .chip,
       .confirm {
         all: unset;
@@ -749,7 +765,11 @@ export class LoxoneScheduleCard extends LitElement {
         color: var(--secondary-text-color);
       }
       .today {
+        display: block;
         padding: 10px 22px 12px;
+      }
+      button.today:focus-visible {
+        outline: 2px solid var(--primary-color);
       }
       .note {
         padding: 14px;
