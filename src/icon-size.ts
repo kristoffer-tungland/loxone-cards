@@ -1,5 +1,5 @@
 /**
- * The two sizes of a card's own icon, for all cards: beside a name, and in the
+ * The two sizes of a card's own icon, for all cards: with a name, and in the
  * round field of a full card. Icons inside buttons and badges are smaller and
  * belong to those.
  */

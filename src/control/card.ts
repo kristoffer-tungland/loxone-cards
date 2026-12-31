@@ -833,9 +833,6 @@ export class LoxoneControlCard extends LitElement {
         flex: none;
         max-width: 100%;
       }
-      .button .icon {
-        --mdc-icon-size: 32px;
-      }
       .button .main {
         font-weight: 500;
         /* Two lines for a long name. */
