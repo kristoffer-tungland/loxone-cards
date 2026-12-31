@@ -370,7 +370,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
       const soc = view.soc === null ? null : Math.max(1, Math.min(10, Math.round(view.soc / 10))) * 10;
       points.push({
         key: "battery",
-        name: view.soc === null ? this._t("ef_storage") : `${this._t("ef_storage")} ${formatNumber(this.hass, view.soc, 0)} %`,
+        name: view.soc === null ? this._t("ef_storage") : `${this._t("ef_storage")} ${formatNumber(this.hass, view.soc, 0)}\u202f%`, // narrow: "Speicher 64 %" just fits
         icon: soc === null ? "mdi:battery-outline" : soc === 100 ? "mdi:battery" : `mdi:battery-${soc}`,
         power: view.storage,
         ...(totals && this._total(totals.storage)),

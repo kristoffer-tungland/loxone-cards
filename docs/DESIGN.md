@@ -157,7 +157,8 @@ HA's sections grid: 12 columns per section, rows of `--row-height` (56 px) with 
 ```
 src/
   index.ts            registers all cards (customElements + window.customCards)
-  localize.ts         en + nb strings and number/time formatters (one file for all cards)
+  localize.ts         picks the language, and number/time formatters
+  translations/       the texts of all cards, one file per language: en, nb, de, cs
   pager.ts            pages for a full card of limited height
   activity-log/       the Miniserver's activity log, for any card
   dialog/             the dialog of all cards, as Home Assistant's own; swipe down to close
@@ -180,8 +181,8 @@ test/<card>.test.ts   vitest on the model, with entities shaped like the real Py
 
 - Lit without decorators (`static properties`), TypeScript strict, one bundled ES module (`dist/pyloxone-cards.js`) built by Vite.
 - `npm run check` = typecheck + tests + build; CI also runs HACS validation. Release = GitHub release `vX.Y.Z`; the workflow attaches the built file.
-- **English is the base language** of code, comments, docs, tests and default strings. Translations live only in `localize.ts` (currently Norwegian bokmål, `nb`); numbers and times follow the user's locale.
-- **Check in the real thing:** install the build in the WSL test HA (`/root/ha-dev`, connected to the Miniserver), put the card on the `loxone-cards` dashboard, and screenshot it with Playwright in dark and light (English; check `nb` too), plus next to the built-in cards for size. Compare with the Loxone web interface side by side.
+- **English is the base language** of code, comments, docs, tests and default strings. Translations live only in `src/translations`, one file per language: Norwegian bokmål (`nb`), German (`de`) and Czech (`cs`). Every text is in all of them, in the same order; the type check and `test/language.test.ts` see to it. Numbers, times and units of time follow the language through the functions in `localize.ts`, so a card never asks which language it is.
+- **Check in the real thing:** install the build in the WSL test HA (`/root/ha-dev`, connected to the Miniserver), put the card on the `loxone-cards` dashboard, and screenshot it with Playwright in dark and light (English; check `nb` and `de` too, as German has the longest words), plus next to the built-in cards for size. Compare with the Loxone web interface side by side.
 - The test HA talks to the real Miniserver: do not trigger commands from scripts unless asked.
 
 ## 9. Control card or a card of its own?

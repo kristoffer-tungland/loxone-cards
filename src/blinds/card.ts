@@ -663,7 +663,7 @@ export class LoxoneBlindsCard extends LitElement {
       }
       .setting > .label {
         flex: none;
-        width: 72px;
+        width: 84px; /* "Geschlossen" */
         font-size: 0.9em;
       }
       .setting > .value {
@@ -705,7 +705,8 @@ export class LoxoneBlindsCard extends LitElement {
           gap: 8px;
         }
         .setting > .label {
-          width: 62px;
+          width: 74px;
+          font-size: 0.8em;
         }
       }
       @container (max-width: 200px) {
