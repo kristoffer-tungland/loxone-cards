@@ -1,6 +1,6 @@
 # Design guide
 
-How the loxone-cards are built and why. The rules for working with PyLoxone are in [AGENTS.md](../AGENTS.md) and come first. Read this before adding a card: every new card should feel like the same family — a Loxone control as the Loxone app shows it, but a good citizen of Home Assistant.
+How the pyloxone-cards are built and why. The rules for working with PyLoxone are in [AGENTS.md](../AGENTS.md) and come first. Read this before adding a card: every new card should feel like the same family — a Loxone control as the Loxone app shows it, but a good citizen of Home Assistant.
 
 ## 1. Principles
 
@@ -178,7 +178,7 @@ demo/                 the demo page: house.ts (entities and services), examples.
 test/<card>.test.ts   vitest on the model, with entities shaped like the real PyLoxone ones
 ```
 
-- Lit without decorators (`static properties`), TypeScript strict, one bundled ES module (`dist/loxone-cards.js`) built by Vite.
+- Lit without decorators (`static properties`), TypeScript strict, one bundled ES module (`dist/pyloxone-cards.js`) built by Vite.
 - `npm run check` = typecheck + tests + build; CI also runs HACS validation. Release = GitHub release `vX.Y.Z`; the workflow attaches the built file.
 - **English is the base language** of code, comments, docs, tests and default strings. Translations live only in `localize.ts` (currently Norwegian bokmål, `nb`); numbers and times follow the user's locale.
 - **Check in the real thing:** install the build in the WSL test HA (`/root/ha-dev`, connected to the Miniserver), put the card on the `loxone-cards` dashboard, and screenshot it with Playwright in dark and light (English; check `nb` too), plus next to the built-in cards for size. Compare with the Loxone web interface side by side.

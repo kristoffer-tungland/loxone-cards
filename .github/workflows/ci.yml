@@ -21,8 +21,8 @@ jobs:
       - run: npm run check
       - uses: actions/upload-artifact@v4
         with:
-          name: loxone-cards
-          path: dist/loxone-cards.js
+          name: pyloxone-cards
+          path: dist/pyloxone-cards.js
 
   hacs:
     runs-on: ubuntu-latest
