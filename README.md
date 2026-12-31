@@ -23,6 +23,7 @@ The cards read the entities of the [PyLoxone](https://github.com/JoDehli/PyLoxon
 |  | [Blinds Overview](#blinds-overview-loxone-blinds-overview-card) | All the blinds together | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#blinds-overview) |
 | **Gates** | [Gate](#gate-loxone-gate-card) | Garage doors and gates | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#gate) |
 | **Presence** | [Presence](#presence-loxone-presence-card) | Whether someone is in the room, and since when | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#presence) |
+| **Schedules** | [Schedule](#schedule-loxone-schedule-card) | What a schedule block does today, a timer and its periods | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#schedule) |
 | **Media** | [Media Player](#media-player-loxone-media-player-card) | What plays, the volume and the music library | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#media) |
 | **Energy** | [Energy Flow](#energy-flow-loxone-energy-flow-card) | Grid, solar, battery and consumers, live | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#energy) |
 |  | [Load Manager](#load-manager-loxone-load-manager-card) | Power used against the maximum, and which loads are locked | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#loads) |
@@ -275,6 +276,33 @@ activity_log: true  # optional, full layout: false removes the button
 opens: full         # optional, tile and row: full | more-info
 ```
 
+## Schedules
+
+### Schedule (`loxone-schedule-card`)
+
+[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#schedule)
+
+![Schedule cards: activated, activation required, the calendar and the list, dark theme](docs/images/schedule-dark.png)
+
+For Loxone's schedule block (`Daytimer`), as in the Loxone app: what it does now, and today from 00 to 24. The schedule of a room is in the [room controller](#room-controller-loxone-room-controller-card).
+
+- **Start timer** switches the output on or off (or to a value) until a time of your choice, and **Stop override** ends it.
+- A period that needs activation is orange with a padlock. **Activate period** starts it.
+- **Periods** opens a calendar with a column for every operating mode and weekday. The three lines in the header show the same as a list, one day or mode at a time, with a bin that deletes all its periods.
+- Tap a period to change or delete it, a gap or the **+** for a new one. The cogwheel has the operating modes in use and their priority.
+
+Needs a PyLoxone with the schedule block ([JoDehli/PyLoxone#561](https://github.com/JoDehli/PyLoxone/pull/561), not in 0.17.0). To change periods, the Loxone user may need the right to change operating times.
+
+```yaml
+type: custom:loxone-schedule-card
+entity: sensor.water_heater
+layout: full        # full | tile | row
+name: Water heater  # optional, default: the entity's name
+controls: true      # optional, full layout: false removes the buttons for activation and the timer
+activity_log: true  # optional, full layout: false removes the button
+opens: full         # optional, tile and row: full | more-info
+```
+
 ## Media
 
 ### Media Player (`loxone-media-player-card`)
@@ -460,7 +488,7 @@ A tap on a tile, a row or the wide media player opens the **full card** in a dia
 ![The full light controller in a dialog, with the buttons for the activity log and Home Assistant's own dialog at the top right, dark theme](docs/images/full-card-dialog.png)
 
 - To go straight to Home Assistant's dialog, choose it under **A tap opens** in the editor, or set `opens: more-info`.
-- The control card does the same for a Loxone light, room controller, blind, window, gate, presence block or media player, unless it has a `tap_action`. `tap_action: { action: more-info }` gives Home Assistant's dialog.
+- The control card does the same for a Loxone light, room controller, blind, window, gate, presence block, schedule block or media player, unless it has a `tap_action`. `tap_action: { action: more-info }` gives Home Assistant's dialog.
 - A single light with colours opens Home Assistant's dialog, which has the colour picker.
 
 ## Activity log
@@ -469,7 +497,7 @@ A tap on a tile, a row or the wide media player opens the **full card** in a dia
 |---|---|
 | ![Blinds card with the activity log button](docs/images/activity-log-button.png) | ![Activity log of a room controller: what changed, when and by whom](docs/images/activity-log.png) |
 
-What changed, when and by whom, as in the Loxone app. The clock button is on the **full** layout of the light controller, room controller, blinds, gate, presence, load manager and media player cards, and on a light or blind opened in an overview.
+What changed, when and by whom, as in the Loxone app. The clock button is on the **full** layout of the light controller, room controller, blinds, gate, presence, schedule, load manager and media player cards, and on a light or blind opened in an overview.
 
 - The Miniserver keeps the log and writes its texts, so they are in the Miniserver's language. It is fetched each time you open it.
 - Needs PyLoxone 0.15.0 or newer and a Loxone entity; otherwise the button is left out.

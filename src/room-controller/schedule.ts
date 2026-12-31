@@ -13,7 +13,10 @@ export const DAY_MINUTES = 24 * 60;
 
 /** What a part of the day asks for. A mode this card does not know is null. */
 export interface Period {
-  mode: RunningMode | null;
+  /** "output" is a period of a schedule block, which is on or has a `value`. */
+  mode: RunningMode | "output" | null;
+  /** The output of an analog schedule block. */
+  value?: number;
   /** Only a fixed setpoint has its own temperature. */
   temperature: number | null;
   heating?: boolean;
@@ -54,8 +57,8 @@ const SUNDAY = 9;
 export const isWeekday = (day: number): boolean => day >= MONDAY && day <= SUNDAY;
 
 const MODES: readonly unknown[] = ["comfort", "eco", "building_protection", "fixed"];
-const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
-const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" ? (value as Record<string, unknown>) : {});
+export const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+export const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" ? (value as Record<string, unknown>) : {});
 
 function period(raw: unknown): Period {
   const { temperature_mode: mode, temperature, heating, cooling, need_activate } = record(raw);
@@ -67,7 +70,7 @@ function period(raw: unknown): Period {
   };
 }
 
-const operatingModes = (raw: unknown): OperatingMode[] =>
+export const operatingModes = (raw: unknown): OperatingMode[] =>
   (Array.isArray(raw) ? raw : []).flatMap((item) => {
     const { id, name } = record(item);
     return finite(id) ? [{ id, name: String(name ?? id) }] : [];
@@ -134,7 +137,7 @@ export function scheduleDays(schedule: Schedule): number[] {
 /** The temperatures to show for a period: heating up to `heat`, cooling down to `cool`. */
 export function periodLimits(period: Period, rows: TemperatureRow[]): { heat: number | null; cool: number | null } {
   const { mode, temperature } = period;
-  if (mode === null) return { heat: null, cool: null };
+  if (mode === null || mode === "output") return { heat: null, cool: null };
   if (mode === "fixed") {
     // Without either it is still the temperature that was set.
     return { heat: period.heating || !period.cooling ? temperature : null, cool: period.cooling ? temperature : null };

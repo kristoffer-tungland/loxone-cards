@@ -7,13 +7,12 @@
  */
 
 import type { HomeAssistant } from "../types";
-import type { RunningMode } from "./model";
 import { DAY_MINUTES, isWeekday, scheduleDays, type Entry, type Period, type Schedule, type Span } from "./schedule";
 import type { TemperatureRow } from "./temperatures";
 
 /** A period in the form; it can apply to several operating modes. */
 export interface EntryDraft extends Span {
-  mode: RunningMode;
+  mode: NonNullable<Period["mode"]>;
   days: number[];
 }
 
@@ -60,14 +59,26 @@ export function roomUses(rows: TemperatureRow[]): { heating: boolean; cooling: b
   return { heating: !cooling || rows.some((row) => row.key === "comfort_heating"), cooling };
 }
 
+/** A part of a day without a period. */
+export interface Gap {
+  day: number;
+  from: number;
+  to: number;
+}
+
 /** A new period: in a gap that was tapped, or two hours from the next whole hour. */
-export function newEntry(schedule: Schedule, now: Date, gap?: { day: number; from: number; to: number }): EntryEdit {
+export function newEntry(
+  schedule: Schedule,
+  now: Date,
+  gap?: Gap,
+  period: Period & Pick<EntryDraft, "mode"> = { mode: "comfort", temperature: null },
+): EntryEdit {
   const start = Math.min(now.getHours() + 1, 22) * 60;
   const today = 3 + ((now.getDay() + 6) % 7);
   const days = editableDays(schedule);
   const day = gap?.day ?? days.find((d) => d === today) ?? days[0];
   const { from, to } = gap ?? { from: start, to: start + 120 };
-  return { original: null, draft: { days: day === undefined ? [] : [day], from, to, mode: "comfort", temperature: null } };
+  return { original: null, draft: { days: day === undefined ? [] : [day], from, to, ...period } };
 }
 
 export function editEntry(entry: Entry): EntryEdit {
@@ -78,6 +89,7 @@ export function editEntry(entry: Entry): EntryEdit {
 const samePeriod = (a: Period, b: Period): boolean =>
   a.mode === b.mode &&
   a.temperature === b.temperature &&
+  a.value === b.value &&
   Boolean(a.heating) === Boolean(b.heating) &&
   Boolean(a.cooling) === Boolean(b.cooling) &&
   Boolean(a.presence) === Boolean(b.presence);
@@ -97,11 +109,11 @@ export function overlaps(schedule: Schedule, { draft, original }: EntryEdit): bo
   return draft.days.some((day) => others(schedule, day, original).some((e) => e.from < draft.to && e.to > draft.from));
 }
 
-function data({ from, to, mode, temperature, heating, cooling, presence }: Span): Record<string, unknown> {
+function data({ from, to, mode, temperature, value, heating, cooling, presence }: Span): Record<string, unknown> {
   return {
     from,
     to,
-    temperature_mode: mode,
+    ...(mode === "output" ? (value === undefined ? {} : { value }) : { temperature_mode: mode }),
     ...(mode === "fixed" ? { temperature, heating: heating === true, cooling: cooling === true } : {}),
     ...(presence ? { need_activate: true } : {}),
   };

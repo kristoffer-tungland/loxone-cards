@@ -11,6 +11,7 @@ import { LoxoneGateCardEditor } from "../src/gate/editor";
 import { language, localize } from "../src/localize";
 import { LoxoneMediaPlayerCardEditor } from "../src/media-player/editor";
 import { LoxoneRoomControllerCardEditor } from "../src/room-controller/editor";
+import { LoxoneScheduleCardEditor } from "../src/schedule/editor";
 
 const hass = (lang: string) => ({ states: {}, entities: {}, devices: {}, areas: {}, services: {}, language: lang, locale: { language: lang } });
 
@@ -54,6 +55,7 @@ const EDITORS: Array<[string, new () => unknown, Record<string, unknown>]> = [
   ["energy flow", LoxoneEnergyFlowCardEditor, {}],
   ["media player", LoxoneMediaPlayerCardEditor, { entity: "media_player.a", layout: "full" }],
   ["blinds", LoxoneBlindsCardEditor, { entity: "cover.a", layout: "tile" }],
+  ["schedule", LoxoneScheduleCardEditor, { entity: "sensor.a", layout: "tile" }],
   ["blinds overview", LoxoneBlindsOverviewCardEditor, { entity: "cover.a" }],
 ];
 

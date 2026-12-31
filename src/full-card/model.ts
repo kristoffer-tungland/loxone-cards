@@ -3,6 +3,7 @@
 import { hasFullPage } from "../light-controller/model";
 import { isPresenceBlock } from "../presence/model";
 import { ROOM_CONTROLLER_MODEL } from "../room-controller/model";
+import { isScheduleBlock } from "../schedule/model";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 
 /** Undefined when Home Assistant's own dialog is the better one. */
@@ -23,6 +24,8 @@ export function fullCardFor(hass: HomeAssistant, entityId: string): LovelaceCard
       return ["Jalousie", "Window"].includes(String(stateObj.attributes.device_type)) ? card("blinds") : undefined;
     case "binary_sensor":
       return isPresenceBlock(hass, stateObj) ? card("presence") : undefined;
+    case "sensor":
+      return isScheduleBlock(hass, stateObj) ? card("schedule") : undefined;
     case "media_player":
       return card("media-player");
     default:

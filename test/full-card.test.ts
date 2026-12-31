@@ -57,6 +57,12 @@ describe("the full card of an entity", () => {
     expect(fullCardFor(h, "binary_sensor.fan_presence")).toBeUndefined();
   });
 
+  it("is the schedule card for a schedule block, not for other sensors", () => {
+    const h = hass(["sensor.boiler", { device_type: "Daytimer" }], ["sensor.power", { device_type: "Meter" }]);
+    expect(fullCardFor(h, "sensor.boiler")?.type).toBe("custom:loxone-schedule-card");
+    expect(fullCardFor(h, "sensor.power")).toBeUndefined();
+  });
+
   it("is only for Loxone entities that exist and have a full card", () => {
     const h = hass(["media_player.kitchen"], ["media_player.tv", {}, { platform: "cast" }], ["switch.fan"]);
     expect(fullCardFor(h, "media_player.kitchen")?.type).toBe("custom:loxone-media-player-card");

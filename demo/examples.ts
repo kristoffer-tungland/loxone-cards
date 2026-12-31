@@ -99,6 +99,7 @@ const BLINDS = "custom:loxone-blinds-card";
 const BLINDS_OVERVIEW = "custom:loxone-blinds-overview-card";
 const GATE = "custom:loxone-gate-card";
 const PRESENCE = "custom:loxone-presence-card";
+const SCHEDULE = "custom:loxone-schedule-card";
 
 const HEATING = {
   name: "Heating",
@@ -519,6 +520,35 @@ export const PLAYGROUNDS: Playground[] = [
       { label: "Not locked", run: (house, config) => house.setPresence(String(config.entity), { locked: false, locked_reason: null }) },
     ],
   },
+  {
+    id: "schedule",
+    title: "Schedule",
+    text: "What a schedule block does today. Start a timer, activate a period that waits for it, and open the periods as a calendar or a list to change them.",
+    fields: [
+      {
+        key: "entity",
+        label: "Entity",
+        type: "select",
+        options: [["sensor.water_heater", "Water heater"], ["sensor.garden_lights", "Garden lights"], ["sensor.pool_temperature", "Pool (with values)"]],
+      },
+      layout(FULL, TILE, ROW),
+      OPENS,
+      NAME,
+      { key: "controls", label: "Buttons for activation and the timer", type: "boolean", default: true, when: isLayout("full") },
+      { key: "activity_log", label: "Show the activity log", type: "boolean", default: true, when: isLayout("full") },
+    ],
+    examples: [
+      { label: "Full", config: { type: SCHEDULE, entity: "sensor.water_heater", layout: "full" } },
+      { label: "Activation required", config: { type: SCHEDULE, entity: "sensor.garden_lights", layout: "full" } },
+      { label: "With values", config: { type: SCHEDULE, entity: "sensor.pool_temperature", layout: "full" } },
+      { label: "Tile", config: { type: SCHEDULE, entity: "sensor.water_heater", layout: "tile" } },
+      { label: "Row", config: { type: SCHEDULE, entity: "sensor.water_heater", layout: "row" } },
+    ],
+    situations: [
+      { label: "Activation required", run: (house, config) => house.setWaiting(String(config.entity), true) },
+      { label: "Not required", run: (house, config) => house.setWaiting(String(config.entity), false) },
+    ],
+  },
 ];
 
 /** The house at the top of the page: three sections of a dashboard. */
@@ -543,6 +573,7 @@ export const HOUSE: Config[][] = [
     { type: CONTROL, entity: "switch.coffee_machine", layout: "row", color: "orange" },
     { type: BLINDS, entity: "cover.living_room_blinds", layout: "row" },
     { type: PRESENCE, entity: "binary_sensor.living_room_presence", layout: "row" },
+    { type: SCHEDULE, entity: "sensor.water_heater", layout: "row" },
     { type: GATE, entity: "cover.driveway_gate" },
   ],
 ];
