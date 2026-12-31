@@ -1,12 +1,12 @@
 {
-  "name": "loxone-cards",
-  "version": "0.19.0",
+  "name": "pyloxone-cards",
+  "version": "0.20.0",
   "description": "Home Assistant dashboard cards in the style of the Loxone app, for controls exposed by PyLoxone",
   "type": "module",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/kristoffer-tungland/loxone-cards.git"
+    "url": "https://github.com/kristoffer-tungland/pyloxone-cards.git"
   },
   "keywords": [
     "home-assistant",

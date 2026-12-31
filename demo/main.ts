@@ -31,7 +31,7 @@ const NEW_BUTTONS: ButtonConfig[] = [
   { entity: "light.kitchen", color: "amber" },
 ];
 
-const REPO = "https://github.com/kristoffer-tungland/loxone-cards";
+const REPO = "https://github.com/kristoffer-tungland/pyloxone-cards";
 const house = new House();
 const root = document.documentElement;
 house.dark = root.dataset.theme === "dark";
@@ -445,7 +445,7 @@ render(
   html`
     <div class="top">
       <div class="wrap">
-        <a class="logo" href="#top">Loxone cards <small>${__VERSION__}</small></a>
+        <a class="logo" href="#top">PyLoxone Cards <small>${__VERSION__}</small></a>
         <nav aria-label="Cards">
           ${PLAYGROUNDS.map((item) => html`<a href=${`#${item.id}`}>${item.title}</a>`)}
           <a href="#install">Install</a>
@@ -478,7 +478,7 @@ render(
         <p>In Home Assistant, with HACS:</p>
         <ol class="steps">
           <li>Open HACS, choose <b>Custom repositories</b> in the menu and add <code>${REPO}</code> with the type <b>Dashboard</b>.</li>
-          <li>Install <b>Loxone cards</b> and reload the browser.</li>
+          <li>Install <b>PyLoxone Cards</b> and reload the browser.</li>
           <li>Add a card from the card picker, or paste YAML from this page and change the entities to your own.</li>
         </ol>
         <p>

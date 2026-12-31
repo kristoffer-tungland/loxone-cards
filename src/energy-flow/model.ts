@@ -3,7 +3,7 @@
  * solar and battery, if any) feeding the home, and the home split into
  * consumers and groups of consumers.
  *
- * PyLoxone does not expose the Energy Flow Monitor itself, so the card is built
+ * The Energy Flow Monitor of PyLoxone 0.18.0 is not used yet: the card is built
  * from power sensors (Loxone meters or any other). Kept free of Lit and the DOM
  * so it can be unit tested.
  */
