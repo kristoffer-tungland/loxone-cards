@@ -421,7 +421,7 @@ export class LoxoneScheduleCard extends LitElement {
           </div>
           ${stateObj.attributes.room ? html`<div class="small room">${stateObj.attributes.room}</div>` : nothing}
           <button class="picture" aria-label=${name} @click=${this._moreInfo}>
-            ${this._icon(stateObj, view.available)}
+            ${this._icon(stateObj, view.on)}
             ${badge ? html`<span class="badge"><ha-icon icon=${badge}></ha-icon></span>` : nothing}
           </button>
           <div class="main" role="status">${this._status(stateObj)}</div>
