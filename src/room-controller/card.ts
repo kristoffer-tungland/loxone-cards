@@ -49,6 +49,7 @@ import { OPERATING, type ModesPage, type RoomAction, type TemperatureChange } fr
 import { DAY_MINUTES, restOfDay } from "./schedule";
 import { editableDays, supportsScheduleEdit, supportsScheduleModes, type DayData, type EntryEdit } from "./schedule-edit";
 import "./schedule-form";
+import { SCHEDULE_LIST_TAG, type LoxoneRoomScheduleList } from "./schedule-list";
 import "./schedule-modes";
 import { SCHEDULE_TAG, clock, periodColor, periodLabel, type CalendarPosition, type LoxoneRoomSchedule } from "./schedule-view";
 import { TemperatureChanges, storedValues, supportsTemperatures, temperatureRows, type StoredValues, type TemperatureKey } from "./temperatures";
@@ -152,6 +153,9 @@ export class LoxoneRoomControllerCard extends LitElement {
     _modesOpen: { state: true },
     _modesPage: { state: true },
     _edit: { state: true },
+    _asList: { state: true },
+    _day: { state: true },
+    _removing: { state: true },
     // Set by Home Assistant: "grid" when the card sits in a sections view.
     layout: { attribute: false },
   };
@@ -190,6 +194,11 @@ export class LoxoneRoomControllerCard extends LitElement {
   private _edit: EntryEdit | "modes" | null = null;
   /** Where the calendar was before the form. */
   private _calendarAt: CalendarPosition | null = null;
+  /** The schedule as a list instead, and its operating mode; null for today. */
+  private _asList = false;
+  private _day: number | null = null;
+  /** The bin of the list is on. */
+  private _removing = false;
   /** The mode menu, unless the card is in a dialog itself. */
   private _modesDialog = new Dialog(this, "modes", () => this._modesClosed());
   /** Sent as soon as the controller is in automatic mode. */
@@ -278,7 +287,7 @@ export class LoxoneRoomControllerCard extends LitElement {
   }
 
   protected updated(): void {
-    this.toggleAttribute("fills-dialog", this.hasAttribute("in-dialog") && this._scheduleShown());
+    this.toggleAttribute("fills-dialog", this.hasAttribute("in-dialog") && this._scheduleShown() && !this._asList);
     this._sendWaiting();
     // The full card follows its content; in a sections view it ends on a grid line.
     this._grid.update(
@@ -598,22 +607,42 @@ export class LoxoneRoomControllerCard extends LitElement {
     return this._scheduleShown() && supportsScheduleEdit(this.hass!, view.entityId) && editableDays(view.schedule!).length > 0;
   }
 
-  /** The form for a period, the operating modes, or back to the calendar with null. */
+  /** The form for a period, the operating modes, or back to the calendar or the list with null. */
   private _editEntry(edit: EntryEdit | "modes" | null): void {
     this._edit = edit;
     this._goModes("schedule");
   }
 
-  /** The buttons in the header of the calendar. */
+  private _calendar = () => this.shadowRoot?.querySelector<LoxoneRoomSchedule>(SCHEDULE_TAG);
+  private _list = () => this.shadowRoot?.querySelector<LoxoneRoomScheduleList>(SCHEDULE_LIST_TAG);
+
+  private _showList(asList: boolean): void {
+    this._calendarAt = this._calendar()?.position() ?? this._calendarAt;
+    this._asList = asList;
+    this._goModes("schedule");
+  }
+
+  private _toggleRemoving = (): void => {
+    this._removing = !this._removing;
+    if (this.hasAttribute("in-dialog")) dialogPageChanged(this);
+  };
+
+  /** The buttons in the header of the calendar and the list. */
   private _scheduleActions(view: RoomView): unknown {
-    if (!this._canEdit(view)) return undefined;
-    const calendar = () => this.shadowRoot?.querySelector<LoxoneRoomSchedule>(SCHEDULE_TAG);
-    return html`${supportsScheduleModes(this.hass!, view.entityId)
+    const editable = this._canEdit(view);
+    if (this._asList) {
+      return html`${editable ? dialogButton("mdi:plus", this._t("rs_new"), () => this._list()?.startEdit()) : nothing}
+      ${dialogButton("mdi:calendar-week", this._t("sc_calendar"), () => this._showList(false))}
+      ${editable ? dialogButton("mdi:delete-outline", this._t("sc_delete"), this._toggleRemoving, this._removing) : nothing}`;
+    }
+    return html`${editable && supportsScheduleModes(this.hass!, view.entityId)
       ? dialogButton("mdi:cog-outline", this._t("rs_modes"), () => {
-          this._calendarAt = calendar()?.position() ?? null;
+          this._calendarAt = this._calendar()?.position() ?? null;
           this._editEntry("modes");
         })
-      : nothing}${dialogButton("mdi:plus", this._t("rs_new"), () => calendar()?.startEdit())}`;
+      : nothing}
+    ${editable ? dialogButton("mdi:plus", this._t("rs_new"), () => this._calendar()?.startEdit()) : nothing}
+    ${dialogButton("mdi:menu", this._t("sc_list"), () => this._showList(true))}`;
   }
 
   private _saveModes = async (modes: number[]): Promise<void> => {
@@ -621,7 +650,7 @@ export class LoxoneRoomControllerCard extends LitElement {
     if (this._edit === "modes") this._editEntry(null);
   };
 
-  /** Resolves once the Miniserver has it, and goes back to the calendar unless the form was left. */
+  /** Resolves once the Miniserver has it, and goes back to the calendar or the list unless the form was left. */
   private _saveSchedule = async (days: DayData[]): Promise<void> => {
     const edit = this._edit;
     await this.hass!.callService!("loxone", "set_schedule", { entity_id: this._config!.entity, days }, undefined, false);
@@ -634,12 +663,16 @@ export class LoxoneRoomControllerCard extends LitElement {
     this._modesOpen = true;
     this._firstPage = page;
     this._calendarAt = null;
+    this._day = null;
     this._goModes(page);
     if (!this.hasAttribute("in-dialog")) this._modesDialog.open();
   }
 
   private _goModes(page: ModesPage): void {
     this._modesPage = page;
+    this._removing = false;
+    // It opens as the calendar again.
+    if (page !== "schedule") this._asList = false;
     if (this.hasAttribute("in-dialog")) dialogPageChanged(this);
     else this._modesDialog.focus();
   }
@@ -675,10 +708,12 @@ export class LoxoneRoomControllerCard extends LitElement {
     this._modesOpen = false;
     this._modesPage = "modes";
     this._edit = null;
+    this._asList = false;
+    this._removing = false;
     this._temperatures.clearFailed();
   }
 
-  /** The calendar is on, and fills the dialog. */
+  /** The calendar, which fills the dialog, or the list. */
   private _scheduleShown(): boolean {
     return this._modesOpen && !this._edit && this._modesPage === "schedule" && !!this._view()?.schedule;
   }
@@ -711,13 +746,29 @@ export class LoxoneRoomControllerCard extends LitElement {
   }
 
   private _renderSchedule(view: RoomView) {
+    const rows = temperatureRows(this._stored(view), view.hvacModes);
+    const editable = this._canEdit(view);
+    if (this._asList) {
+      return html`<loxone-room-schedule-list
+        .hass=${this.hass}
+        .schedule=${view.schedule}
+        .rows=${rows}
+        .editable=${editable}
+        .day=${this._day}
+        .removing=${this._removing}
+        .save=${this._saveSchedule}
+        @choose-day=${(ev: CustomEvent<number>) => (this._day = ev.detail)}
+        @edit-entry=${(ev: CustomEvent<{ edit: EntryEdit }>) => this._editEntry(ev.detail.edit)}
+      ></loxone-room-schedule-list>`;
+    }
     return html`<loxone-room-schedule
       fills-dialog
       .hass=${this.hass}
       .schedule=${view.schedule}
-      .rows=${temperatureRows(this._stored(view), view.hvacModes)}
-      .editable=${this._canEdit(view)}
+      .rows=${rows}
+      .editable=${editable}
       .at=${this._calendarAt}
+      .save=${editable ? this._saveSchedule : undefined}
       @edit-entry=${(ev: CustomEvent<{ edit: EntryEdit; at: CalendarPosition }>) => {
         this._calendarAt = ev.detail.at;
         this._editEntry(ev.detail.edit);
@@ -739,7 +790,7 @@ export class LoxoneRoomControllerCard extends LitElement {
         title: this._scheduleTitle(view),
         actions: this._scheduleActions(view),
         back: this._hasModesBack() ? this._modesBack : undefined,
-        body: html`<div class="lx-dialog-body">${this._renderSchedule(view)}</div>`,
+        body: html`<div class="lx-dialog-body ${this._asList ? "modes-page" : ""}">${this._renderSchedule(view)}</div>`,
       });
     }
     return this._modesDialog.template({
@@ -913,7 +964,7 @@ export class LoxoneRoomControllerCard extends LitElement {
   // --- Full card ----------------------------------------------------------------
 
   private _renderFull(view: RoomView, name: string) {
-    if (this._scheduleShown() && this.hasAttribute("in-dialog")) return html`<ha-card class="schedule-page">${this._renderSchedule(view)}</ha-card>`;
+    if (this._scheduleShown() && this.hasAttribute("in-dialog")) return html`<ha-card class=${this._asList ? "modes-page" : "schedule-page"}>${this._renderSchedule(view)}</ha-card>`;
     if (this._formShown() && this.hasAttribute("in-dialog")) return html`<ha-card class="modes-page">${this._renderForm(view)}</ha-card>`;
     if (this._modesOpen && this.hasAttribute("in-dialog")) return html`<ha-card class="modes-page">${this._renderModesPage(view)}</ha-card>`;
     return html`
