@@ -7,7 +7,7 @@
  */
 
 import type { HomeAssistant } from "../types";
-import { DAY_MINUTES, isWeekday, scheduleDays, type Entry, type Period, type Schedule, type Span } from "./schedule";
+import { DAY_MINUTES, isWeekday, scheduleDays, weekdayOf, type Entry, type Period, type Schedule, type Span } from "./schedule";
 import type { TemperatureRow } from "./temperatures";
 
 /** A period in the form; it can apply to several operating modes. */
@@ -74,7 +74,7 @@ export function newEntry(
   period: Period & Pick<EntryDraft, "mode"> = { mode: "comfort", temperature: null },
 ): EntryEdit {
   const start = Math.min(now.getHours() + 1, 22) * 60;
-  const today = 3 + ((now.getDay() + 6) % 7);
+  const today = weekdayOf(now);
   const days = editableDays(schedule);
   const day = gap?.day ?? days.find((d) => d === today) ?? days[0];
   const { from, to } = gap ?? { from: start, to: start + 120 };

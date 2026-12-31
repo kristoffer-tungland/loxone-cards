@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dayEntries } from "../src/room-controller/schedule";
+import { dayEntries, weekdayOf } from "../src/room-controller/schedule";
 import { deleteEntry, editEntry, newEntry, saveEntry } from "../src/room-controller/schedule-edit";
 import { periodColor } from "../src/room-controller/schedule-view";
 import { activateCall, blockStatus, blockView, isScheduleBlock, lockAt, modesCall, readBlockSchedule, shortStatus, startTimerCall, stopTimerCall } from "../src/schedule/model";
@@ -80,12 +80,16 @@ describe("a schedule block", () => {
     expect(active({ schedule: { ...plan(AWAY), active_mode: 0 } })).toBeNull();
   });
 
+  it("falls back on the weekday, numbered from 3 for Monday to 9 for Sunday", () => {
+    expect([at(1), new Date(2027, 0, 3), new Date(2027, 0, 4)].map(weekdayOf)).toEqual([6, 9, 3]);
+  });
+
   it("puts the padlock in the middle, clear of the line for now", () => {
     expect(lockAt({ from: 60, to: 240 }, 600)).toBe(150);
-    expect(lockAt({ from: 60, to: 240 }, 140)).toBe(200);
-    expect(lockAt({ from: 60, to: 240 }, 160)).toBe(100);
-    expect(lockAt({ from: 0, to: 40 }, 30)).toBe(90);
-    expect(lockAt({ from: 1400, to: 1440 }, 1410)).toBe(1350);
+    expect(lockAt({ from: 60, to: 240 }, 140)).toBe(220);
+    expect(lockAt({ from: 60, to: 240 }, 160)).toBe(80);
+    expect(lockAt({ from: 0, to: 40 }, 30)).toBe(110);
+    expect(lockAt({ from: 1400, to: 1440 }, 1410)).toBe(1330);
   });
 
   it("shows the value of an analog block", () => {

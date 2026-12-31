@@ -13,7 +13,7 @@ import { DAY_MINUTES, finite, isWeekday, operatingModes, record, type Entry, typ
 import type { HassEntityState, HomeAssistant } from "../types";
 
 /** Half a padlock on the narrowest day bar, with some air. */
-const LOCK_MINUTES = 60;
+const LOCK_MINUTES = 80;
 
 export const isScheduleBlock = (hass: HomeAssistant, { entity_id: id, attributes: a }: HassEntityState): boolean =>
   domainOf(id) === "sensor" && hass.entities[id]?.platform === "loxone" && a.device_type === "Daytimer";

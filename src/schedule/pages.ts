@@ -8,7 +8,7 @@ import { LitElement, css, html, nothing } from "lit";
 
 import { formatMinutes, localize, type StringKey } from "../localize";
 import { noTapZoom } from "../no-tap-zoom";
-import { dayEntries, scheduleDays, type Entry, type Period, type Schedule, type Span } from "../room-controller/schedule";
+import { dayEntries, scheduleDays, weekdayOf, type Entry, type Period, type Schedule, type Span } from "../room-controller/schedule";
 import { editEntry, editableDays, newEntry, type DayData, type EntryDraft, type EntryEdit, type Gap } from "../room-controller/schedule-edit";
 import { LoxoneRoomScheduleForm } from "../room-controller/schedule-form";
 import { LoxoneRoomSchedule, clock, dayName, periodColor, px } from "../room-controller/schedule-view";
@@ -199,7 +199,7 @@ export class LoxoneScheduleList extends LitElement {
 
   private _shown(): number | undefined {
     const days = scheduleDays(this.schedule!);
-    return [this.day, this.schedule!.active].find((day): day is number => day !== null && days.includes(day)) ?? days[0];
+    return [this.day, this.schedule!.active, weekdayOf(new Date())].find((day): day is number => day !== null && days.includes(day)) ?? days[0];
   }
 
   private _entries(day: number): Entry[] {

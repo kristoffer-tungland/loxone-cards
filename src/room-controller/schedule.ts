@@ -54,6 +54,9 @@ export interface Schedule {
 /** Loxone's operating modes for Monday (3) to Sunday (9). */
 const MONDAY = 3;
 const SUNDAY = 9;
+/** Loxone's number for the weekday of a date. */
+export const weekdayOf = (date: Date): number => MONDAY + ((date.getDay() + 6) % 7);
+
 export const isWeekday = (day: number): boolean => day >= MONDAY && day <= SUNDAY;
 
 const MODES: readonly unknown[] = ["comfort", "eco", "building_protection", "fixed"];

@@ -11,7 +11,7 @@ import { noTapZoom } from "../no-tap-zoom";
 import { formatNumber, formatWeekday, localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
 import type { RunningMode } from "./model";
-import { DAY_MINUTES, dayEntries, daySpans, isWeekday, periodLimits, scheduleDays, type Entry, type Period, type Schedule, type Span } from "./schedule";
+import { DAY_MINUTES, dayEntries, daySpans, isWeekday, periodLimits, scheduleDays, weekdayOf, type Entry, type Period, type Schedule, type Span } from "./schedule";
 import { editEntry, editableDays, newEntry, type EntryEdit, type Gap } from "./schedule-edit";
 import type { TemperatureRow } from "./temperatures";
 
@@ -112,7 +112,8 @@ export class LoxoneRoomSchedule extends LitElement {
       }
       const now = new Date();
       scroller.scrollTop = Math.max(0, px(now.getHours() * 60 + now.getMinutes()) - scroller.clientHeight / 3);
-      const today = scroller.querySelector<HTMLElement>(".head .active");
+      const names = scroller.querySelectorAll<HTMLElement>(".head .name");
+      const today = names[scheduleDays(this.schedule!).indexOf(this.schedule!.active ?? weekdayOf(now))];
       const axis = scroller.querySelector<HTMLElement>(".corner")!;
       if (today) scroller.scrollLeft = today.offsetLeft - axis.offsetWidth - GAP;
     });
