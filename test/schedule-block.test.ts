@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { dayEntries } from "../src/room-controller/schedule";
 import { deleteEntry, editEntry, newEntry, saveEntry } from "../src/room-controller/schedule-edit";
 import { periodColor } from "../src/room-controller/schedule-view";
-import { activateCall, blockStatus, blockView, isScheduleBlock, modesCall, readBlockSchedule, startTimerCall, stopTimerCall } from "../src/schedule/model";
+import { activateCall, blockStatus, blockView, isScheduleBlock, modesCall, readBlockSchedule, shortStatus, startTimerCall, stopTimerCall } from "../src/schedule/model";
 import type { HassEntityState, HomeAssistant } from "../src/types";
 
 const ID = "sensor.boiler";
@@ -46,6 +46,12 @@ describe("a schedule block", () => {
     expect(blockStatus(view(sensor("off"), at(16)))).toEqual({ key: "sc_off_until", until: 1154 });
     expect(blockStatus(view(sensor("off"), at(23, 30)))).toEqual({ key: "sc_off" });
     expect(blockStatus(view(sensor("unavailable"), at(1)))).toBeNull();
+  });
+
+  it("tells only the end on a small card, and none at the end of the day", () => {
+    expect(shortStatus({ key: "sc_on_since", from: 8, to: 908 })).toEqual({ key: "sc_on_until", until: 908 });
+    expect(shortStatus({ key: "sc_on_since", from: 0, to: 1440 })).toEqual({ key: "sc_on" });
+    expect(shortStatus({ key: "sc_off" })).toEqual({ key: "sc_off" });
   });
 
   it("lets a timer go before the periods, and activation before both times", () => {

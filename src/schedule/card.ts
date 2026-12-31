@@ -23,6 +23,7 @@ import {
   isScheduleBlock,
   modesCall,
   readBlockSchedule,
+  shortStatus,
   specialModes,
   startTimerCall,
   stopTimerCall,
@@ -204,8 +205,7 @@ export class LoxoneScheduleCard extends LitElement {
     return String(this._stateObj()?.attributes.unit_of_measurement ?? "");
   }
 
-  private _status(stateObj: HassEntityState, view: BlockView): string {
-    const status = blockStatus(view);
+  private _status(stateObj: HassEntityState, status = blockStatus(blockView(this.hass!, stateObj))): string {
     const value = formatState(this.hass!, stateObj);
     if (!status || status.key === "value") return value;
     if ("until" in status) {
@@ -419,11 +419,12 @@ export class LoxoneScheduleCard extends LitElement {
             <button class="header" @click=${this._moreInfo}>${name}</button>
             ${this.log.button(name)}
           </div>
+          ${stateObj.attributes.room ? html`<div class="small room">${stateObj.attributes.room}</div>` : nothing}
           <button class="picture" aria-label=${name} @click=${this._moreInfo}>
             ${this._icon(stateObj, view.available)}
             ${badge ? html`<span class="badge"><ha-icon icon=${badge}></ha-icon></span>` : nothing}
           </button>
-          <div class="main" role="status">${this._status(stateObj, view)}</div>
+          <div class="main" role="status">${this._status(stateObj)}</div>
           <div class="list">
             ${view.timer ? html`<div class="today note">${this._t("sc_timer_active")}</div>` : view.schedule ? this._renderToday(view) : nothing}
             ${controls && view.needsActivation && !view.timer && view.canActivate
@@ -544,7 +545,7 @@ export class LoxoneScheduleCard extends LitElement {
   }
 
   private _renderSmall(stateObj: HassEntityState, view: BlockView, name: string, layout: "tile" | "row") {
-    const status = this._status(stateObj, view);
+    const status = this._status(stateObj, shortStatus(blockStatus(view)));
     const icon = this._icon(stateObj, view.on);
     const badge = this._badge(view);
     const mark = badge ? html`<ha-icon class="mark" icon=${badge}></ha-icon>` : nothing;
@@ -673,6 +674,9 @@ export class LoxoneScheduleCard extends LitElement {
         border-radius: 50%;
         background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
         --mdc-icon-size: 52px;
+      }
+      .room {
+        text-align: center;
       }
       .badge {
         position: absolute;

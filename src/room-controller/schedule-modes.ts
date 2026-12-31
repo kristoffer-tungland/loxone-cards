@@ -116,6 +116,7 @@ export class LoxoneRoomScheduleModes extends LitElement {
     return html`<fieldset ?disabled=${this._saving}>
       <div class="group">
         <span class="label">${this._t("rs_modes_used")}</span>
+        ${used.length ? nothing : html`<div class="hint">${this._t("rs_modes_none")}</div>`}
         ${used.map(
           (id, i) => html`<div class="row ${this._dragged === id ? "dragged" : ""}" data-mode=${id}>
             <button class="tool remove" aria-label=${this._t("rs_mode_remove", { mode: name(id) })} @click=${() => this._change(used.filter((m) => m !== id))}>

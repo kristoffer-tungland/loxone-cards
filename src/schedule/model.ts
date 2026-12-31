@@ -9,7 +9,7 @@
 
 import { domainOf, isAvailable, type ServiceCall } from "../control/model";
 import type { StringKey } from "../localize";
-import { finite, isWeekday, operatingModes, record, type Entry, type Period, type Schedule } from "../room-controller/schedule";
+import { DAY_MINUTES, finite, isWeekday, operatingModes, record, type Entry, type Period, type Schedule } from "../room-controller/schedule";
 import type { HassEntityState, HomeAssistant } from "../types";
 
 export const isScheduleBlock = (hass: HomeAssistant, { entity_id: id, attributes: a }: HassEntityState): boolean =>
@@ -111,6 +111,12 @@ export function blockStatus(view: BlockView): BlockStatus | null {
   if (analog) return until === undefined ? { key: "value" } : { key: "sc_value_until", until };
   if (on) return current ? { key: "sc_on_since", from: current.from, to: current.to } : { key: "sc_on" };
   return next && !current ? { key: "sc_off_until", until: next.from } : { key: "sc_off" };
+}
+
+/** For a tile or a row, which has no room for both times. */
+export function shortStatus(status: BlockStatus | null): BlockStatus | null {
+  if (status?.key !== "sc_on_since") return status;
+  return status.to === DAY_MINUTES ? { key: "sc_on" } : { key: "sc_on_until", until: status.to };
 }
 
 const action = (service: string, id: string, data: Record<string, unknown> = {}): ServiceCall => ({

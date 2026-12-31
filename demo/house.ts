@@ -438,7 +438,7 @@ export class House {
     const BLOCK = { device_type: "Daytimer", icon: "mdi:calendar-clock", override_active: false, override_until: null, reset_active: false, needs_activation: false };
     const week = [3, 4, 5, 6, 7, 8, 9];
     const water = blockSchedule([[2, 8, 908], [2, 1154, 1394], ...week.map((day): [number, number, number] => [day, 0, 1440])], [{ id: 2, name: "Away" }]);
-    this.add("sensor.water_heater", "on", { ...BLOCK, friendly_name: "Water heater", analog: false, text_on: "On", text_off: "Off", schedule: water }, { area_id: "technical" });
+    this.add("sensor.water_heater", "on", { ...BLOCK, friendly_name: "Water heater", room: "Technical room", analog: false, text_on: "On", text_off: "Off", schedule: water }, { area_id: "technical" });
     this.add("sensor.garden_lights", "off", { ...BLOCK, friendly_name: "Garden lights", analog: false, schedule: blockSchedule([[0, 0, 780], [0, 960, 1410], ...week.map((day): [number, number, number] => [day, 960, 1380])], [{ id: 0, name: "Holiday" }], true) }, { area_id: "hallway" });
     this.add("sensor.pool_temperature", "26", { ...BLOCK, friendly_name: "Pool", analog: true, unit_of_measurement: "°C", schedule: blockSchedule(week.flatMap((day): Array<[number, number, number, number]> => [[day, 0, 420, 24], [day, 420, 1320, 28.5]]), []) });
     for (const id of ["sensor.water_heater", "sensor.garden_lights", "sensor.pool_temperature"]) this.runBlock(id);
