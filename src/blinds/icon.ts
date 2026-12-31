@@ -5,6 +5,7 @@
 
 import { css, html, svg } from "lit";
 
+import { entityIcon } from "../loxone-icon";
 import type { HassEntityState, HomeAssistant } from "../types";
 import type { BlindView } from "./model";
 
@@ -39,13 +40,9 @@ export type BlindBadge = "opening" | "closing" | "auto" | null;
 export const blindBadge = (view: BlindView): BlindBadge => view.moving ?? (view.sun?.on ? "auto" : null);
 
 export function renderBlindIcon(view: Pick<BlindView, "kind" | "position">, badge: BlindBadge, own?: HassEntityState, hass?: HomeAssistant) {
-  // An icon that the user chose is kept.
-  if (own?.attributes.icon) {
-    return html`<ha-state-icon class="icon ${badge ? "on" : ""}" .hass=${hass} .stateObj=${own}></ha-state-icon>`;
-  }
   // Several icons share a shadow root; those with the same id have the same mask.
   const mask = badge ? "badge-cut" : "no-cut";
-  return html`<span class="icon"
+  const drawing = html`<span class="icon"
     ><svg class="blind-icon" viewBox="0 0 24 24" aria-hidden="true">
       <mask id=${mask}>
         <rect width="24" height="24" fill="#fff"></rect>
@@ -60,6 +57,7 @@ export function renderBlindIcon(view: Pick<BlindView, "kind" | "position">, badg
       ${badge === "auto" ? svg`<path class="badge" d="M15.2 11.3L18.9 1.8l3.7 9.5M16.4 8.3h5"></path>` : ""}
     </svg></span
   >`;
+  return own ? entityIcon(hass, own, `icon ${badge ? "on" : ""}`, drawing) : drawing;
 }
 
 export const blindIconStyles = css`

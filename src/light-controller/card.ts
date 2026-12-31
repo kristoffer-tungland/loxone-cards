@@ -10,6 +10,7 @@ import { composeName, type NameConfig } from "../name";
 import { Pager, pagerStyles } from "../pager";
 import { closedByButton, showFrom } from "../popover";
 import { iconStyles } from "../icon-size";
+import { entityIcon } from "../loxone-icon";
 import { RowSize, TapHold, rowSizeStyles } from "../row-size";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 import {
@@ -282,11 +283,7 @@ export class LoxoneLightControllerCard extends LitElement {
       String(view.stateObj.attributes.friendly_name ?? view.entityId),
     );
     const parts = this._parts(view);
-    const icon = html`<ha-state-icon
-      class="icon ${view.on ? "on" : ""}"
-      .hass=${this.hass}
-      .stateObj=${view.stateObj}
-    ></ha-state-icon>`;
+    const icon = entityIcon(this.hass, view.stateObj, `icon ${view.on ? "on" : ""}`);
 
     if (this._config.layout === "full") return this._renderFull(view, name);
     if (this._config.layout === "row") {

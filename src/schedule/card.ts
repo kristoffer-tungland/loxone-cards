@@ -15,6 +15,7 @@ import { editableDays, type DayData, type EntryEdit } from "../room-controller/s
 import "../room-controller/schedule-modes";
 import { clock, dayName, type CalendarPosition } from "../room-controller/schedule-view";
 import { iconStyles } from "../icon-size";
+import { entityIcon } from "../loxone-icon";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import { BLOCK_CALENDAR_TAG, type LoxoneScheduleCalendar } from "./calendar";
@@ -38,8 +39,6 @@ import { BLOCK_LIST_TAG, type LoxoneScheduleList } from "./pages";
 export const SC_CARD_TAG = "loxone-schedule-card";
 export const SC_EDITOR_TAG = "loxone-schedule-card-editor";
 
-/** What PyLoxone sets on every schedule. */
-const PYLOXONE_ICON = "mdi:calendar-clock";
 /** The line for now moves on. */
 const REFRESH_MS = 30_000;
 /** How long the Miniserver may take to report new operating modes. */
@@ -408,11 +407,8 @@ export class LoxoneScheduleCard extends LitElement {
   }
 
   private _icon(stateObj: HassEntityState, on: boolean) {
-    const own = stateObj.attributes.icon;
-    // An icon that the user chose is kept.
-    return own && own !== PYLOXONE_ICON
-      ? html`<ha-state-icon class="icon ${on ? "on" : ""}" .hass=${this.hass} .stateObj=${stateObj}></ha-state-icon>`
-      : html`<ha-icon class="icon ${on ? "on" : ""}" icon="mdi:calendar-month-outline"></ha-icon>`;
+    const cls = `icon ${on ? "on" : ""}`;
+    return entityIcon(this.hass, stateObj, cls, html`<ha-icon class=${cls} icon="mdi:calendar-month-outline"></ha-icon>`);
   }
 
   /** A timer runs, or the period waits to be activated. */

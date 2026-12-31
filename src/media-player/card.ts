@@ -8,6 +8,7 @@ import { domainOf, formatState, isAvailable, type ServiceCall } from "../control
 import { localize, type StringKey } from "../localize";
 import { composeName, type NameConfig } from "../name";
 import { iconStyles } from "../icon-size";
+import { entityIcon } from "../loxone-icon";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import { canBrowse } from "./browse";
@@ -422,7 +423,7 @@ export class LoxoneMediaPlayerCard extends LitElement {
       return html`<img class="icon cover" alt="" src=${src} @error=${() => (this._brokenPicture = picture)} />`;
     }
     return html`<div class="icon cover empty">
-      <ha-state-icon .hass=${this.hass} .stateObj=${stateObj}></ha-state-icon>
+      ${entityIcon(this.hass, stateObj)}
     </div>`;
   }
 

@@ -14,6 +14,8 @@ export interface HassEntityRegistryEntry {
   device_id?: string | null;
   area_id?: string | null;
   name?: string | null;
+  /** Chosen by the user. */
+  icon?: string | null;
   platform?: string;
   hidden?: boolean;
   entity_category?: string | null;
