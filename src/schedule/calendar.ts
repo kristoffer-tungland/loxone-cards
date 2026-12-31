@@ -10,7 +10,7 @@ import { formatMinutes, localize, type StringKey } from "../localize";
 import { noTapZoom } from "../no-tap-zoom";
 import { DAY_MINUTES, dayEntries, scheduleDays, type Entry, type Period, type Schedule, type Span } from "../room-controller/schedule";
 import { editEntry, editableDays, newEntry, overlaps, saveEntry, type DayData, type EntryDraft, type EntryEdit, type Gap } from "../room-controller/schedule-edit";
-import { LoxoneRoomSchedule, clock, dayName, periodColor, px } from "../room-controller/schedule-view";
+import { GAP, LoxoneRoomSchedule, clock, dayName, periodColor, px } from "../room-controller/schedule-view";
 import type { HomeAssistant } from "../types";
 
 export const BLOCK_CALENDAR_TAG = "loxone-schedule-calendar";
@@ -321,18 +321,25 @@ export class LoxoneScheduleCalendar extends LoxoneRoomSchedule {
         @click=${() => this.startEdit(this._new({ day, from, to }))}
       ></button>`;
     });
-    return html`${blocks}${this._loose?.draft.days[0] === day ? this._renderLoose(this._loose.draft) : nothing}`;
+    return html`${blocks}${this._loose?.original?.day === day ? this._renderLoose(day, this._loose.draft) : nothing}`;
   }
 
-  /** Not for a keyboard or a screen reader, which have the form. */
-  private _renderLoose(draft: EntryDraft) {
+  /**
+   * Stays in the column it came from, moved over to its day: a touch ends for
+   * good when the element it began on goes. Not for a keyboard or a screen
+   * reader, which have the form.
+   */
+  private _renderLoose(home: number, draft: EntryDraft) {
+    const days = scheduleDays(this.schedule!);
+    const columns = days.indexOf(draft.days[0]) - days.indexOf(home);
+    const over = `transform: translateX(calc((100% + ${GAP}px) * ${columns}));`;
     const top = px(draft.from);
     const bottom = px(draft.to);
-    return html`<div class="loose" data-part="move" aria-hidden="true" style=${`top: ${top}px; height: ${bottom - top}px; background: ${periodColor(draft)}`}>
+    return html`<div class="loose" data-part="move" aria-hidden="true" style=${`${over} top: ${top}px; height: ${bottom - top}px; background: ${periodColor(draft)}`}>
         ${this._content(draft)}
       </div>
-      <span class="end" data-part="from" aria-hidden="true" style=${`top: ${Math.max(0, top - 22)}px`}></span>
-      <span class="end last" data-part="to" aria-hidden="true" style=${`top: ${Math.min(px(DAY_MINUTES) - 32, bottom - 10)}px`}></span>`;
+      <span class="end" data-part="from" aria-hidden="true" style=${`${over} top: ${Math.max(0, top - 22)}px`}></span>
+      <span class="end last" data-part="to" aria-hidden="true" style=${`${over} top: ${Math.min(px(DAY_MINUTES) - 32, bottom - 10)}px`}></span>`;
   }
 
   private _renderBar(edit: EntryEdit) {

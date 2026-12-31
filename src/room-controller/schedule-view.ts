@@ -66,7 +66,7 @@ export interface CalendarPosition {
 const HOUR = 36;
 export const px = (minutes: number) => (minutes / 60) * HOUR;
 /** Between the columns. */
-const GAP = 4;
+export const GAP = 4;
 /** A shorter block has no room for its temperature. */
 const LABEL_MINUTES = 40;
 /** A shorter one has room for one line: both temperatures beside each other. */
