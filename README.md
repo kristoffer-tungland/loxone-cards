@@ -525,7 +525,7 @@ The cards take the same cells as the built-in cards: the room controller **tile*
 
 ## Development
 
-See [docs/DESIGN.md](docs/DESIGN.md) for the design rules every card follows (Loxone look, Home Assistant behaviour, grid sizes, data from PyLoxone, testing).
+See [docs/DESIGN.md](docs/DESIGN.md) for the design rules every card follows (Loxone look, Home Assistant behaviour, grid sizes, data from PyLoxone, testing), and [AGENTS.md](AGENTS.md) for the rules on working with PyLoxone, for people and AI agents alike.
 
 ```bash
 npm install
