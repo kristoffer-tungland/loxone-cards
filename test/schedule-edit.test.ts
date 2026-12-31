@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { dayEntries, readSchedule, type Schedule } from "../src/room-controller/schedule";
-import { deleteEntry, editEntry, editableDays, moveMode, newEntry, overlaps, parseClock, roomUses, saveEntry, supportsScheduleEdit } from "../src/room-controller/schedule-edit";
+import { deleteEntry, dragTo, editEntry, editableDays, moveMode, newEntry, overlaps, parseClock, roomUses, saveEntry, supportsScheduleEdit } from "../src/room-controller/schedule-edit";
 import { dayName } from "../src/room-controller/schedule-view";
 import type { TemperatureRow } from "../src/room-controller/temperatures";
 import type { HomeAssistant } from "../src/types";
@@ -127,5 +127,45 @@ describe("changing the schedule", () => {
     expect(moveMode([1, 2, 3], 1, 1)).toEqual([2, 1, 3]);
     expect(moveMode([1, 2, 3], 1, 9)).toEqual([2, 3, 1]);
     expect(moveMode([1, 2, 3], 1, -1)).toEqual([1, 2, 3]);
+  });
+});
+
+describe("a period that is dragged", () => {
+  const { draft } = editEntry({ day: 3, mode: "comfort", temperature: null, from: 8, to: 908 });
+  const at = (...args: [part: "move" | "from" | "to", minutes: number, day?: number]) => {
+    const { from, to, days } = dragTo(draft, args[0], args[1], args[2] ?? 3);
+    return [from, to, days[0]];
+  };
+
+  it("keeps its length, goes in quarters and stays within the day", () => {
+    expect(at("move", 97, 4)).toEqual([90, 990, 4]);
+    expect(at("move", -50)).toEqual([0, 900, 3]);
+    expect(at("move", 1000)).toEqual([540, 1440, 3]);
+  });
+
+  it("changes one end, never past the other", () => {
+    expect(at("from", 62)).toEqual([60, 908, 3]);
+    expect(at("from", 2000)).toEqual([893, 908, 3]);
+    expect(at("to", 1500)).toEqual([8, 1440, 3]);
+    expect(at("to", 0)).toEqual([8, 23, 3]);
+  });
+
+  it("replaces nothing on the day it goes to, also not a period just like it", () => {
+    const edit = { ...morning, draft: dragTo(morning.draft, "move", 420, 4) };
+    expect(overlaps(WEEK, edit)).toBe(true);
+    expect(saveEntry(WEEK, edit)).toEqual([
+      { mode: 3, entries: [comfort(960, 1320)] },
+      { mode: 4, entries: [comfort(360, 420), comfort(420, 540), comfort(960, 1320)] },
+    ]);
+  });
+
+  it("takes its fixed temperature and the wait for presence along to another day", () => {
+    const fixed = { temperature_mode: "fixed", temperature: 22.5, heating: true, cooling: false, need_activate: true };
+    const schedule = read([{ mode: 3, from: 480, to: 600, ...fixed }, { mode: 4, ...comfort(360, 720) }]);
+    const edit = editEntry(schedule.entries[0]);
+    expect(saveEntry(schedule, { ...edit, draft: dragTo(edit.draft, "move", 660, 4) })).toEqual([
+      { mode: 3, entries: [] },
+      { mode: 4, entries: [comfort(360, 660), { from: 660, to: 780, ...fixed }] },
+    ]);
   });
 });

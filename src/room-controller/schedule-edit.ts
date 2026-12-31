@@ -97,16 +97,18 @@ const samePeriod = (a: Period, b: Period): boolean =>
 const same = (a: Span, b: Span): boolean => a.from === b.from && a.to === b.to && samePeriod(a, b);
 
 /**
- * The periods of a day without the one that is changed. On the other days
- * that get the change, it takes the place of the same period there.
+ * The periods of a day without the one that is changed. On the days that are
+ * added to its own, the change takes the place of the same period there. A
+ * period that moves to another day replaces none: it goes over what is there.
  */
-function others(schedule: Schedule, day: number, original: Entry | null): Span[] {
-  return schedule.entries.filter((e) => e.day === day && !(original && same(e, original)));
+function others(schedule: Schedule, day: number, original: Entry | null, days = [day]): Span[] {
+  const replaces = original && (day === original.day || days.includes(original.day));
+  return schedule.entries.filter((e) => e.day === day && !(replaces && same(e, original)));
 }
 
 /** The change runs over other periods, which then get shorter or go. */
 export function overlaps(schedule: Schedule, { draft, original }: EntryEdit): boolean {
-  return draft.days.some((day) => others(schedule, day, original).some((e) => e.from < draft.to && e.to > draft.from));
+  return draft.days.some((day) => others(schedule, day, original, draft.days).some((e) => e.from < draft.to && e.to > draft.from));
 }
 
 function data({ from, to, mode, temperature, value, heating, cooling, presence }: Span): Record<string, unknown> {
@@ -139,7 +141,7 @@ export function saveEntry(schedule: Schedule, { draft, original }: EntryEdit): D
   return [
     ...moved.map((mode) => day(mode, apart(others(schedule, mode, original)))),
     ...draft.days.map((mode) => {
-      const rest = apart(others(schedule, mode, original)).flatMap((e) =>
+      const rest = apart(others(schedule, mode, original, draft.days)).flatMap((e) =>
         [
           { ...e, to: Math.min(e.to, draft.from) },
           { ...e, from: Math.max(e.from, draft.to) },
@@ -161,4 +163,20 @@ export function parseClock(value: string, end: boolean): number | null {
   if (!match) return null;
   const minutes = Number(match[1]) * 60 + Number(match[2]);
   return end && minutes === 0 ? DAY_MINUTES : minutes;
+}
+
+/** What is dragged: the whole period, or one of its ends. */
+export type DragPart = "move" | "from" | "to";
+
+/** A drag goes in steps of this many minutes, which is also the shortest period it leaves. */
+const STEP = 15;
+
+/** The period with its start (or its end) dragged to `minutes`, within the day. */
+export function dragTo(draft: EntryDraft, part: DragPart, minutes: number, day: number): EntryDraft {
+  const at = Math.round(minutes / STEP) * STEP;
+  if (part === "from") return { ...draft, from: Math.max(0, Math.min(at, draft.to - STEP)) };
+  if (part === "to") return { ...draft, to: Math.min(DAY_MINUTES, Math.max(at, draft.from + STEP)) };
+  const length = draft.to - draft.from;
+  const from = Math.max(0, Math.min(at, DAY_MINUTES - length));
+  return { ...draft, from, to: from + length, days: [day] };
 }
