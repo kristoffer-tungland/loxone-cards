@@ -197,16 +197,18 @@ name:
 
 [Try it in the demo](https://kristoffer-tungland.github.io/pyloxone-cards/#hvac)
 
-<img src="docs/images/hvac-dark.png" alt="HVAC Controller: heating is active and cooling is blocked, with the demand, the modes, the outdoor limits and the rooms" width="418">
+<img src="docs/images/hvac-dark.png" alt="HVAC Controller: heating is active and cooling is blocked, with the outdoor temperature, the demand of the rooms and the mode" width="418">
 
 For the Loxone HVAC Controller (`ClimateController` and `ClimateControllerUS`), which gives the rooms heating or cooling:
 
 - **What it does and why:** heating or cooling active, or what stops it, such as "Too cold outside for cooling".
-- The **demand** for heating and cooling, with a mark where the system starts.
-- The **operating mode:** automatic, heating, cooling or off, as far as the system can. While a timer or logic in Loxone decides, the buttons are dimmed and the card says so.
-- The **outdoor temperature**, and the limits for heating and cooling. Tap a limit to change it.
-- The **rooms** with their temperature and target. Tap one for its room controller.
-- `tile` and `row` layouts with the mode and the demand.
+- The **outdoor temperature** beside the zone it is in: heating, cooling, both or neither allowed. **Edit limits** opens the zones, where a limit can be changed.
+- The **demand** of the rooms for cooling and heating, with a mark where the system starts.
+- **See all rooms** lists the rooms by what they need, each with its temperature, mode and − / +. Tap one for its room controller.
+- The **mode:** automatic, heating, cooling or off, as far as the system can. While a timer or logic in Loxone decides, the card says so.
+- `tile` and `row` layouts with what it does and the outdoor temperature.
+
+A mode timer is shown, but can only be started and ended in the Loxone app, as PyLoxone has no action for it.
 
 Needs PyLoxone 0.17.0 or newer. With an older version it shows what that one has.
 
@@ -215,8 +217,8 @@ type: custom:loxone-hvac-card
 entity: sensor.hvac_controller
 name: Heating and cooling   # optional, default: the entity's name
 layout: full        # optional: full, tile or row
-controls: true      # optional, false for a card that only shows
-rooms: true         # optional, false leaves out the rooms
+controls: true      # optional, false leaves out what changes the mode, the limits and the rooms
+rooms: true         # optional, false leaves out the page with the rooms
 activity_log: true  # optional, false removes the button
 ```
 

@@ -12,8 +12,15 @@ import type { HassEntityState, HomeAssistant } from "../types";
 
 export type HvacMode = "auto" | "heating" | "cooling" | "off";
 export type HvacLimit = "maximum_heating" | "minimum_cooling";
-/** Where the outdoor temperature is: no heating above, no cooling below, or in between. */
-export type HvacZone = "top" | "center" | "bottom";
+/** What a range of the outdoor temperature allows; undefined for what the controller does not do. */
+export interface HvacZone {
+  heat?: boolean;
+  cool?: boolean;
+  /** The limit at its lower end. */
+  below?: HvacLimit;
+  /** The outdoor temperature is in it. */
+  active: boolean;
+}
 
 /** Bits of the attribute `capabilities`. */
 const CAN = { heat: 1, cool: 2, threshold: 16 } as const;
@@ -76,9 +83,8 @@ export interface HvacView {
   /** How the outdoor temperature is found; null when the controller does not use it. */
   outdoorMode: "average_past_48h" | "expected_average_48h" | "current" | null;
   limits: Record<HvacLimit, number | null>;
-  zone: HvacZone;
-  /** The limits have changed places: in between neither is allowed. */
-  reversed: boolean;
+  /** From the warmest to the coldest; none when the outdoor temperature is not used. */
+  zones: HvacZone[];
   heating: HvacDemand;
   cooling: HvacDemand;
   threshold: number | null;
@@ -145,8 +151,13 @@ export function hvacView(hass: HomeAssistant, stateObj: HassEntityState): HvacVi
     outdoorMode:
       modeOutdoor === "average_past_48h" || modeOutdoor === "expected_average_48h" || modeOutdoor === "current" ? modeOutdoor : null,
     limits: { maximum_heating: maximum, minimum_cooling: minimum },
-    zone: tooWarm === tooCold ? "center" : tooWarm ? "top" : "bottom",
-    reversed: minimum !== null && maximum !== null && minimum > maximum,
+    zones: modeOutdoor || outdoor !== null
+      ? zonesOf(
+          outdoor,
+          mode !== "cooling" && can(CAN.heat) ? maximum : null,
+          mode !== "heating" && can(CAN.cool) ? minimum : null,
+        )
+      : [],
     heating: {
       shown: hasDemand && mode !== "cooling",
       percent: heat,
@@ -167,6 +178,23 @@ export function hvacView(hass: HomeAssistant, stateObj: HassEntityState): HvacVi
     canSetMode: Boolean(services?.set_climate_controller_mode) && mode !== null && !timer && !byLogic.mode,
     canSetLimit: { maximum_heating: canSetLimit("maximum_heating", maximum), minimum_cooling: canSetLimit("minimum_cooling", minimum) },
   };
+}
+
+function zonesOf(outdoor: number | null, maximum: number | null, minimum: number | null): HvacZone[] {
+  const limits = [
+    ...(maximum === null ? [] : [{ field: "maximum_heating" as const, value: maximum, under: outdoor !== null && outdoor <= maximum }]),
+    ...(minimum === null ? [] : [{ field: "minimum_cooling" as const, value: minimum, under: outdoor !== null && outdoor < minimum }]),
+  ].sort((a, b) => b.value - a.value);
+  if (!limits.length) return [];
+  const active = outdoor === null ? -1 : limits.filter(({ under }) => under).length;
+  // Under the limit for heating it may heat; over the one for cooling it may cool.
+  const at = (field: HvacLimit) => limits.findIndex((limit) => limit.field === field);
+  return [...limits, undefined].map((limit, index) => ({
+    ...(maximum === null ? {} : { heat: index > at("maximum_heating") }),
+    ...(minimum === null ? {} : { cool: index <= at("minimum_cooling") }),
+    ...(limit ? { below: limit.field } : {}),
+    active: index === active,
+  }));
 }
 
 interface Status {

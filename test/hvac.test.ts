@@ -89,6 +89,30 @@ describe("the HVAC controller", () => {
     expect(view({}, "unavailable").canSetMode).toBe(false);
   });
 
+  it("divides the outdoor temperature in zones", () => {
+    const zones = (attributes: Record<string, unknown>) => view(attributes).zones.map(({ heat, cool, below, active }) => [heat, cool, below, active]);
+    // Both allowed in between; cold enough here that cooling is not.
+    expect(zones({ maximum_outdoor_temperature_heating: 15, minimum_outdoor_temperature_cooling: 10, outdoor_temperature: -3.9 })).toEqual([
+      [false, true, "maximum_heating", false],
+      [true, true, "minimum_cooling", false],
+      [true, false, undefined, true],
+    ]);
+    // The other way round neither is allowed in between.
+    expect(zones({ outdoor_temperature: 17 })).toEqual([
+      [false, true, "minimum_cooling", false],
+      [false, false, "maximum_heating", true],
+      [true, false, undefined, false],
+    ]);
+    // On a limit it is still allowed.
+    expect(view({ outdoor_temperature: 15 }).zones.map(({ active }) => active)).toEqual([false, false, true]);
+    expect(zones({ operating_mode: "heating", outdoor_temperature: 20 })).toEqual([
+      [false, undefined, "maximum_heating", true],
+      [true, undefined, undefined, false],
+    ]);
+    expect(zones({ outdoor_temperature: null }).map((zone) => zone[3])).toEqual([false, false, false]);
+    expect(zones({ outdoor_temperature: null, outdoor_temperature_mode: null })).toEqual([]);
+  });
+
   it("knows how far a limit can go", () => {
     expect(limitRange(sensor(), "maximum_heating")).toEqual({ min: -10, max: 40 });
     // Not under the temperature that protects the building.

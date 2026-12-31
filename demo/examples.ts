@@ -559,13 +559,13 @@ export const PLAYGROUNDS: Playground[] = [
   {
     id: "hvac",
     title: "HVAC Controller",
-    text: "Heating and cooling for the whole house: what the rooms ask for, what the outdoor temperature allows, and the operating mode. A room opens its own controller inside the card.",
+    text: "Heating and cooling for the whole house: what the rooms ask for, what the outdoor temperature allows, and the operating mode. The limits, the rooms and the modes have pages of their own.",
     fields: [
       layout(FULL, TILE, ROW),
       OPENS,
       NAME,
-      { key: "controls", label: "Buttons for the mode and the limits", type: "boolean", default: true, when: isLayout("full") },
-      { key: "rooms", label: "Show the rooms", type: "boolean", default: true, when: isLayout("full") },
+      { key: "controls", label: "Can be operated", type: "boolean", default: true, when: isLayout("full") },
+      { key: "rooms", label: "The rooms, on a page of their own", type: "boolean", default: true, when: isLayout("full") },
       { key: "activity_log", label: "Show the activity log", type: "boolean", default: true, when: isLayout("full") },
     ],
     examples: [
