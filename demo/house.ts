@@ -98,7 +98,7 @@ const SERVICES: HomeAssistant["services"] = {
       "set_presence_detection", "get_control_history", "activate_presence", "deactivate_presence", "set_presence_overrun_time",
       "daytimer_start_override", "daytimer_stop_override", "daytimer_activate", "daytimer_set_schedule", "event_websocket_command",
       "get_control_notes", "set_climate_controller_mode", "set_outdoor_temperature_limits",
-      "set_color", "set_color_sequence", "start_daylight", "set_daylight_config",
+      "set_color", "set_color_sequence", "start_daylight", "set_daylight_config", "get_energy_flow",
     ].map((action) => [action, {}]),
   ),
 };
@@ -158,6 +158,34 @@ const NOTES: Record<string, string> = {
   "sensor.hvac": "Heat pump in the technical room. Service every other year, next in 2027.",
   "cover.driveway_gate": "The key for manual release hangs in the garage.",
 };
+
+interface FlowNodeAttributes {
+  uuid: string;
+  title: string;
+  type: string;
+  icon: string | null;
+  control_uuid: string | null;
+  show_rest: boolean;
+  rest_name: string | null;
+  nodes: FlowNodeAttributes[];
+}
+const flowNode = (uuid: string, title: string, type = "Load", icon: string | null = null, nodes: FlowNodeAttributes[] = []): FlowNodeAttributes => ({ uuid, title, type, icon, control_uuid: nodes.length ? null : `control-${uuid}`, show_rest: false, rest_name: null, nodes });
+/** As set up in Loxone Config. */
+const FLOW_NODES: FlowNodeAttributes[] = [
+  flowNode("solar", "Solar", "Production"),
+  flowNode("battery", "Battery", "Storage"),
+  flowNode("water_heater", "Water heater", "Load", "IconsFilled/boiler.svg"),
+  flowNode("heating", "Heating", "Group", "IconsFilled/heating.svg", [
+    flowNode("bathroom_floor", "Bathroom floor"),
+    flowNode("hallway_floor", "Hallway floor"),
+    flowNode("living_heater", "Living room heater"),
+  ]),
+  flowNode("car", "Car charger", "Wallbox"),
+  flowNode("appliances", "Appliances", "Group", null, [
+    flowNode("dishwasher", "Dishwasher", "Load", "IconsFilled/dishwasher.svg"),
+    flowNode("tv", "TV"),
+  ]),
+];
 
 /** The attributes of a presence block, active since so many minutes. */
 const presence = (minutes: number | null) => ({
@@ -340,7 +368,7 @@ export class House {
       locale: LOCALE,
       language: "en",
       themes: this.dark ? DARK : LIGHT,
-      config: { unit_system: { temperature: "°C" } },
+      config: { unit_system: { temperature: "°C" }, currency: "NOK" },
       formatEntityState: this.formatState,
       formatEntityAttributeValue: this.formatAttribute,
       connection: this.connection,
@@ -542,6 +570,11 @@ export class House {
     this.set("sensor.hvac", heats ? "heating" : cools ? "cooling" : state === "off" ? "off" : "idle", next);
   }
 
+  /** The Miniserver holds back a direction of a gate. */
+  setGate(id: string, attributes: Attributes): void {
+    this.set(id, this.states[id].state, attributes);
+  }
+
   /** Winter or summer, a timer, or logic that decides. */
   setHvac(attributes: Attributes): void {
     this.set("sensor.hvac", this.states["sensor.hvac"].state, attributes);
@@ -682,7 +715,7 @@ export class House {
   private buildMeters(): void {
     const meter = (key: string, name: string, area: string, unit = "kW", extra: Attributes = {}) => {
       this.device(`meter-${key}`, `Meter ${name}`, "Meter", area);
-      this.add(`sensor.meter_${key}_power`, "0", { friendly_name: `Meter ${name} Power`, device_class: "power", unit_of_measurement: unit, ...extra }, { device_id: `meter-${key}`, name: "Power" });
+      this.add(`sensor.meter_${key}_power`, "0", { friendly_name: `Meter ${name} Power`, uuid: `control-${key}`, device_class: "power", unit_of_measurement: unit, ...extra }, { device_id: `meter-${key}`, name: "Power" });
     };
     meter("grid", "Grid", "technical");
     meter("solar", "Solar", "technical", "W");
@@ -695,6 +728,7 @@ export class House {
     meter("living_heater", "Living room heater", "living_room");
     meter("dishwasher", "Dishwasher", "kitchen");
     meter("tv", "TV", "living_room", "W");
+    this.add("sensor.energy_flow", "0", { friendly_name: "Energy Flow Monitor", device_type: "EFM", device_class: "power", unit_of_measurement: "kW", power_unit: "kW", show_rest: true, rest_name: null, price_import: 1.72, price_export: 0.6 });
     this.updateMeters();
   }
 
@@ -714,11 +748,43 @@ export class House {
     const solar = 2.4 + wobble * 0.3;
     const battery = -0.8;
     const set = (id: string, value: number, decimals = 2) => this.set(id, value.toFixed(decimals));
+    const grid = home - solar - battery;
+    this.flow = { ...consumers, tv: tv / 1000, solar, battery };
+    this.set("sensor.energy_flow", grid.toFixed(3), {
+      grid_power: grid,
+      production_power: solar,
+      storage_power: battery,
+      nodes: FLOW_NODES.map((node) => ({ ...node, value: this.nodePower(node) })),
+    });
     for (const [key, value] of Object.entries(consumers)) set(`sensor.meter_${key}_power`, value, 3);
     set("sensor.meter_tv_power", tv, 0);
     set("sensor.meter_solar_power", solar * 1000, 0);
     set("sensor.meter_battery_power", battery);
     set("sensor.meter_grid_power", home - solar - battery, 3);
+  }
+
+  /** Power by meter, now in kW. */
+  private flow: Record<string, number> = {};
+
+  private nodePower(node: FlowNodeAttributes): number {
+    return node.nodes.length ? node.nodes.reduce((sum, inner) => sum + this.nodePower(inner), 0) : (this.flow[node.uuid] ?? 0);
+  }
+
+  /** What the Miniserver answers: more hours, more energy. */
+  private energyFlow(period: string, wanted: string[] = []) {
+    const hours = { day: 9, week: 90, month: 420, year: 5200 }[period] ?? 0;
+    const all = FLOW_NODES.flatMap((node) => [node, ...node.nodes]);
+    const nodes = Object.fromEntries(
+      wanted.map((uuid) => {
+        const node = all.find((item) => item.uuid === uuid);
+        const power = node ? this.nodePower(node) : 0;
+        if (hours) return [uuid, { total: Math.abs(power) * hours * 0.6, ...(uuid === "battery" ? { totalNeg: hours * 0.3 } : {}) }];
+        return [uuid, { actual: power, ...(uuid === "battery" ? { storage: 64 } : {}) }];
+      }),
+    );
+    const used = FLOW_NODES.slice(2).reduce((sum, node) => sum + this.nodePower(node), 0) * hours * 0.6 + hours * 0.35;
+    const values = { Production: hours * 1.1, Export: hours * 0.2, Charge: hours * 0.3, Discharge: hours * 0.25, Import: Math.max(0, used - hours * 0.65), Consumption: used };
+    return { period, unit: hours ? "kWh" : "kW", values: hours ? values : {}, nodes };
   }
 
   // --- Simulation --------------------------------------------------------------
@@ -813,6 +879,7 @@ export class House {
     const ids = ([] as string[]).concat((data.entity_id as string | string[] | undefined) ?? []);
     // A real house answers after a moment.
     await new Promise((resolve) => window.setTimeout(resolve, 120));
+    if (service === "get_energy_flow") return { response: this.energyFlow(String(data.period), data.nodes as string[]) };
     if (service === "get_control_notes") return { response: { notes: NOTES[String(data.device)] ?? "" } };
     if (service === "get_control_history") return { response: { entries: this.activity(String(data.device)) } };
     for (const id of ids) {

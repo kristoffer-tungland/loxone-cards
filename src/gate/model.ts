@@ -31,6 +31,8 @@ export interface GateView {
   open: { shown: boolean; enabled: boolean };
   close: { shown: boolean; enabled: boolean };
   stop: { shown: boolean; enabled: boolean };
+  /** The Miniserver holds back a direction, for example while a car stands under the door. */
+  prevented: { open: boolean; close: boolean };
 }
 
 export function gateView(stateObj: HassEntityState): GateView {
@@ -45,15 +47,17 @@ export function gateView(stateObj: HassEntityState): GateView {
     shown: (features & feature) !== 0,
     enabled: available && !there,
   });
+  const prevented = { open: available && a.prevent_open === true, close: available && a.prevent_close === true };
   return {
     kind: CLASSES.includes(a.device_class) ? (a.device_class as GateKind) : "gate",
     available,
     position,
     moving,
-    open: button(FEATURE.open, !moving && position === 100),
-    close: button(FEATURE.close, !moving && position === 0),
+    open: button(FEATURE.open, prevented.open || (!moving && position === 100)),
+    close: button(FEATURE.close, prevented.close || (!moving && position === 0)),
     // Always there to press: the movement is reported a moment after it starts.
     stop: button(FEATURE.stop),
+    prevented,
   };
 }
 

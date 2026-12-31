@@ -40,6 +40,13 @@ describe("a gate", () => {
     expect(enabled(gate("unavailable"))).toEqual([false, false, false]);
   });
 
+  it("leaves out a direction that the Miniserver holds back", () => {
+    const view = gateView(gate("open", { current_position: 50, prevent_open: false, prevent_close: true }));
+    expect([view.open.enabled, view.stop.enabled, view.close.enabled]).toEqual([true, true, false]);
+    expect(view.prevented).toEqual({ open: false, close: true });
+    expect(gateView(gate("closing", { prevent_close: true })).close.enabled).toBe(false);
+  });
+
   it("goes by the state without a position", () => {
     const closed = gate("closed", { current_position: null });
     const view = gateView(closed);

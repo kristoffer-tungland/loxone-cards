@@ -41,7 +41,7 @@ export class LoxoneGateCard extends LitElement {
   readonly log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
   private _notes = new ControlNotes(this, () => this._config?.entity);
   private _grid = new GridSnapper(this);
-  private _pager = new Pager(this, { card: "ha-card.full", body: ".full-body", items: ".buttons, .control-note" });
+  private _pager = new Pager(this, { card: "ha-card.full", body: ".full-body", items: ".banner, .buttons, .control-note" });
 
   static getConfigElement(): HTMLElement {
     return document.createElement(GT_EDITOR_TAG);
@@ -150,6 +150,20 @@ export class LoxoneGateCard extends LitElement {
             ${renderGate(view.kind, view.available ? drawnShare(view, stateObj.state) : null)}
           </button>
           <div class="main" role="status">${this._status(stateObj, view)}</div>
+          ${view.prevented.open || view.prevented.close
+            ? html`<div class="banner">
+                <ha-icon icon="mdi:lock"></ha-icon>
+                <span
+                  >${this._t(
+                    view.prevented.open && view.prevented.close
+                      ? "gt_prevent_both"
+                      : view.prevented.open
+                        ? "gt_prevent_open"
+                        : "gt_prevent_close",
+                  )}</span
+                >
+              </div>`
+            : nothing}
           <div class="buttons">
             ${button("close", "mdi:chevron-down", "bl_do_close", fullCall(entity, "close"), view.moving === "closing")}
             ${button("open", "mdi:chevron-up", "bl_do_open", fullCall(entity, "open"), view.moving === "opening")}
@@ -292,6 +306,20 @@ export class LoxoneGateCard extends LitElement {
       .button:disabled {
         opacity: 0.4;
         cursor: default;
+      }
+      .banner {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+        padding: 8px 12px;
+        border-radius: 10px;
+        background: color-mix(in srgb, var(--error-color) 18%, transparent);
+        font-size: 0.9em;
+        --mdc-icon-size: 18px;
+      }
+      .banner ha-icon {
+        color: var(--error-color);
       }
       :host([paged]) .full {
         padding: 8px 16px;

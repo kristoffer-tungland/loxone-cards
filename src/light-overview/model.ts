@@ -71,7 +71,7 @@ function centralViews(hass: HomeAssistant, central: HassEntityState, members: Ce
       const id = lights.get(String(member.uuid));
       if (id) return buildLightView(hass, id)!;
       const state = member.on === true ? "on" : member.on === false ? "off" : "unavailable";
-      const stateObj = { ...central, entity_id: "", state, attributes: { friendly_name: member.name ?? "–" } };
+      const stateObj = { ...central, entity_id: "", state, attributes: { friendly_name: member.name ?? "–", icon: "mdi:lightbulb" } };
       return buildLightView({ ...hass, states: { "": stateObj } }, "")!;
     })
     .sort((a, b) => nameOf(a).localeCompare(nameOf(b)));

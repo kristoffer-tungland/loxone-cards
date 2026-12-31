@@ -349,7 +349,7 @@ export const PLAYGROUNDS: Playground[] = [
   {
     id: "energy",
     title: "Energy Flow",
-    text: "Grid, solar and battery to the home, and the home split into consumers and groups of them, from power sensors such as Loxone meters.",
+    text: "Grid, solar and battery to the home, and the home split into consumers and groups of them, from Loxone's Energy Flow Monitor, with the energy per day, week, month and year, or from power sensors of your choice.",
     fields: [
       layout(FULL, TILE, ROW),
       OPENS,
@@ -357,7 +357,8 @@ export const PLAYGROUNDS: Playground[] = [
       { key: "show_other", label: "Show the rest as Other", type: "boolean", default: true, when: isLayout("full") },
     ],
     examples: [
-      { label: "Full", config: { ...FLOW_FULL, layout: "full" } },
+      { label: "Loxone's monitor", config: { type: FLOW, entity: "sensor.energy_flow", layout: "full" } },
+      { label: "Own power sensors", config: { ...FLOW_FULL, layout: "full" } },
       { label: "Tile", config: { ...FLOW_FULL, layout: "tile" } },
       { label: "Row", config: { ...FLOW_FULL, layout: "row" } },
     ],
@@ -492,6 +493,10 @@ export const PLAYGROUNDS: Playground[] = [
       { label: "Garage door", config: { type: GATE, entity: "cover.garage_door" } },
       { label: "Gate", config: { type: GATE, entity: "cover.driveway_gate" } },
       { label: "Folding door", config: { type: GATE, entity: "cover.barn_door" } },
+    ],
+    situations: [
+      { label: "Closing blocked", run: (house, config) => house.setGate(String(config.entity), { prevent_close: true }) },
+      { label: "Not blocked", run: (house, config) => house.setGate(String(config.entity), { prevent_close: false }) },
     ],
   },
   {

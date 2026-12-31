@@ -1,5 +1,6 @@
 /** Which full card shows an entity, for a card that is not made for one kind of control. */
 
+import { isMonitor } from "../energy-flow/monitor";
 import { isHvac } from "../hvac/model";
 import { hasFullPage } from "../light-controller/model";
 import { isCentralLight } from "../light-overview/model";
@@ -28,6 +29,7 @@ export function fullCardFor(hass: HomeAssistant, entityId: string): LovelaceCard
     case "binary_sensor":
       return isPresenceBlock(hass, stateObj) ? card("presence") : undefined;
     case "sensor":
+      if (isMonitor(stateObj)) return card("energy-flow");
       if (isHvac(hass, stateObj)) return card("hvac");
       return isScheduleBlock(hass, stateObj) ? card("schedule") : undefined;
     case "media_player":

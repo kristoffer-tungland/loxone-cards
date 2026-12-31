@@ -6,6 +6,7 @@ import { localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
 import type { EnergyFlowCardConfig } from "./card";
 import type { FlowNodeEntry } from "./model";
+import { isMonitor } from "./monitor";
 import {
   addTo,
   canIndent,
@@ -21,7 +22,8 @@ import {
 
 const power = { entity: { domain: "sensor", device_class: "power" } };
 
-const schema = (hass: HomeAssistant, t: (key: StringKey) => string, small: boolean) => [
+const schema = (hass: HomeAssistant, t: (key: StringKey) => string, small: boolean, monitor: boolean) => [
+  { name: "entity", selector: { entity: { include_entities: Object.values(hass.states).filter(isMonitor).map((state) => state.entity_id) } } },
   { name: "title", selector: { text: {} } },
   {
     name: "layout",
@@ -37,15 +39,21 @@ const schema = (hass: HomeAssistant, t: (key: StringKey) => string, small: boole
     },
   },
   ...opensSchema(hass, small),
-  { name: "grid", selector: { entity: { ...power.entity, multiple: true } } },
-  { name: "production", selector: power },
-  { name: "storage", selector: power },
-  { name: "storage_soc", selector: { entity: { domain: "sensor", device_class: "battery" } } },
-  { name: "home", selector: power },
+  // Loxone's monitor knows them itself.
+  ...(monitor
+    ? []
+    : [
+        { name: "grid", selector: { entity: { ...power.entity, multiple: true } } },
+        { name: "production", selector: power },
+        { name: "storage", selector: power },
+        { name: "storage_soc", selector: { entity: { domain: "sensor", device_class: "battery" } } },
+        { name: "home", selector: power },
+      ]),
   { name: "show_other", selector: { boolean: {} } },
 ];
 
 const LABELS: Record<string, StringKey> = {
+  entity: "ef_editor_entity",
   title: "editor_title",
   layout: "editor_layout",
   opens: "editor_opens",
@@ -88,16 +96,18 @@ export class LoxoneEnergyFlowCardEditor extends LitElement {
       <ha-form
         .hass=${this.hass}
         .data=${data}
-        .schema=${schema(this.hass, (key) => localize(this.hass, key), data.layout !== "full")}
+        .schema=${schema(this.hass, (key) => localize(this.hass, key), data.layout !== "full", Boolean(data.entity))}
         .computeLabel=${(field: { name: string }) =>
           LABELS[field.name] ? localize(this.hass, LABELS[field.name]) : field.name}
         @value-changed=${this._changed}
       ></ha-form>
-      <div class="nodes">
-        <div class="heading">${this._t("ef_editor_nodes")}</div>
-        <p class="note">${this._t("ef_editor_nodes_help")}</p>
-        ${this._renderList(this._config.nodes ?? [], [])}
-      </div>
+      ${this._config.entity
+        ? nothing
+        : html`<div class="nodes">
+            <div class="heading">${this._t("ef_editor_nodes")}</div>
+            <p class="note">${this._t("ef_editor_nodes_help")}</p>
+            ${this._renderList(this._config.nodes ?? [], [])}
+          </div>`}
     `;
   }
 
@@ -208,7 +218,7 @@ export class LoxoneEnergyFlowCardEditor extends LitElement {
   private _changed(ev: CustomEvent<{ value: EnergyFlowCardConfig }>): void {
     ev.stopPropagation();
     const config: Record<string, unknown> = { ...ev.detail.value };
-    for (const key of ["title", "production", "storage", "storage_soc", "home"]) if (!config[key]) delete config[key];
+    for (const key of ["entity", "title", "production", "storage", "storage_soc", "home"]) if (!config[key]) delete config[key];
     const grid = config.grid as string[] | undefined;
     if (!grid?.length) delete config.grid;
     else if (grid.length === 1) config.grid = grid[0];

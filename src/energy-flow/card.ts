@@ -6,6 +6,18 @@ import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { formatNumber, localize, type StringKey } from "../localize";
 import { GridSnapper } from "../grid";
 import { Pager, pagerStyles } from "../pager";
+import { ControlNotes, notesStyles } from "../notes/notes";
+import {
+  FlowValues,
+  PERIODS,
+  buildMonitorView,
+  canAsk,
+  isMonitor,
+  wantedNodes,
+  type MonitorView,
+  type Period,
+  type Totals,
+} from "./monitor";
 import { iconStyles } from "../icon-size";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
@@ -38,6 +50,9 @@ interface StarPoint {
   icon?: string;
   stateObj?: HassEntityState;
   power: number | null;
+  /** In place of the power: the energy of a period, and how to read it aloud. */
+  text?: string;
+  label?: string;
   /** Power comes from it to the hub (grid, solar, a discharging battery). */
   source: boolean;
   group: boolean;
@@ -51,6 +66,16 @@ const RADIUS = 33;
 /** Seconds for a dot from one end of a line to the other: calm, a little faster with more power (about 4 s at a few hundred W, 2 s from 5 kW). */
 const duration = (kw: number) => `${Math.max(2, 4.5 / (1 + Math.abs(kw) * 0.25)).toFixed(2)}s`;
 
+const PERIOD_NAMES: Record<Period, StringKey> = {
+  actual: "ef_live",
+  day: "ef_day",
+  week: "ef_week",
+  month: "ef_month",
+  year: "ef_year",
+};
+
+const isMonitorView = (view: EnergyFlowView | MonitorView | undefined): view is MonitorView => !!view && "period" in view;
+
 const active = (kw: number | null) => kw !== null && Math.abs(kw) >= IDLE_KW;
 
 export class LoxoneEnergyFlowCard extends LitElement {
@@ -59,6 +84,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
     layout: { attribute: false },
     _config: { state: true },
     _group: { state: true },
+    _period: { state: true },
   };
 
   hass?: HomeAssistant;
@@ -66,14 +92,18 @@ export class LoxoneEnergyFlowCard extends LitElement {
   private _config?: EnergyFlowCardConfig;
   /** The id of the group opened in the card; null on the star. */
   private _group: string | null = null;
+  /** With Loxone's monitor: the power now, or the energy of a period. */
+  private _period: Period = "actual";
+  private _values = new FlowValues(this);
+  private _notes = new ControlNotes(this, () => (this._small ? undefined : this._config?.entity));
   private _grid = new GridSnapper(this);
   private _full = new FullCard(this);
 
   private _pager = new Pager(this, {
     card: "ha-card.full",
     body: ".ef-body",
-    items: ".tree-row",
-    pinned: [".title", ".star", ".detail-bar"],
+    items: ".tree-row, .control-note",
+    pinned: [".title", ".periods", ".failed", ".star", ".footer", ".detail-bar"],
   });
 
   constructor() {
@@ -99,8 +129,12 @@ export class LoxoneEnergyFlowCard extends LitElement {
     if (config.nodes !== undefined && !Array.isArray(config.nodes)) {
       throw new Error("'nodes' must be a list of entities or groups");
     }
+    if (config.entity && !String(config.entity).startsWith("sensor.")) {
+      throw new Error("'entity' must be the sensor of an energy flow monitor");
+    }
     this._config = config;
     this._group = null;
+    this._period = "actual";
   }
 
   getCardSize(): number {
@@ -122,12 +156,45 @@ export class LoxoneEnergyFlowCard extends LitElement {
     return (
       old.locale !== this.hass.locale ||
       old.themes !== this.hass.themes ||
+      old.services !== this.hass.services ||
       flowEntities(this._config).some((id) => old.states[id] !== this.hass!.states[id])
     );
   }
 
   protected willUpdate(): void {
     this._pager.show(this._group ?? "");
+    const { entity } = this._config ?? {};
+    const view = this._small ? undefined : this._view();
+    this._values.want(
+      entity && isMonitorView(view)
+        ? { entity, period: this._period, nodes: wantedNodes(view, this._group ? this._find(view, this._group) : undefined) }
+        : null,
+    );
+  }
+
+  private get _small(): boolean {
+    return this._config?.layout === "tile" || this._config?.layout === "row";
+  }
+
+  /** From Loxone's monitor, or from the power sensors of the options. */
+  private _view(): EnergyFlowView | MonitorView | undefined {
+    if (!this.hass || !this._config) return undefined;
+    const { entity } = this._config;
+    if (!entity) return buildEnergyFlowView(this.hass, this._config);
+    const stateObj = this.hass.states[entity];
+    if (!isMonitor(stateObj)) return undefined;
+    return buildMonitorView(this.hass, stateObj, {
+      period: this._period,
+      reply: this._values.reply,
+      showOther: this._config.show_other,
+    });
+  }
+
+  /** An opened group; those of solar and battery have no circle of their own among the consumers. */
+  private _find(view: EnergyFlowView, id: string): FlowNode | undefined {
+    const found = findNode([...view.nodes, ...(isMonitorView(view) ? view.sources : [])], id);
+    if (!found || found.name) return found;
+    return { ...found, name: this._t(id === "production" ? "ef_production" : id === "storage" ? "ef_storage" : "ef_other") };
   }
 
   protected updated(): void {
@@ -161,7 +228,8 @@ export class LoxoneEnergyFlowCard extends LitElement {
   /** In the dialog around the card. */
   dialogPage(): DialogPage | undefined {
     if (!this._group || !this._config || !this.hass) return undefined;
-    const group = findNode(buildEnergyFlowView(this.hass, this._config).nodes, this._group);
+    const view = this._view();
+    const group = view && this._find(view, this._group);
     return group && { title: group.name, entity: group.entityId, back: () => this._go(this._parentOf(group.id)) };
   }
 
@@ -172,17 +240,38 @@ export class LoxoneEnergyFlowCard extends LitElement {
     return value < 1 ? `${formatNumber(this.hass, value * 1000, 0)} W` : `${formatNumber(this.hass, value, 2)} kW`;
   }
 
+  /** The energy of a period, one decimal as in Loxone while it is small; in kWh, or two amounts in one unit. */
+  private _energy(kwh: number | null, back?: number | null, marks: [string, string] = ["", "− "]): string {
+    if (kwh === null) return this._values.loading ? "…" : "–";
+    const large = Math.max(Math.abs(kwh), Math.abs(back ?? 0)) >= 1000;
+    const amount = (value: number) => {
+      const shown = large ? value / 1000 : value;
+      return formatNumber(this.hass, shown, Math.abs(shown) >= 100 ? 0 : 1);
+    };
+    const text = back ? `${marks[0]}${amount(kwh)} ${marks[1]}${amount(back)}` : amount(kwh);
+    return `${text} ${large ? "MWh" : "kWh"}`;
+  }
+
+  /** What a node or a total has: power now, or energy, with what went the other way under it. */
+  private _amount(value: number | null, back?: number | null): string {
+    if (this._period === "actual") return this._power(value);
+    return this._energy(value, back);
+  }
+
   protected render() {
     if (!this._config || !this.hass) return nothing;
-    const view = buildEnergyFlowView(this.hass, this._config);
+    const view = this._view();
     const title = this._config.title ?? this._t("ef_title");
-    if (view.missing) {
-      return html`<ha-card class="missing-card"><div class="missing">${this._t("ef_missing")}</div></ha-card>`;
+    if (!view || view.missing) {
+      const { entity } = this._config;
+      const text = entity ? `${this._t("cc_missing")}: ${entity}` : this._t("ef_missing");
+      return html`<ha-card class="missing-card"><div class="missing">${text}</div></ha-card>`;
     }
     if (this._config.layout === "tile" || this._config.layout === "row") {
       return this._renderSmall(view, title, this._config.layout);
     }
-    const group = this._group ? findNode(view.nodes, this._group) : undefined;
+    const group = this._group ? this._find(view, this._group) : undefined;
+    const monitor = isMonitorView(view) ? view : null;
     return html`<ha-card
       class="full"
       @pointerdown=${this._pager.pointerdown}
@@ -191,66 +280,125 @@ export class LoxoneEnergyFlowCard extends LitElement {
     >
       <div class="ef-body">
         ${group
-          ? this._renderGroup(group)
+          ? this._renderGroup(group, monitor)
           : html`<div class="title">${title}</div>
-              ${this._renderStar(view)}`}
+              ${monitor ? this._renderPeriods() : nothing} ${this._renderStar(view)}
+              ${monitor ? this._renderFooter(monitor) : nothing} ${this._notes.template()}`}
       </div>
       ${this._pager.template()}
     </ha-card>`;
   }
 
+  private _renderPeriods() {
+    if (!canAsk(this.hass)) return nothing;
+    return html`<div class="periods" role="radiogroup" aria-label=${this._t("ef_period")}>
+        ${PERIODS.map(
+          (period) => html`<button
+            class="period ${period === this._period ? "current" : ""}"
+            role="radio"
+            aria-checked=${period === this._period ? "true" : "false"}
+            @click=${() => (this._period = period)}
+          >
+            ${this._t(PERIOD_NAMES[period])}
+          </button>`,
+        )}
+      </div>
+      ${this._values.failed
+        ? html`<div class="failed" role="alert">
+            <span>${this._t("ef_failed")}</span>
+            <button class="retry" @click=${() => this._values.retry()}>${this._t("mp_retry")}</button>
+          </div>`
+        : nothing}`;
+  }
+
+  /** The home's consumption, and the prices the monitor has. */
+  private _renderFooter({ home, prices }: MonitorView) {
+    const currency = this.hass!.config?.currency;
+    const price = (key: StringKey, value: number | null) =>
+      // Without a price in Loxone both are 0.
+      value === null || (!prices.import && !prices.export)
+        ? nothing
+        : html`<span>${this._t(key, { price: `${formatNumber(this.hass, value, 2)}${currency ? ` ${currency}` : ""}/kWh` })}</span>`;
+    return html`<div class="footer">
+      <span class="home"><ha-icon icon="mdi:home-outline"></ha-icon>${this._t("ef_home")} <b>${this._amount(home)}</b></span>
+      ${this._period === "actual"
+        ? html`${price("ef_price_import", prices.import)}${price("ef_price_export", prices.export)}`
+        : nothing}
+    </div>`;
+  }
+
+  /** The energy of a source in a period: to the house, and from it. */
+  private _total({ into, out }: Totals): Pick<StarPoint, "text" | "label"> {
+    return { text: this._energy(into, out, ["↓ ", "↑ "]), label: this._energy(into, out) };
+  }
+
   /** The circles around the hub, from the grid at the top clockwise, in the configured order. */
   private _points(view: EnergyFlowView): StarPoint[] {
     const config = this._config!;
+    const totals = isMonitorView(view) ? view.totals : null;
+    /** A source of the monitor opens its meters, or the only one's entity. */
+    const open = (id: "production" | "storage", entity: string | undefined) => {
+      const node = isMonitorView(view) ? view.sources.find((item) => item.id === id) : undefined;
+      return node?.children.length ? () => this._go(id) : () => this._moreInfo(entity ?? node?.entityId ?? config.entity);
+    };
     const points: StarPoint[] = [];
     if (view.gridEntities.length) {
       points.push({
         key: "grid",
-        name: view.grid !== null && view.grid < -IDLE_KW ? this._t("ef_export") : this._t("ef_grid"),
+        name: !totals && view.grid !== null && view.grid < -IDLE_KW ? this._t("ef_export") : this._t("ef_grid"),
         icon: "mdi:transmission-tower",
         power: view.grid,
+        ...(totals && this._total(totals.grid)),
         source: (view.grid ?? 0) >= 0,
         group: false,
         onClick: () => this._moreInfo(view.gridEntities[0]),
       });
     }
-    if (config.production) {
+    if (view.hasProduction) {
       points.push({
         key: "solar",
         name: this._t("ef_production"),
         icon: "mdi:solar-power-variant",
         power: view.production,
+        ...(totals && this._total(totals.production)),
         source: true,
         group: false,
-        onClick: () => this._moreInfo(config.production),
+        onClick: open("production", config.entity ? undefined : config.production),
       });
     }
-    if (config.storage) {
+    if (view.hasStorage) {
       const soc = view.soc === null ? null : Math.max(1, Math.min(10, Math.round(view.soc / 10))) * 10;
       points.push({
         key: "battery",
         name: view.soc === null ? this._t("ef_storage") : `${this._t("ef_storage")} ${formatNumber(this.hass, view.soc, 0)} %`,
         icon: soc === null ? "mdi:battery-outline" : soc === 100 ? "mdi:battery" : `mdi:battery-${soc}`,
         power: view.storage,
+        ...(totals && this._total(totals.storage)),
         source: (view.storage ?? 0) >= 0,
         group: false,
-        onClick: () => this._moreInfo(config.storage),
+        onClick: open("storage", config.entity ? undefined : config.storage),
       });
     }
     for (const node of view.nodes) {
       const group = node.children.some((child) => !child.other);
       points.push({
         key: node.id,
-        name: node.other ? this._t("ef_other") : node.name,
+        name: this._nameOf(node),
         icon: node.icon ?? (node.other ? "mdi:home-lightning-bolt-outline" : group && !node.stateObj ? "mdi:format-list-bulleted" : undefined),
         stateObj: node.stateObj,
         power: node.power,
-        source: false,
+        ...(totals && { text: this._amount(node.power, node.back) }),
+        // A consumer can deliver too.
+        source: (node.power ?? 0) < 0,
         group,
         onClick: () => (group ? this._go(node.id) : this._moreInfo(node.entityId)),
       });
     }
     return points;
+  }
+
+  private _nameOf(node: FlowNode): string {
+    return node.name || (node.other ? this._t("ef_other") : "");
   }
 
   /** Loxone's Energy Flow Monitor: a hub, a line to every circle, a dot running along the lines with power. */
@@ -267,7 +415,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
     return html`<div class="star" style=${`--size: ${size.toFixed(2)}cqw; --label: ${label.toFixed(2)}cqw`}>
       <svg viewBox="0 0 100 100" aria-hidden="true">
         ${placed.map(({ point, x, y }) => {
-          const on = active(point.power);
+          const on = point.text === undefined && active(point.power);
           const [from, to] = point.source ? [{ x, y }, CENTER] : [CENTER, { x, y }];
           return svg`<line class="link" x1=${CENTER.x} y1=${CENTER.y} x2=${x} y2=${y}></line>
             ${on
@@ -290,26 +438,30 @@ export class LoxoneEnergyFlowCard extends LitElement {
   }
 
   private _renderPoint(point: StarPoint, x: number, y: number) {
+    const text = point.text ?? this._power(point.power);
+    // A total of nothing is idle too.
+    const on = point.text === undefined ? active(point.power) : /[1-9]/.test(text);
     const upper = y < CENTER.y - 1;
     return html`<button
-      class="point ${active(point.power) ? "on" : ""} ${point.group ? "group" : ""} ${upper ? "upper" : "lower"}"
+      class="point ${on ? "on" : ""} ${point.group ? "group" : ""} ${upper ? "upper" : "lower"}"
       style=${`left: ${x}%; top: ${y}%`}
-      aria-label=${`${point.name} ${this._power(point.power)}`}
+      aria-label=${`${point.name} ${point.label ?? text}`}
       @click=${point.onClick}
     >
       <span class="circle">${this._icon(point.icon, point.stateObj)}</span>
-      <span class="label"><span class="value">${this._power(point.power)}</span><span class="name">${point.name}</span></span>
+      <span class="label"><span class="value">${text}</span><span class="name">${point.name}</span></span>
     </button>`;
   }
 
   /** A group as Loxone shows it: the group, and its members indented under it. */
-  private _renderGroup(group: FlowNode) {
+  private _renderGroup(group: FlowNode, monitor: MonitorView | null) {
     return html`<div class="detail-bar">
         <button class="back" aria-label=${this._t("lc_back")} @click=${() => this._go(this._parentOf(group.id))}>
           <ha-icon icon="mdi:chevron-left"></ha-icon>
         </button>
         <span class="group-name">${group.name}</span>
       </div>
+      ${monitor ? this._renderPeriods() : nothing}
       ${this._renderTreeRow(group, false)}
       ${group.children.map((child) => this._renderTreeRow(child, true))}`;
   }
@@ -323,8 +475,8 @@ export class LoxoneEnergyFlowCard extends LitElement {
     >
       <span class="circle">${this._icon(icon, node.stateObj)}</span>
       <span class="tree-text">
-        <span class="value">${this._power(node.power)}</span>
-        <span class="name">${node.other ? this._t("ef_other") : node.name}</span>
+        <span class="value">${this._amount(node.power, node.back)}</span>
+        <span class="name">${this._nameOf(node)}${node.level === undefined ? "" : ` · ${formatNumber(this.hass, node.level, 0)} %`}</span>
       </span>
     </button>`;
   }
@@ -343,8 +495,8 @@ export class LoxoneEnergyFlowCard extends LitElement {
       : nothing;
     const sub: string[] = [];
     if (view.gridEntities.length && view.home !== null) sub.push(`${this._t("ef_home")} ${this._power(view.home)}`);
-    if (this._config!.production) sub.push(`${this._t("ef_production")} ${this._power(view.production)}`);
-    if (this._config!.storage) sub.push(`${this._t("ef_storage")} ${this._power(view.storage)}`);
+    if (view.hasProduction) sub.push(`${this._t("ef_production")} ${this._power(view.production)}`);
+    if (view.hasStorage) sub.push(`${this._t("ef_storage")} ${this._power(view.storage)}`);
     const icon = html`<ha-icon class="icon" icon="mdi:graph-outline"></ha-icon>`;
     const name = html`<span class="small-name">${title}</span>`;
     const power = html`<span class="small-power">${arrow}${this._power(lead)}</span>`;
@@ -361,6 +513,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
 
   static styles = [
     pagerStyles,
+    notesStyles,
     fullCardStyles,
     css`
       :host {
@@ -508,6 +661,60 @@ export class LoxoneEnergyFlowCard extends LitElement {
         text-overflow: ellipsis;
       }
 
+      /* With Loxone's monitor: now, or a period. */
+      .periods {
+        display: flex;
+        gap: 4px;
+        margin: 0 0 8px;
+        padding: 3px;
+        border-radius: 12px;
+        background: color-mix(in srgb, var(--primary-text-color) 7%, transparent);
+      }
+      .period {
+        flex: 1 1 auto;
+        min-width: 0;
+        padding: 8px 2px;
+        border-radius: 9px;
+        text-align: center;
+        font-size: 0.9em;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .period.current {
+        background: color-mix(in srgb, var(--ef-on) 28%, transparent);
+        font-weight: 600;
+      }
+      .failed {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 4px 12px;
+        font-size: 0.9em;
+        color: var(--secondary-text-color);
+      }
+      .retry {
+        padding: 6px 12px;
+        border-radius: 10px;
+        background: var(--lx-surface);
+      }
+      .footer {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 2px 14px;
+        margin-top: 16px;
+        font-size: 0.9em;
+        color: var(--secondary-text-color);
+        --mdc-icon-size: 18px;
+      }
+      .footer .home {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        color: var(--primary-text-color);
+      }
+
       /* A group opened in the card: the group, its members indented. */
       .detail-bar {
         display: flex;
@@ -557,7 +764,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
 
       /* On pages: the star as large as the page allows. */
       :host([paged]) .star {
-        width: min(100%, 368px, calc(var(--pager-room) - 28px));
+        width: min(100%, 368px, calc(var(--pager-room) - var(--ef-more, 28px)));
       }
       :host([paged]) .tree-row {
         --size: 44px;
