@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { dayEntries } from "../src/room-controller/schedule";
 import { deleteEntry, editEntry, newEntry, saveEntry } from "../src/room-controller/schedule-edit";
 import { periodColor } from "../src/room-controller/schedule-view";
-import { activateCall, blockStatus, blockView, isScheduleBlock, modesCall, readBlockSchedule, shortStatus, startTimerCall, stopTimerCall } from "../src/schedule/model";
+import { activateCall, blockStatus, blockView, isScheduleBlock, lockAt, modesCall, readBlockSchedule, shortStatus, startTimerCall, stopTimerCall } from "../src/schedule/model";
 import type { HassEntityState, HomeAssistant } from "../src/types";
 
 const ID = "sensor.boiler";
@@ -61,6 +61,31 @@ describe("a schedule block", () => {
     expect(blockStatus(view(sensor("on", { override_active: true, override_until: null }), at(0, 46)))).toEqual({ key: "sc_on" });
     expect(blockStatus(view(sensor("off", { needs_activation: true }), at(0, 50)))).toEqual({ key: "sc_needs" });
     expect(blockStatus(view(sensor("off", { needs_activation: true, reset_active: true }), at(0, 50)))).toEqual({ key: "sc_reset" });
+  });
+
+  it("shows the minute that was chosen for a timer", () => {
+    const override_until = new Date(2026, 11, 31, 2, 19, 58).toISOString();
+    expect(view(sensor("on", { override_active: true, override_until }), at(1, 20)).timerEnd).toEqual(at(2, 20));
+  });
+
+  it("tells that the output is on when Loxone asks for activation again", () => {
+    const now = view(sensor("on", { needs_activation: true }), at(1));
+    expect([blockStatus(now), now.needsActivation]).toEqual([{ key: "sc_on" }, true]);
+  });
+
+  it("does not trust the mode of a timer, or one the block does not use", () => {
+    const active = (attributes: Record<string, unknown>) => readBlockSchedule(sensor("on", attributes).attributes)!.active;
+    expect(active({})).toBe(2);
+    expect(active({ override_active: true })).toBeNull();
+    expect(active({ schedule: { ...plan(AWAY), active_mode: 0 } })).toBeNull();
+  });
+
+  it("puts the padlock in the middle, clear of the line for now", () => {
+    expect(lockAt({ from: 60, to: 240 }, 600)).toBe(150);
+    expect(lockAt({ from: 60, to: 240 }, 140)).toBe(200);
+    expect(lockAt({ from: 60, to: 240 }, 160)).toBe(100);
+    expect(lockAt({ from: 0, to: 40 }, 30)).toBe(90);
+    expect(lockAt({ from: 1400, to: 1440 }, 1410)).toBe(1350);
   });
 
   it("shows the value of an analog block", () => {

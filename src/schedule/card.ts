@@ -21,6 +21,7 @@ import {
   blockStatus,
   blockView,
   isScheduleBlock,
+  lockAt,
   modesCall,
   readBlockSchedule,
   shortStatus,
@@ -448,14 +449,17 @@ export class LoxoneScheduleCard extends LitElement {
   /** The day from 00 to 24: green, or orange with a padlock where activation is needed. */
   private _renderToday(view: BlockView) {
     const schedule = view.schedule!;
-    const now = new Date();
+    const date = new Date();
+    const now = date.getHours() * 60 + date.getMinutes();
     const at = (minutes: number) => `${(minutes / DAY_MINUTES) * 100}%`;
     const text = (entry: Entry) =>
       [`${clock(entry.from)}–${clock(entry.to)}`, entry.value === undefined ? "" : this._format(entry.value), entry.presence ? this._t("sc_needs") : ""]
         .filter(Boolean)
         .join(", ");
     const mode = schedule.active === null ? "" : dayName(this.hass, schedule, schedule.active);
-    const about = view.today.length ? view.today.map(text).join("; ") : this._t("sc_no_periods");
+    // Nothing is known about the day until Loxone tells which mode applies.
+    const none = schedule.active === null ? "" : this._t("sc_no_periods");
+    const about = view.today.length ? view.today.map(text).join("; ") : none;
     return html`<div class="today" role="img" aria-label=${`${mode}: ${about}`}>
       <div class="hours">${[0, 6, 12, 18, 24].map((hour) => html`<span style=${`left: ${at(hour * 60)}`}>${String(hour).padStart(2, "0")}</span>`)}</div>
       <div class="day">
@@ -468,11 +472,11 @@ export class LoxoneScheduleCard extends LitElement {
             style=${`left: ${at(entry.from)}; width: ${at(entry.to - entry.from)}`}
             title=${text(entry)}
           ></span>
-          ${waits ? html`<span class="lock" style=${`left: ${at(entry.from)}`}><ha-icon icon="mdi:lock-outline"></ha-icon></span>` : nothing}`;
+          ${waits ? html`<span class="lock" style=${`left: ${at(lockAt(entry, now))}`}><ha-icon icon="mdi:lock-outline"></ha-icon></span>` : nothing}`;
         })}
-        <span class="now" style=${`left: ${at(now.getHours() * 60 + now.getMinutes())}`}></span>
+        <span class="now" style=${`left: ${at(now)}`}></span>
       </div>
-      <div class="mode">${mode}${view.today.length ? nothing : html`<span class="small"> · ${this._t("sc_no_periods")}</span>`}</div>
+      <div class="mode">${mode}${view.today.length || !none ? nothing : html`<span class="small"> · ${none}</span>`}</div>
     </div>`;
   }
 
@@ -816,6 +820,7 @@ export class LoxoneScheduleCard extends LitElement {
         background: var(--primary-text-color);
       }
       .mode {
+        min-height: 1.5em;
         margin-top: 10px;
         text-align: center;
       }

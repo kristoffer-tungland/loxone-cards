@@ -12,6 +12,9 @@ import type { StringKey } from "../localize";
 import { DAY_MINUTES, finite, isWeekday, operatingModes, record, type Entry, type Period, type Schedule } from "../room-controller/schedule";
 import type { HassEntityState, HomeAssistant } from "../types";
 
+/** Half a padlock on the narrowest day bar, with some air. */
+const LOCK_MINUTES = 60;
+
 export const isScheduleBlock = (hass: HomeAssistant, { entity_id: id, attributes: a }: HassEntityState): boolean =>
   domainOf(id) === "sensor" && hass.entities[id]?.platform === "loxone" && a.device_type === "Daytimer";
 
@@ -23,9 +26,11 @@ export function readBlockSchedule(attributes: Record<string, unknown>): Schedule
     const { value, need_activate } = record(item);
     return { mode: "output", temperature: null, ...(finite(value) ? { value } : {}), ...(need_activate === true ? { presence: true } : {}) };
   };
+  const modes = operatingModes(raw.modes);
   return {
-    active: finite(raw.active_mode) ? raw.active_mode : null,
-    modes: operatingModes(raw.modes),
+    // While a timer runs, and for a moment after it, Loxone reports a mode that does not apply.
+    active: attributes.override_active !== true && modes.some((mode) => mode.id === raw.active_mode) ? (raw.active_mode as number) : null,
+    modes,
     others: operatingModes(raw.other_modes),
     fallback: output(raw.default),
     entries: raw.entries.flatMap((item) => {
@@ -80,7 +85,8 @@ export function blockView(hass: HomeAssistant, stateObj: HassEntityState, now = 
     current: today.find((e) => e.from <= minute && e.to > minute) ?? null,
     next: today.find((e) => e.from > minute) ?? null,
     timer: available && a.override_active === true,
-    timerEnd: Number.isFinite(end) ? new Date(end) : null,
+    // The Miniserver ends it some seconds early: 02:19:58 for 02:20.
+    timerEnd: Number.isFinite(end) ? new Date(Math.round(end / 60_000) * 60_000) : null,
     needsActivation: available && a.needs_activation === true,
     reset: available && a.reset_active === true,
     canTimer: can("daytimer_start_override") && can("daytimer_stop_override"),
@@ -106,11 +112,20 @@ export function blockStatus(view: BlockView): BlockStatus | null {
     return { key: analog ? "value" : on ? "sc_on" : "sc_off" };
   }
   if (view.reset) return { key: "sc_reset" };
-  if (view.needsActivation) return { key: "sc_needs" };
+  // After a change to the schedule Loxone may ask again while the output stays on.
+  if (view.needsActivation) return { key: !on ? "sc_needs" : analog ? "value" : "sc_on" };
   const until = current?.to ?? next?.from;
   if (analog) return until === undefined ? { key: "value" } : { key: "sc_value_until", until };
   if (on) return current ? { key: "sc_on_since", from: current.from, to: current.to } : { key: "sc_on" };
   return next && !current ? { key: "sc_off_until", until: next.from } : { key: "sc_off" };
+}
+
+/** Where the padlock of a period stands on the day, in minutes: its middle, or beside the line for now. */
+export function lockAt({ from, to }: Pick<Entry, "from" | "to">, now: number): number {
+  const middle = (from + to) / 2;
+  if (Math.abs(middle - now) >= LOCK_MINUTES) return middle;
+  const after = middle >= now ? now + LOCK_MINUTES <= DAY_MINUTES : now < LOCK_MINUTES;
+  return now + (after ? LOCK_MINUTES : -LOCK_MINUTES);
 }
 
 /** For a tile or a row, which has no room for both times. */
