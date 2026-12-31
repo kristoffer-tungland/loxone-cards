@@ -71,8 +71,8 @@ export const blindIconStyles = css`
   }
   .blind-icon {
     display: block;
-    width: 30px;
-    height: 30px;
+    width: var(--lx-icon, 30px);
+    height: var(--lx-icon, 30px);
     color: var(--primary-text-color);
   }
   .blind-icon .frame-line,

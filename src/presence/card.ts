@@ -9,6 +9,7 @@ import { formatMinutes, formatTime, formatUntil, localize, type StringKey } from
 import { composeName, type NameConfig } from "../name";
 import { Pager, pagerStyles } from "../pager";
 import { defaultEnd, toLocalInput, tomorrowAt } from "../room-controller/model";
+import { iconStyles } from "../icon-size";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import { presenceIconStyles, renderPresenceIcon } from "./icon";
@@ -181,7 +182,7 @@ export class LoxonePresenceCard extends LitElement {
             <button class="header" @click=${this._moreInfo}>${name}</button>
             ${this.log.button(name)}
           </div>
-          <button class="picture" aria-label=${name} @click=${this._moreInfo}>
+          <button class="picture round" aria-label=${name} @click=${this._moreInfo}>
             ${renderPresenceIcon(view.active, stateObj, this.hass)}
           </button>
           <div class="main" role="status">${this._status(stateObj, view)}</div>
@@ -380,8 +381,6 @@ export class LoxonePresenceCard extends LitElement {
         color: var(--primary-text-color);
       }
       .icon {
-        flex: none;
-        --mdc-icon-size: 26px;
         color: var(--secondary-text-color);
       }
       .icon.on {
@@ -420,20 +419,7 @@ export class LoxonePresenceCard extends LitElement {
         line-height: 36px;
         font-size: 1.15em;
       }
-      .picture {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 104px;
-        height: 104px;
-        margin: 8px auto 0;
-        border-radius: 50%;
-        background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
-        --mdc-icon-size: 52px;
-      }
       .picture .presence-icon {
-        width: 60px;
-        height: 60px;
         stroke-width: 1;
       }
       .full .main {
@@ -578,15 +564,6 @@ export class LoxonePresenceCard extends LitElement {
       :host([in-dialog]) .top {
         display: none;
       }
-      :host([in-dialog]) .picture {
-        width: 136px;
-        height: 136px;
-        --mdc-icon-size: 68px;
-      }
-      :host([in-dialog]) .picture .presence-icon {
-        width: 78px;
-        height: 78px;
-      }
       :host([in-dialog]) .full .main {
         margin: 20px 0 24px;
       }
@@ -622,7 +599,7 @@ export class LoxonePresenceCard extends LitElement {
         align-items: flex-start;
         justify-content: space-between;
         gap: 8px;
-        min-height: 26px;
+        min-height: var(--lx-icon);
         flex: none;
       }
       .row {
@@ -642,15 +619,12 @@ export class LoxonePresenceCard extends LitElement {
       }
     `,
     rowSizeStyles,
+    iconStyles,
     css`
       /* The smallest row shows the name; the icon's colour tells the state. */
       :host([row-size="xs"]) .row .mark,
       :host([row-size="xs"]) .row .main {
         display: none;
-      }
-      :host([row-size="xs"]) .row .presence-icon {
-        width: 26px;
-        height: 26px;
       }
     `,
     pagerStyles,

@@ -96,6 +96,7 @@ const SERVICES: HomeAssistant["services"] = {
       "step_cover", "quick_shade", "enable_sun_automation", "disable_sun_automation",
       "add_mood", "remove_mood", "create_mood", "save_mood", "rename_mood", "delete_mood", "move_mood",
       "set_presence_detection", "get_control_history", "activate_presence", "deactivate_presence", "set_presence_overrun_time",
+      "daytimer_start_override", "daytimer_stop_override", "daytimer_activate", "daytimer_set_schedule", "event_websocket_command",
     ].map((action) => [action, {}]),
   ),
 };
@@ -198,6 +199,20 @@ function demoSchedule(): Attributes {
   };
 }
 
+/** A schedule block as PyLoxone reports it: `waits` for an entry that needs activation. */
+function blockSchedule(entries: Array<[mode: number, from: number, to: number, value?: number]>, special: Array<{ id: number; name: string }>, waits = false): Attributes {
+  const { active_mode, modes, other_modes } = demoSchedule() as { active_mode: number; modes: Array<{ id: number; name: string }>; other_modes: Array<{ id: number; name: string }> };
+  const used = special.map((mode) => mode.id);
+  const all = [...modes, ...other_modes, { id: 2, name: "Away" }];
+  return {
+    active_mode: used[0] ?? active_mode,
+    modes: [...special, ...modes.filter(({ id }) => id >= 3 && id <= 9)],
+    other_modes: all.filter(({ id }) => (id < 3 || id > 9) && !used.includes(id)),
+    default: entries.some(([, , , value]) => value !== undefined) ? { value: 0 } : {},
+    entries: entries.map(([mode, from, to, value]) => ({ mode, from, to, ...(value === undefined ? {} : { value }), ...(waits && used.includes(mode) ? { need_activate: true } : {}) })),
+  };
+}
+
 export class House {
   states: Record<string, HassEntityState> = {};
   entities: Record<string, HassEntityRegistryEntry> = {};
@@ -263,6 +278,38 @@ export class House {
 
   setPresence(id: string, attributes: Attributes): void {
     this.set(id, this.states[id].state, attributes);
+  }
+
+  /** The periods of the mode that applies now wait for activation, or not. */
+  setWaiting(id: string, need_activate: boolean): void {
+    const schedule = this.states[id].attributes.schedule as { active_mode: number; entries: Array<{ mode: number }> };
+    const entries = schedule.entries.map((entry) => (entry.mode === schedule.active_mode ? { ...entry, need_activate } : entry));
+    this.set(id, this.states[id].state, { schedule: { ...schedule, entries }, override_active: false, override_until: null });
+    this.runBlock(id);
+  }
+
+  /** The output of a schedule block by its periods. */
+  private runBlock(id: string, activated = false): void {
+    const { analog, override_active, schedule } = this.states[id].attributes;
+    if (override_active) return;
+    type Period = { mode: number; from: number; to: number; value?: number; need_activate?: boolean };
+    const { active_mode, entries } = schedule as { active_mode: number; entries: Period[] };
+    const minute = new Date().getHours() * 60 + new Date().getMinutes();
+    const now = entries.find((e) => e.mode === active_mode && e.from <= minute && e.to > minute);
+    const waits = Boolean(now?.need_activate) && !activated;
+    this.set(id, analog ? String((!waits && now?.value) || 0) : now && !waits ? "on" : "off", { needs_activation: waits });
+  }
+
+  private applyBlock(id: string, service: string, data: Data): void {
+    const { state, attributes: a } = this.states[id];
+    const timer = { override_active: false, override_until: null };
+    if (service === "daytimer_start_override") {
+      this.set(id, a.analog ? String(data.value) : data.value ? "on" : "off", { override_active: true, override_until: after(data) });
+      return;
+    }
+    if (service === "daytimer_stop_override") this.set(id, state, timer);
+    if (service === "daytimer_set_schedule") this.applyRoomMode(id, "set_schedule", data);
+    this.runBlock(id, service === "daytimer_activate");
   }
 
   setBlind(cover: string, attributes: Attributes): void {
@@ -388,6 +435,13 @@ export class House {
     this.add("cover.barn_door", "open", { friendly_name: "Barn door", device_type: "Gate", device_class: "door", supported_features: 11, current_position: 40 });
     this.add("binary_sensor.living_room_presence", "on", { friendly_name: "Living room", device_type: "presence", device_class: "presence", state_uuid: "living", ...presence(12) }, { area_id: "living_room" });
     this.add("binary_sensor.hallway_presence", "off", { friendly_name: "Hallway", device_type: "presence", device_class: "presence", state_uuid: "hallway", ...presence(null) }, { area_id: "hallway" });
+    const BLOCK = { device_type: "Daytimer", icon: "mdi:calendar-clock", override_active: false, override_until: null, reset_active: false, needs_activation: false };
+    const week = [3, 4, 5, 6, 7, 8, 9];
+    const water = blockSchedule([[2, 8, 908], [2, 1154, 1394], ...week.map((day): [number, number, number] => [day, 0, 1440])], [{ id: 2, name: "Away" }]);
+    this.add("sensor.water_heater", "on", { ...BLOCK, friendly_name: "Water heater", room: "Technical room", analog: false, text_on: "On", text_off: "Off", schedule: water }, { area_id: "technical" });
+    this.add("sensor.garden_lights", "off", { ...BLOCK, friendly_name: "Garden lights", analog: false, schedule: blockSchedule([[0, 0, 780], [0, 960, 1410], ...week.map((day): [number, number, number] => [day, 960, 1380])], [{ id: 0, name: "Holiday" }], true) }, { area_id: "hallway" });
+    this.add("sensor.pool_temperature", "26", { ...BLOCK, friendly_name: "Pool", analog: true, unit_of_measurement: "°C", schedule: blockSchedule(week.flatMap((day): Array<[number, number, number, number]> => [[day, 0, 420, 24], [day, 420, 1320, 28.5]]), []) });
+    for (const id of ["sensor.water_heater", "sensor.garden_lights", "sensor.pool_temperature"]) this.runBlock(id);
     this.add("cover.living_room_blinds", "open", { friendly_name: "Blinds", device_type: "Jalousie", device_class: "blind", supported_features: 191 | 1024 | 2048, current_position: 30, current_tilt_position: 60, auto_state: "on", automatic_text: "" }, { area_id: "living_room" });
     this.add("cover.bedroom_shutter", "open", { friendly_name: "Roller blind", device_type: "Jalousie", device_class: "shutter", supported_features: 15 | 1024, current_position: 19, auto_state: "off", automatic_text: "" }, { area_id: "bedroom" });
     this.add("cover.living_room_curtain", "open", { friendly_name: "Curtain", device_type: "Jalousie", device_class: "curtain", supported_features: 15, current_position: 60 }, { area_id: "living_room" });
@@ -690,6 +744,13 @@ export class House {
       const words = service.replace(/_/g, " ");
       (this.done[id] ??= []).push({ ts: Math.floor(Date.now() / 1000), what: words.charAt(0).toUpperCase() + words.slice(1), trigger: "Demo (Home Assistant)", impacts: [] });
     }
+    const block = String(data.device ?? "");
+    if (service === "event_websocket_command" && String(data.value).startsWith("modeslist/")) {
+      const modes = String(data.value).slice(10).split(",").map(Number).filter((mode) => mode < 3 || mode > 9);
+      this.applyRoomMode(block, "set_schedule_modes", { modes });
+      this.runBlock(block);
+      return undefined;
+    }
     for (const id of ids) if (this.states[id]) this.apply(domainOf(id), service, id, data);
     return undefined;
   };
@@ -720,6 +781,9 @@ export class House {
         this.applyRoomMode(id, service, data);
         if (service === "turn_on" || service === "turn_off") this.set(id, service === "turn_on" ? "auto" : "off", {});
         this.simulateClimate(id);
+        return;
+      case "sensor":
+        if (service.startsWith("daytimer_")) this.applyBlock(id, service, data);
         return;
       case "binary_sensor":
         if (service === "set_presence_overrun_time") this.set(id, state, { overrun_time: (data.duration as { seconds: number }).seconds });

@@ -7,6 +7,7 @@ import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { domainOf, formatState, isAvailable, type ServiceCall } from "../control/model";
 import { localize, type StringKey } from "../localize";
 import { composeName, type NameConfig } from "../name";
+import { iconStyles } from "../icon-size";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import { canBrowse } from "./browse";
@@ -895,6 +896,7 @@ export class LoxoneMediaPlayerCard extends LitElement {
       }
     `,
     rowSizeStyles,
+    iconStyles,
     css`
       :host([row-size]) .row {
         padding-left: 8px;

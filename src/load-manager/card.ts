@@ -6,6 +6,7 @@ import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { formatKw, formatNumber, localize } from "../localize";
 import { GridSnapper } from "../grid";
 import { Pager, pagerStyles } from "../pager";
+import { iconStyles } from "../icon-size";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 import {
@@ -688,8 +689,6 @@ export class LoxoneLoadManagerCard extends LitElement {
       gap: 4px;
     }
     .icon {
-      flex: none;
-      --mdc-icon-size: 26px;
       color: var(--lox-green);
     }
     .icon.warning {
@@ -758,6 +757,7 @@ export class LoxoneLoadManagerCard extends LitElement {
     }
   `,
     rowSizeStyles,
+    iconStyles,
     css`
       /* Narrow rows: the bar moves to the card's bottom edge. */
       :host([row-size]) .row {

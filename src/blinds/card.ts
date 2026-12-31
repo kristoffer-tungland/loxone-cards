@@ -10,6 +10,7 @@ import { renderSwitch, switchStyles } from "../light-controller/switch";
 import { localize, type StringKey } from "../localize";
 import { composeName, type NameConfig } from "../name";
 import { Pager, pagerStyles } from "../pager";
+import { iconStyles } from "../icon-size";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import { drawingStyles, renderDrawing } from "./drawing";
@@ -506,8 +507,6 @@ export class LoxoneBlindsCard extends LitElement {
         flex-direction: column;
       }
       .icon {
-        flex: none;
-        --mdc-icon-size: 26px;
         color: var(--secondary-text-color);
       }
       .icon.on {
@@ -797,7 +796,7 @@ export class LoxoneBlindsCard extends LitElement {
         align-items: flex-start;
         justify-content: space-between;
         gap: 8px;
-        min-height: 26px;
+        min-height: var(--lx-icon);
         flex: none;
       }
       .corner {
@@ -830,6 +829,7 @@ export class LoxoneBlindsCard extends LitElement {
       }
     `,
     rowSizeStyles,
+    iconStyles,
     css`
       :host([row-size="xs"]) .row .mark {
         display: none;

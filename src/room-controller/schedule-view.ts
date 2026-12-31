@@ -11,8 +11,8 @@ import { noTapZoom } from "../no-tap-zoom";
 import { formatNumber, formatWeekday, localize, type StringKey } from "../localize";
 import type { HomeAssistant } from "../types";
 import type { RunningMode } from "./model";
-import { DAY_MINUTES, dayEntries, daySpans, isWeekday, periodLimits, scheduleDays, type Entry, type Period, type Schedule, type Span } from "./schedule";
-import { editEntry, editableDays, newEntry, type EntryEdit } from "./schedule-edit";
+import { DAY_MINUTES, dayEntries, daySpans, isWeekday, periodLimits, scheduleDays, weekdayOf, type Entry, type Period, type Schedule, type Span } from "./schedule";
+import { editEntry, editableDays, newEntry, type EntryEdit, type Gap } from "./schedule-edit";
 import type { TemperatureRow } from "./temperatures";
 
 export const SCHEDULE_TAG = "loxone-room-schedule";
@@ -31,11 +31,14 @@ const COLORS: Record<RunningMode, string> = {
   fixed: "var(--lx-fixed)",
 };
 
-export const periodColor = ({ mode }: Period): string => (mode ? COLORS[mode] : "var(--lx-other)");
+export function periodColor({ mode, presence }: Period): string {
+  if (mode === "output") return presence ? "var(--lx-orange)" : "var(--lx-green)";
+  return mode ? COLORS[mode] : "var(--lx-other)";
+}
 
 /** "Comfort", or "Fixed 22.5°". */
 export function periodLabel(hass: HomeAssistant | undefined, { mode, temperature }: Period): string {
-  const label = mode ? localize(hass, MODE_LABELS[mode]) : "–";
+  const label = mode && mode !== "output" ? localize(hass, MODE_LABELS[mode]) : "–";
   return temperature === null ? label : `${label} ${formatNumber(hass, temperature, Number.isInteger(temperature) ? 0 : 1)}°`;
 }
 
@@ -61,9 +64,9 @@ export interface CalendarPosition {
 
 /** Pixels for an hour, as in the app. */
 const HOUR = 36;
-const px = (minutes: number) => (minutes / 60) * HOUR;
+export const px = (minutes: number) => (minutes / 60) * HOUR;
 /** Between the columns. */
-const GAP = 4;
+export const GAP = 4;
 /** A shorter block has no room for its temperature. */
 const LABEL_MINUTES = 40;
 /** A shorter one has room for one line: both temperatures beside each other. */
@@ -109,7 +112,8 @@ export class LoxoneRoomSchedule extends LitElement {
       }
       const now = new Date();
       scroller.scrollTop = Math.max(0, px(now.getHours() * 60 + now.getMinutes()) - scroller.clientHeight / 3);
-      const today = scroller.querySelector<HTMLElement>(".head .active");
+      const names = scroller.querySelectorAll<HTMLElement>(".head .name");
+      const today = names[scheduleDays(this.schedule!).indexOf(this.schedule!.active ?? weekdayOf(now))];
       const axis = scroller.querySelector<HTMLElement>(".corner")!;
       if (today) scroller.scrollLeft = today.offsetLeft - axis.offsetWidth - GAP;
     });
@@ -120,7 +124,7 @@ export class LoxoneRoomSchedule extends LitElement {
     return dayName(this.hass, this.schedule!, day);
   }
 
-  private _text(span: Span): string {
+  protected _text(span: Span): string {
     const text = `${clock(span.from)}–${clock(span.to)} ${periodLabel(this.hass, span)}`;
     return span.presence ? `${text}, ${localize(this.hass, "rs_presence")}` : text;
   }
@@ -130,7 +134,8 @@ export class LoxoneRoomSchedule extends LitElement {
     return `${formatNumber(this.hass, rounded, Number.isInteger(rounded) ? 0 : 1)}°`;
   }
 
-  private _temperatures(period: Period) {
+  /** What stands in a block with room for it. */
+  protected _content(period: Span): unknown {
     const { heat, cool } = periodLimits(period, this.rows);
     return html`<span class="limits">${heat === null ? nothing : html`<span class="limit"><ha-icon icon="mdi:fire"></ha-icon>${this._degrees(heat)}</span>`}
     ${cool === null ? nothing : html`<span class="limit"><ha-icon icon="mdi:snowflake"></ha-icon>${this._degrees(cool)}</span>`}
@@ -142,8 +147,12 @@ export class LoxoneRoomSchedule extends LitElement {
     return { left, top };
   }
 
+  protected _new(gap?: Gap): EntryEdit {
+    return newEntry(this.schedule!, new Date(), gap);
+  }
+
   /** Opens the form: a period, a gap to fill, or neither for the button in the header. */
-  startEdit(edit: EntryEdit = newEntry(this.schedule!, new Date())): void {
+  startEdit(edit: EntryEdit = this._new()): void {
     this.dispatchEvent(new CustomEvent("edit-entry", { detail: { edit, at: this.position() } }));
   }
 
@@ -155,7 +164,7 @@ export class LoxoneRoomSchedule extends LitElement {
     const editable = this.editable ? editableDays(schedule) : [];
     const now = new Date();
     const chosen = this._chosen;
-    const span = chosen ? daySpans(schedule, chosen.day).find((s) => s.from === chosen.from) : undefined;
+    const span = chosen ? this._spans(chosen.day).find((s) => s.from === chosen.from) : undefined;
     return html`
       <div class="scroller" tabindex="0" role="group" aria-label=${localize(this.hass, "rc_schedule")}>
         <div class="calendar">
@@ -171,9 +180,7 @@ export class LoxoneRoomSchedule extends LitElement {
             </div>
             ${days.map(
               (day) => html`<div class="column">
-                ${editable.includes(day)
-                  ? dayEntries(schedule, day).map((s) => this._renderBlock(day, s, s.entry))
-                  : daySpans(schedule, day).map((s) => this._renderBlock(day, s))}
+                ${this._blocks(day, editable.includes(day))}
               </div>`,
             )}
             <span class="now" style=${`top: ${px(now.getHours() * 60 + now.getMinutes())}px`}></span>
@@ -191,22 +198,40 @@ export class LoxoneRoomSchedule extends LitElement {
     `;
   }
 
+  /** The blocks of a day where nothing can be changed. */
+  protected _spans(day: number): Span[] {
+    return daySpans(this.schedule!, day);
+  }
+
+  protected _blocks(day: number, editable: boolean): unknown {
+    const schedule = this.schedule!;
+    return editable
+      ? dayEntries(schedule, day).map((s) => this._renderBlock(day, s, s.entry))
+      : this._spans(day).map((s) => this._renderBlock(day, s));
+  }
+
+  /** It is dragged, so its place is only marked. */
+  protected _isLoose(_entry: Entry): boolean {
+    return false;
+  }
+
   /** `entry` is null for a gap, and left out where nothing can be changed. */
-  private _renderBlock(day: number, span: Span, entry?: Entry | null) {
+  protected _renderBlock(day: number, span: Span, entry?: Entry | null) {
     const edits = entry !== undefined;
     const press = () => {
-      if (edits) this.startEdit(entry ? editEntry(entry) : newEntry(this.schedule!, new Date(), { day, from: span.from, to: span.to }));
+      if (edits) this.startEdit(entry ? editEntry(entry) : this._new({ day, from: span.from, to: span.to }));
       else this._chosen = chosen ? null : { day, from: span.from };
     };
     const chosen = !edits && this._chosen?.day === day && this._chosen.from === span.from;
     return html`<button
-      class="block ${chosen ? "chosen" : ""} ${span.to - span.from < LINES_MINUTES ? "short" : ""}"
+      class="block ${chosen ? "chosen" : ""} ${entry && this._isLoose(entry) ? "dimmed" : ""} ${span.to - span.from < LINES_MINUTES ? "short" : ""}"
       style=${`top: ${px(span.from)}px; height: ${px(span.to - span.from)}px; background: ${periodColor(span)}`}
+      data-entry=${entry ? this.schedule!.entries.indexOf(entry) : nothing}
       aria-pressed=${edits ? nothing : chosen ? "true" : "false"}
       aria-label=${`${this._name(day)} ${this._text(span)}${edits ? `, ${localize(this.hass, entry ? "rs_edit" : "rs_new")}` : ""}`}
       @click=${press}
     >
-      ${span.to - span.from >= LABEL_MINUTES ? this._temperatures(span) : nothing}
+      ${span.to - span.from >= LABEL_MINUTES ? this._content(span) : nothing}
     </button>`;
   }
 

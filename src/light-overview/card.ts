@@ -15,6 +15,7 @@ import { renderSwitch, switchStyles } from "../light-controller/switch";
 import { localize, type StringKey } from "../localize";
 import { composeName, type NameConfig } from "../name";
 import { Pager, pagerStyles } from "../pager";
+import { iconStyles } from "../icon-size";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import {
@@ -582,8 +583,6 @@ export class LoxoneLightOverviewCard extends LitElement {
       cursor: default;
     }
     .icon {
-      flex: none;
-      --mdc-icon-size: 26px;
       color: var(--secondary-text-color);
       transition:
         color 0.2s ease,
@@ -866,6 +865,7 @@ export class LoxoneLightOverviewCard extends LitElement {
     }
   `,
     rowSizeStyles,
+    iconStyles,
     css`
       /* The smallest row shows one line. */
       :host([row-size="xs"]) .row .status {

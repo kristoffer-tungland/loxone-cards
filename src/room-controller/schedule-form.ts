@@ -39,7 +39,8 @@ export class LoxoneRoomScheduleForm extends LitElement {
   edit?: EntryEdit;
   /** Fails when the Miniserver does not store it. */
   save?: (days: DayData[]) => Promise<unknown>;
-  private _draft?: EntryDraft;
+  protected _draft?: EntryDraft;
+  protected _texts: Record<"wait" | "newMode", StringKey> = { wait: "rs_wait", newMode: "rs_new_mode" };
   private _saving = false;
   private _error: StringKey | null = null;
   /** Delete was pressed once. */
@@ -51,11 +52,15 @@ export class LoxoneRoomScheduleForm extends LitElement {
     if (changed.has("edit")) this._draft = this.edit?.draft;
   }
 
-  private _t(key: StringKey): string {
+  protected get _schedule(): Schedule | null | undefined {
+    return this.view?.schedule;
+  }
+
+  protected _t(key: StringKey): string {
     return localize(this.hass, key);
   }
 
-  private _change(change: Partial<EntryDraft>): void {
+  protected _change(change: Partial<EntryDraft>): void {
     this._draft = { ...this._draft!, ...change };
     this._error = null;
     this._asking = false;
@@ -109,7 +114,7 @@ export class LoxoneRoomScheduleForm extends LitElement {
 
   protected render() {
     const draft = this._draft;
-    const schedule = this.view?.schedule;
+    const schedule = this._schedule;
     if (!draft || !schedule) return nothing;
     const original = this.edit!.original;
     const days = editableDays(schedule);
@@ -122,17 +127,7 @@ export class LoxoneRoomScheduleForm extends LitElement {
     const special = days.filter((day) => !isWeekday(day));
     const others = schedule.others.map((mode) => mode.id).filter((day) => !isWeekday(day));
     return html`<fieldset ?disabled=${this._saving}>
-      <div class="group">
-        <span class="label">${this._t("rs_temperature")}</span>
-        <div class="modes">
-          ${MODES.map(
-            (mode) => html`<button class="chip" aria-pressed=${draft.mode === mode ? "true" : "false"} @click=${() => this._setMode(mode)}>
-              <span class="dot" style=${`background: ${periodColor({ mode, temperature: null })}`}></span>${this._t(MODE_LABELS[mode])}
-            </button>`,
-          )}
-        </div>
-        ${draft.mode === "fixed" ? this._renderFixed(draft) : nothing}
-      </div>
+      ${this._renderPeriod(draft)}
       <div class="group">
         <span class="label">${this._t("rs_days")}</span>
         <div class="chips">${days.filter(isWeekday).map(chip)}</div>
@@ -149,7 +144,7 @@ export class LoxoneRoomScheduleForm extends LitElement {
         ${this._all || others.some((day) => draft.days.includes(day))
           ? html`<div class="chips">${others.filter((day) => this._all || draft.days.includes(day)).map(chip)}</div>`
           : nothing}
-        ${others.some((day) => draft.days.includes(day)) ? html`<div class="hint">${this._t("rs_new_mode")}</div>` : nothing}
+        ${others.some((day) => draft.days.includes(day)) ? html`<div class="hint">${this._t(this._texts.newMode)}</div>` : nothing}
       </div>
       <div class="box">
         ${this._renderSwitch("rs_all_day", allDay, (on) => this._change(on ? { from: 0, to: DAY_MINUTES } : { from: 480, to: 960 }))}
@@ -157,7 +152,7 @@ export class LoxoneRoomScheduleForm extends LitElement {
           ? nothing
           : html`${this._renderTime("rs_start", draft.from, (from) => this._change({ from }), false)}
             ${this._renderTime("rm_end", draft.to, (to) => this._change({ to }), true)}`}
-        ${this._renderSwitch("rs_wait", draft.presence === true, (presence) => this._change({ presence }))}
+        ${this._renderSwitch(this._texts.wait, draft.presence === true, (presence) => this._change({ presence }))}
       </div>
       ${overlaps(schedule, { draft, original }) ? html`<div class="hint">${this._t("rs_overlap")}</div>` : nothing}
       ${this._error ? html`<div class="error" role="alert">${this._t(this._error)}</div>` : nothing}
@@ -168,6 +163,21 @@ export class LoxoneRoomScheduleForm extends LitElement {
         <button class="save" @click=${() => this._submit(schedule)}>${this._t(this._saving ? "rs_saving" : "le_save")}</button>
       </div>
     </fieldset>`;
+  }
+
+  /** What the period asks for. */
+  protected _renderPeriod(draft: EntryDraft): unknown {
+    return html`<div class="group">
+      <span class="label">${this._t("rs_temperature")}</span>
+      <div class="modes">
+        ${MODES.map(
+          (mode) => html`<button class="chip" aria-pressed=${draft.mode === mode ? "true" : "false"} @click=${() => this._setMode(mode)}>
+            <span class="dot" style=${`background: ${periodColor({ mode, temperature: null })}`}></span>${this._t(MODE_LABELS[mode])}
+          </button>`,
+        )}
+      </div>
+      ${draft.mode === "fixed" ? this._renderFixed(draft) : nothing}
+    </div>`;
   }
 
   private _renderFixed(draft: EntryDraft) {
@@ -334,7 +344,8 @@ export class LoxoneRoomScheduleForm extends LitElement {
       margin: 0;
       accent-color: var(--lx-green);
     }
-    input[type="time"] {
+    input[type="time"],
+    input[type="number"] {
       box-sizing: border-box;
       padding: 6px 8px;
       border: 1px solid var(--divider-color);

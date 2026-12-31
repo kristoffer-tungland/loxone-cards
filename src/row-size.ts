@@ -171,8 +171,7 @@ export const rowSizeStyles = css`
     display: none;
   }
   :host([row-size="xs"]) .row .icon {
-    --mdc-icon-size: 24px;
-    height: 24px;
+    height: var(--lx-icon);
     display: flex;
     align-items: center;
   }
