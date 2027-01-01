@@ -12,7 +12,8 @@ import { dirname, join, resolve, sep } from "node:path";
 
 const DIR = join(tmpdir(), "loxone-web");
 const MARK = join(DIR, ".loxone-web");
-const MAX_FILES = 400;
+const MAX_FILES = 800;
+const KNOWN = ["scripts5.js", "AppHub.js", "shared-app.js", "globals.js"];
 
 const fail = (text) => {
   console.error(text);
@@ -32,11 +33,16 @@ async function get(url) {
   return { ok: response.ok, status: response.status, url: response.url, type: response.headers.get("content-type") ?? "", text: await response.text() };
 }
 
-/** Script addresses in a page or a script: tags, and the names of files that are loaded later. */
-function references(text, isPage) {
+/**
+ * Script addresses in a page or a script: the tags of the page (most are
+ * <lazyScript>, which the app loads itself), file names in a script, and the
+ * table in the runtime of parts that are loaded when needed, without ".js".
+ */
+function references(text, path) {
   const found = new Set();
-  if (isPage) for (const m of text.matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)\s*=\s*["']?([^"'\s>]+\.m?js)\b/gi)) found.add(m[1]);
+  if (path === null) for (const m of text.matchAll(/<\w+\b[^>]*?\b(?:src|href)\s*=\s*["']?([^"'\s>]+\.m?js)\b/gi)) found.add(m[1]);
   else for (const m of text.matchAll(/["'`]([\w./-]+\.m?js)["'`]/g)) found.add(m[1]);
+  if (path && /runtime[^/]*\.js$/.test(path)) for (const m of text.matchAll(/\b\d+:"([\w./-]+)"/g)) found.add(m[1].endsWith(".js") ? m[1] : `${m[1]}.js`);
   return found;
 }
 
@@ -51,12 +57,11 @@ async function download(address) {
   mkdirSync(DIR, { recursive: true });
   writeFileSync(MARK, "");
   // Files named in a script may be relative to the page or to the script.
-  const queue = [...references(page.text, true)].map((name) => ({ urls: [new URL(name, page.url)], named: true }));
+  const queue = [...references(page.text, null)].map((name) => ({ urls: [new URL(name, page.url)], named: true }));
   const seen = new Set();
   let files = 0;
   let bytes = 0;
-  while (queue.length && files < MAX_FILES) {
-    const { urls, named } = queue.shift();
+  const take = async ({ urls, named }) => {
     for (const url of urls) {
       if (url.origin !== origin || seen.has(url.pathname)) continue;
       seen.add(url.pathname);
@@ -72,11 +77,15 @@ async function download(address) {
       writeFileSync(file, script.text);
       files++;
       bytes += script.text.length;
-      for (const name of references(script.text, false)) queue.push({ urls: [new URL(name, url), new URL(name, page.url)], named: false });
-      break;
+      for (const name of references(script.text, url.pathname)) queue.push({ urls: [new URL(name, page.url), new URL(name, url)], named: false });
+      return;
     }
-  }
+  };
+  // A few at a time, to be gentle with the Miniserver.
+  while (queue.length && seen.size < MAX_FILES) await Promise.all(queue.splice(0, 4).map(take));
   if (!files) fail("The page names no scripts. Is this the address of a Miniserver?");
+  const got = scripts().map((name) => name.split(/[\\/]/).pop());
+  for (const name of KNOWN) if (!got.includes(name)) console.error(`Missing: ${name}, one of the files the app had in firmware 17.3. The download may be incomplete.`);
   console.log(`${files} files, ${(bytes / 1e6).toFixed(1)} MB, in ${DIR}`);
 }
 
