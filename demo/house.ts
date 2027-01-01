@@ -1262,7 +1262,7 @@ export class House {
       const [id] = message.entity_ids as string[];
       return { [id]: this.history(id, Date.parse(String(message.start_time))) };
     }
-    if (message.type === "recorder/statistic_during_period") return { change: 4.8 };
+    if (message.type === "recorder/statistic_during_period" && message.calendar) return { change: 4.8 };
     if (message.type === "media_player/browse_media") {
       await new Promise((resolve) => window.setTimeout(resolve, 250));
       return this.browse(String(message.media_content_id ?? ""));
