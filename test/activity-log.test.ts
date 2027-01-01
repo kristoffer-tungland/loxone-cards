@@ -27,7 +27,22 @@ describe("hasActivityLog", () => {
     expect(hasActivityLog(hass(), undefined)).toBe(false);
   });
 
-  it("leaves out the controls without a log that can be fetched", () => {
+  it("goes by what PyLoxone tells, when it does", () => {
+    const states = Object.fromEntries(
+      Object.entries({
+        [ID]: { device_type: "LightControllerV2", history_max_entries: 20 },
+        "binary_sensor.hall": { device_type: "presence", history_max_entries: 50 },
+        "switch.pump": { device_type: "Switch" },
+      }).map(([entity_id, attributes]) => [entity_id, { entity_id, state: "on", attributes }]),
+    );
+    const entities = Object.fromEntries(Object.keys(states).map((id) => [id, { entity_id: id, platform: "loxone" }]));
+    const newer = { ...hass(), states, entities } as unknown as HomeAssistant;
+    expect(hasActivityLog(newer, ID)).toBe(true);
+    expect(hasActivityLog(newer, "binary_sensor.hall")).toBe(true);
+    expect(hasActivityLog(newer, "switch.pump")).toBe(false);
+  });
+
+  it("leaves out the controls without a log that an older PyLoxone can fetch", () => {
     const of = (device_type: string) => ({
       ...hass(),
       states: { [ID]: { entity_id: ID, state: "on", attributes: { device_type } } },
@@ -47,6 +62,11 @@ describe("parseLog", () => {
     expect(log.map(({ what }) => what)).toEqual(["d", "b", "a"]);
     expect(log[1]).toEqual({ time: new Date(200_000), what: "b", trigger: "Schedule", impacts: ["c"] });
     expect(log[0]).toMatchObject({ trigger: "", impacts: [] });
+  });
+
+  it("has the sensor of a presence detector under what happened", () => {
+    const [entry] = parseLog(answer([{ ts: 100, what: "Presence detected\nMotion sensor hall" }]));
+    expect(entry).toMatchObject({ what: "Presence detected", trigger: "Motion sensor hall" });
   });
 
   it("leaves out what it cannot read", () => {

@@ -513,6 +513,7 @@ export const PLAYGROUNDS: Playground[] = [
       OPENS,
       NAME,
       { key: "controls", label: "Buttons to activate, deactivate and end", type: "boolean", default: true, when: isLayout("full") },
+      { key: "activity_log", label: "Show the activity log", type: "boolean", default: true, when: isLayout("full") },
     ],
     examples: [
       { label: "Full", config: { type: PRESENCE, entity: "binary_sensor.living_room_presence", layout: "full" } },

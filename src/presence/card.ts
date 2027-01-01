@@ -30,7 +30,7 @@ export interface PresenceCardConfig extends LovelaceCardConfig {
   layout?: "full" | "tile" | "row";
   /** Full layout: the buttons that activate, deactivate and end presence (default). */
   controls?: boolean;
-  /** Accepted for existing dashboards. PyLoxone cannot fetch a log for this control, so there is no button. */
+  /** Full layout: the button for the message history (default), where PyLoxone can read it. */
   activity_log?: boolean;
   /** Small layouts: what a tap opens (default: the full card in a dialog). */
   opens?: Opens;
