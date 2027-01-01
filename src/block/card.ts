@@ -20,7 +20,7 @@ import { renderSwitch, switchStyles } from "../light-controller/switch";
 import { ControlNotes, notesStyles } from "../notes/notes";
 import { Pager, pagerStyles } from "../pager";
 import { RowSize, rowSizeStyles } from "../row-size";
-import { tileTextStyles } from "../tile-text";
+import { narrowTileStyles, tileTextStyles } from "../tile-text";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 
 export interface BlockCardConfig extends LovelaceCardConfig {
@@ -44,6 +44,8 @@ export interface BlockSummary {
   icon: string;
   tone: Tone;
   status: string;
+  /** Tile: the status in few letters, where the icon and name say the rest. */
+  short?: string;
   /** Full layout: a second, quieter line. */
   detail?: string;
 }
@@ -327,7 +329,7 @@ export abstract class BlockCard<Config extends BlockCardConfig = BlockCardConfig
   private _renderSmall(stateObj: HassEntityState, summary: BlockSummary, name: string, layout: "tile" | "row", available: boolean) {
     const icon = this._icon(stateObj, summary);
     const text = html`<span class="small">${name}</span
-      ><span class="main ${summary.tone === "alarm" ? "alarm" : ""}">${summary.status}</span>`;
+      ><span class="main ${summary.tone === "alarm" ? "alarm" : ""}">${(layout === "tile" && summary.short) || summary.status}</span>`;
     return html`
       <ha-card
         class="${layout} ${available ? "" : "unavailable"}"
@@ -711,6 +713,18 @@ export abstract class BlockCard<Config extends BlockCardConfig = BlockCardConfig
     notesStyles,
     activityLogStyles,
     fullCardStyles,
+    narrowTileStyles,
+    css`
+      /* No buttons, so the status has room for two lines in every narrow tile. */
+      :host([tile-size="s"]) .tile .main {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        white-space: normal;
+        font-size: 0.9em;
+        line-height: 1.2;
+      }
+    `,
     noTapZoom,
   ];
 }

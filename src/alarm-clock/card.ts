@@ -65,10 +65,12 @@ export class LoxoneAlarmClockCard extends BlockCard<BlockCardConfig> {
         return { icon: "mdi:alarm", tone: "on", status: this._t("ak_ringing"), detail: view.entry ?? undefined };
       case "waiting":
         if (view.enabled) {
+          const time = formatUntil(this.hass, view.next!);
           return {
             icon: "mdi:alarm",
             tone: "on",
-            status: this._t("ak_next", { time: formatUntil(this.hass, view.next!) }),
+            status: this._t("ak_next", { time }),
+            short: time,
             detail: view.entry ?? undefined,
           };
         }

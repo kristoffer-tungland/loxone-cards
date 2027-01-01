@@ -120,6 +120,13 @@ export class LoxoneWindowsCard extends BlockCard<WindowsCardConfig> {
       .value.alarm {
         color: var(--lx-critical);
       }
+      /* Readable as text on a light theme. */
+      :host([light-theme]) .value.on {
+        color: color-mix(in srgb, var(--lx-green) 50%, #000);
+      }
+      :host([light-theme]) .value.warn {
+        color: color-mix(in srgb, var(--lx-warning) 50%, #000);
+      }
     `,
   ];
 }
