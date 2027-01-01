@@ -12,7 +12,7 @@ import { localize, type StringKey } from "../localize";
 import { composeName, type NameConfig } from "../name";
 import { Pager, pagerStyles } from "../pager";
 import { iconStyles } from "../icon-size";
-import { tileTextStyles } from "../tile-text";
+import { narrowTileStyles, tileTextStyles } from "../tile-text";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import { drawingStyles, renderDrawing } from "./drawing";
@@ -848,6 +848,7 @@ export class LoxoneBlindsCard extends LitElement {
     notesStyles,
     activityLogStyles,
     fullCardStyles,
+    narrowTileStyles,
     noTapZoom,
   ];
 }

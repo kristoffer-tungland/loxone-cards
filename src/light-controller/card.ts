@@ -14,7 +14,7 @@ import { GridSnapper } from "../grid";
 import { composeName, type NameConfig } from "../name";
 import { Pager, pagerStyles } from "../pager";
 import { iconStyles } from "../icon-size";
-import { tileTextStyles } from "../tile-text";
+import { narrowTileStyles, tileTextStyles } from "../tile-text";
 import { entityIcon } from "../loxone-icon";
 import { RowSize, TapHold, rowSizeStyles } from "../row-size";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
@@ -1462,6 +1462,7 @@ export class LoxoneLightControllerCard extends LitElement {
         display: none;
       }
     `,
+    narrowTileStyles,
     noTapZoom,
   ];
 }

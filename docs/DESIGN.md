@@ -60,7 +60,7 @@ Defined as CSS variables on `:host`, falling back to HA theme variables:
 
 | Meaning | Variable | Value |
 |---|---|---|
-| Comfort / OK / active | `--lx-green` | `#69c350` (Loxone green) |
+| Comfort / OK / active | `--lx-green` | `#69c350` (Loxone green); as text on a light theme mixed half with black, to be readable |
 | Fixed setpoint (manual temperature) | `--lx-fixed` | `#f2c500` (Loxone yellow) |
 | Eco | `--lx-eco` | `#8fa3b8` (chosen; not verified in Loxone) |
 | Building protection | `--lx-protect` | `#4a90e2` (chosen) |
@@ -102,6 +102,10 @@ HA's sections grid: 12 columns per section, rows of `--row-height` (56 px) with 
   - `m` (< 300 px): 36 px controls, the mood button without its chevron; the load manager's bar moves to the bottom edge.
   - `s` (≤ 200 px, half): the text keeps its room. One control with the icon, or two buttons without it; a slider gives way to its switch, the mood button to both, the room controller's − / + to the mode.
   - `xs` (≤ 142 px, a third or less): an icon over one line and no controls. What is only a switch or push button becomes the button itself (hold for more-info); everything else opens the full card. Locks, covers and valves never move by that tap.
+- **A tile made narrower** than 6 columns gets a `tile-size` on the host (same file; shared styles in `src/tile-text.ts`):
+  - `s` (≤ 118 px, 4 columns on a phone): the name takes the icon's place, at most two buttons, no mood button, and a switch rather than a slider. The room controller drops − / +.
+  - `xs` (≤ 96 px, 3 columns on a phone): the icon, the name and the status, without buttons.
+- **A full-width row on a phone** (300–379 px) has `phone-row`: a slider beside a mood button is shorter, so the name keeps its room.
 - Every control card offers `layout: full | tile | row` (old `compact: true` = tile).
 - Cards whose height follows content use `GridSnapper` (`src/grid.ts`): HA sets `layout = "grid"` on cards in a sections view; the card measures its content wrapper (`.full-body`, `.lm-body`) and sets `min-height` to the next whole row. Outside sections nothing is rounded.
 - `:host { display: block; height: 100% }` and `ha-card { height: 100%; box-sizing: border-box }` so a card fills the cell when the user resizes it.

@@ -10,6 +10,7 @@ import { Pager, pagerStyles } from "../pager";
 import { iconStyles } from "../icon-size";
 import { entityIcon } from "../loxone-icon";
 import { RowSize, rowSizeStyles } from "../row-size";
+import { narrowTileStyles } from "../tile-text";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 import {
   barFill,
@@ -86,6 +87,7 @@ export class LoxoneLoadManagerCard extends LitElement {
   }
 
   protected updated(): void {
+    this.toggleAttribute("light-theme", this.hass?.themes?.darkMode === false);
     // The height follows the number of loads; in a sections view it ends on a grid line.
     this._grid.update(
       this.shadowRoot?.querySelector<HTMLElement>("ha-card.lm"),
@@ -134,7 +136,7 @@ export class LoxoneLoadManagerCard extends LitElement {
       (this._view()?.loads ?? []).flatMap((load) => [load.entityId]),
     );
     return (
-      old.locale !== this.hass.locale ||
+      old.themes !== this.hass.themes || old.locale !== this.hass.locale ||
       old.services !== this.hass.services ||
       this._deviceEntityIds().some((id) => old.states[id] !== this.hass!.states[id]) ||
       ids.some((id) => id && old.states[id] !== this.hass!.states[id])
@@ -658,6 +660,13 @@ export class LoxoneLoadManagerCard extends LitElement {
     .status.reduced {
       color: var(--lox-warning);
     }
+    /* As text these are too light on a light theme. */
+    :host([light-theme]) .status.active {
+      color: color-mix(in srgb, var(--lox-green) 50%, #000);
+    }
+    :host([light-theme]) .status.reduced {
+      color: color-mix(in srgb, var(--lox-warning) 50%, #000);
+    }
     .status.locked {
       color: var(--lox-critical);
     }
@@ -794,6 +803,18 @@ export class LoxoneLoadManagerCard extends LitElement {
       }
       :host([row-size="xs"]) .row {
         padding: 2px 6px 6px;
+      }
+    `,
+    narrowTileStyles,
+    css`
+      :host([tile-size]) .tile .word {
+        display: none;
+      }
+      :host([tile-size="xs"]) .tile .notice {
+        font-size: 0.85em;
+      }
+      :host([tile-size="xs"]) .tile .small-power {
+        display: none;
       }
     `,
     noTapZoom,

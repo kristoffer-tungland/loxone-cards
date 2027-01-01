@@ -19,7 +19,19 @@ export function rowSize(width: number): RowSizeName | null {
   return width > 200 ? "m" : width > 142 ? "s" : "xs";
 }
 
-/** Sets the host's `row-size`, and tells a card whether it is a small button. */
+/**
+ * A tile made narrower than its 6 columns (at least 158 px): `s` has room for
+ * two buttons under the texts, `xs` (3 columns on a phone) for the texts only.
+ */
+export function tileSize(width: number): "s" | "xs" | null {
+  if (width <= 0 || width > 118) return null;
+  return width > 96 ? "s" : "xs";
+}
+
+/** A full-width row on a phone: a slider and a mood button leave little for the name. */
+export const isPhoneRow = (width: number): boolean => width >= 300 && width < 380;
+
+/** Sets the host's `row-size`, `tile-size` and `phone-row`, and tells a card whether it is a small button. */
 export class RowSize implements ReactiveController {
   private observer?: ResizeObserver;
 
@@ -42,10 +54,16 @@ export class RowSize implements ReactiveController {
   }
 
   private measure(): void {
-    const size = rowSize(this.host.offsetWidth);
-    if (size === this.host.getAttribute("row-size")) return;
-    if (size) this.host.setAttribute("row-size", size);
-    else this.host.removeAttribute("row-size");
+    const width = this.host.offsetWidth;
+    this.set("row-size", rowSize(width));
+    this.set("tile-size", tileSize(width));
+    this.set("phone-row", isPhoneRow(width) ? "" : null);
+  }
+
+  private set(name: string, value: string | null): void {
+    if (value === this.host.getAttribute(name)) return;
+    if (value === null) this.host.removeAttribute(name);
+    else this.host.setAttribute(name, value);
   }
 }
 
@@ -83,6 +101,20 @@ export class TapHold {
 
 /** Shared by the cards whose row is icon, text and controls. Goes last in `styles`. */
 export const rowSizeStyles = css`
+  :host([phone-row]) .row .controls .slider:has(~ .moods) {
+    width: 96px;
+  }
+  :host([phone-row]) .row .controls .slider:has(+ .switch + .moods) {
+    width: 80px;
+  }
+  :host([phone-row]) .row .controls .slider + .switch + .moods {
+    width: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+  :host([phone-row]) .row .controls .slider + .switch + .moods > ha-icon {
+    display: none;
+  }
   :host([row-size]) .row {
     gap: 8px;
     padding: 0 8px 0 10px;

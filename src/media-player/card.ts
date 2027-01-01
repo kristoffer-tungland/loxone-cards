@@ -10,6 +10,7 @@ import { composeName, type NameConfig } from "../name";
 import { iconStyles } from "../icon-size";
 import { entityIcon } from "../loxone-icon";
 import { RowSize, rowSizeStyles } from "../row-size";
+import { narrowTileStyles } from "../tile-text";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import { canBrowse } from "./browse";
 import type { LoxoneMediaLibrary } from "./library";
@@ -507,6 +508,7 @@ export class LoxoneMediaPlayerCard extends LitElement {
         --lx-control-bg: rgba(0, 0, 0, 0.3);
       }
       :host([light-theme]) {
+        --lx-green-text: color-mix(in srgb, var(--lx-green) 50%, #000);
         --lx-control-bg: rgba(0, 0, 0, 0.08);
       }
       ha-card {
@@ -796,8 +798,8 @@ export class LoxoneMediaPlayerCard extends LitElement {
         min-width: 0;
       }
       .full.playing .now-title {
-        --primary-text-color: var(--lx-green);
-        color: var(--lx-green);
+        --primary-text-color: var(--lx-green-text, var(--lx-green));
+        color: var(--lx-green-text, var(--lx-green));
       }
       .now .transport {
         gap: 0;
@@ -924,6 +926,16 @@ export class LoxoneMediaPlayerCard extends LitElement {
       }
       :host([row-size="xs"]) .row .small {
         display: none;
+      }
+    `,
+    narrowTileStyles,
+    css`
+      /* The play button alone; the volume is in the full card. */
+      :host([tile-size]) .tile .controls > .square:not(.play) {
+        display: none;
+      }
+      :host([tile-size]) .tile .controls > .square.play:nth-child(n) {
+        display: flex;
       }
     `,
     noTapZoom,
