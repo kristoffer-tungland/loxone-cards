@@ -99,9 +99,9 @@ export function formatWeekdayTime(
 }
 
 /** The name of a weekday, 0 for Monday. */
-export function formatWeekday(hass: Pick<HomeAssistant, "locale" | "language"> | undefined, day: number): string {
+export function formatWeekday(hass: Pick<HomeAssistant, "locale" | "language"> | undefined, day: number, style: "long" | "short" = "long"): string {
   // 1 January 2024 was a Monday.
-  return new Date(2024, 0, 1 + day).toLocaleDateString(of(hass).dates, { weekday: "long" });
+  return new Date(2024, 0, 1 + day).toLocaleDateString(of(hass).dates, { weekday: style }).replace(/\.$/, "");
 }
 
 export function formatTime(hass: Pick<HomeAssistant, "locale" | "language"> | undefined, date: Date): string {

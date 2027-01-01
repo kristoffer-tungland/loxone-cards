@@ -98,6 +98,12 @@ const MEDIA = "custom:loxone-media-player-card";
 const BLINDS = "custom:loxone-blinds-card";
 const BLINDS_OVERVIEW = "custom:loxone-blinds-overview-card";
 const GATE = "custom:loxone-gate-card";
+const ALARM_CLOCK = "custom:loxone-alarm-clock-card";
+const ALARM = "custom:loxone-alarm-card";
+const SMOKE = "custom:loxone-smoke-alarm-card";
+const VENTILATION = "custom:loxone-ventilation-card";
+const WALLBOX = "custom:loxone-wallbox-card";
+const WINDOWS = "custom:loxone-windows-card";
 const PRESENCE = "custom:loxone-presence-card";
 const SCHEDULE = "custom:loxone-schedule-card";
 const HVAC = "custom:loxone-hvac-card";
@@ -551,6 +557,134 @@ export const PLAYGROUNDS: Playground[] = [
     situations: [
       { label: "Activation required", run: (house, config) => house.setWaiting(String(config.entity), true) },
       { label: "Not required", run: (house, config) => house.setWaiting(String(config.entity), false) },
+    ],
+  },
+  {
+    id: "alarm-clock",
+    title: "Alarm clock",
+    text: "The next alarm and all the others. Snooze or turn off the alarm while it rings, turn alarms on and off, and change their time and days.",
+    fields: [
+      { key: "entity", label: "Entity", type: "select", options: [["sensor.bedroom_alarm_clock","Alarm clock"]] },
+      layout(FULL, TILE, ROW),
+      OPENS,
+      NAME,
+      { key: "controls", label: "Change the alarms and settings", type: "boolean", default: true, when: isLayout("full") },
+      { key: "activity_log", label: "Show the activity log", type: "boolean", default: true, when: isLayout("full") },
+    ],
+    examples: [
+      { label: "Full", config: { type: ALARM_CLOCK, entity: "sensor.bedroom_alarm_clock", layout: "full" } },
+      { label: "Tile", config: { type: ALARM_CLOCK, entity: "sensor.bedroom_alarm_clock", layout: "tile" } },
+      { label: "Row", config: { type: ALARM_CLOCK, entity: "sensor.bedroom_alarm_clock", layout: "row" } },
+    ],
+    situations: [
+      { label: "Ringing", run: (house, config) => house.setBlock(String(config.entity), undefined, { ringing: true, snooze_until: null, current_entry: "Workday" }) },
+      { label: "Snoozing", run: (house, config) => house.setBlock(String(config.entity), undefined, { ringing: true, snooze_until: new Date(Date.now() + 480_000).toISOString(), current_entry: "Workday" }) },
+      { label: "Quiet", run: (house, config) => house.setBlock(String(config.entity), undefined, { ringing: false, snooze_until: null, current_entry: null }) },
+    ],
+  },
+  {
+    id: "alarm",
+    title: "Burglar alarm",
+    text: "Armed or not, with or without motion detection. Arming has the delay that is set in Loxone. An alarm that is secured in Loxone asks for the password; in the demo any will do.",
+    fields: [
+      { key: "entity", label: "Entity", type: "select", options: [["alarm_control_panel.house","Burglar alarm"],["alarm_control_panel.workshop","With a password"]] },
+      layout(FULL, TILE, ROW),
+      OPENS,
+      NAME,
+      { key: "controls", label: "Buttons to arm and disarm", type: "boolean", default: true, when: isLayout("full") },
+      { key: "activity_log", label: "Show the activity log", type: "boolean", default: true, when: isLayout("full") },
+    ],
+    examples: [
+      { label: "Full", config: { type: ALARM, entity: "alarm_control_panel.house", layout: "full" } },
+      { label: "With a password", config: { type: ALARM, entity: "alarm_control_panel.workshop", layout: "full" } },
+      { label: "Tile", config: { type: ALARM, entity: "alarm_control_panel.house", layout: "tile" } },
+      { label: "Row", config: { type: ALARM, entity: "alarm_control_panel.house", layout: "row" } },
+    ],
+    situations: [
+      { label: "Alarm", run: (house, config) => house.setBlock(String(config.entity), "triggered", { level: 2, next_level_at: Math.floor(Date.now() / 1000) + 90 }) },
+      { label: "Disarmed", run: (house, config) => house.setBlock(String(config.entity), "disarmed", { level: 0, next_level_at: 0, armed_at: 0 }) },
+    ],
+  },
+  {
+    id: "smoke-alarm",
+    title: "Fire and water alarm",
+    text: "Whether there is an alarm, how serious it is and what set it off.",
+    fields: [
+      { key: "entity", label: "Entity", type: "select", options: [["binary_sensor.fire_alarm","Fire and water alarm"]] },
+      layout(FULL, TILE, ROW),
+      OPENS,
+      NAME,
+      { key: "activity_log", label: "Show the activity log", type: "boolean", default: true, when: isLayout("full") },
+    ],
+    examples: [
+      { label: "Full", config: { type: SMOKE, entity: "binary_sensor.fire_alarm", layout: "full" } },
+      { label: "Tile", config: { type: SMOKE, entity: "binary_sensor.fire_alarm", layout: "tile" } },
+      { label: "Row", config: { type: SMOKE, entity: "binary_sensor.fire_alarm", layout: "row" } },
+    ],
+    situations: [
+      { label: "Smoke, pre-alarm", run: (house, config) => house.setBlock(String(config.entity), "on", { alarm_level: "pre_alarm", alarm_causes: ["smoke"] }) },
+      { label: "Water, main alarm", run: (house, config) => house.setBlock(String(config.entity), "on", { alarm_level: "main_alarm", alarm_causes: ["water"] }) },
+      { label: "No alarm", run: (house, config) => house.setBlock(String(config.entity), "off", { alarm_level: "none", alarm_causes: [] }) },
+    ],
+  },
+  {
+    id: "ventilation",
+    title: "Ventilation",
+    text: "Mode and intensity of a ventilation block, with its humidity, air quality, outdoor temperature and presence.",
+    fields: [
+      { key: "entity", label: "Entity", type: "select", options: [["fan.ventilation","Ventilation"]] },
+      layout(FULL, TILE, ROW),
+      OPENS,
+      NAME,
+      { key: "controls", label: "Buttons for mode and intensity", type: "boolean", default: true, when: isLayout("full") },
+      { key: "activity_log", label: "Show the activity log", type: "boolean", default: true, when: isLayout("full") },
+    ],
+    examples: [
+      { label: "Full", config: { type: VENTILATION, entity: "fan.ventilation", layout: "full" } },
+      { label: "Tile", config: { type: VENTILATION, entity: "fan.ventilation", layout: "tile" } },
+      { label: "Row", config: { type: VENTILATION, entity: "fan.ventilation", layout: "row" } },
+    ],
+  },
+  {
+    id: "wallbox",
+    title: "Wallbox",
+    text: "Whether the car charges, with the charging mode and the limit of the manual mode.",
+    fields: [
+      { key: "entity", label: "Entity", type: "select", options: [["switch.wallbox_allowed","Wallbox"]] },
+      layout(FULL, TILE, ROW),
+      OPENS,
+      NAME,
+      { key: "controls", label: "Buttons for charging, mode and limit", type: "boolean", default: true, when: isLayout("full") },
+      { key: "power", label: "Power sensor", type: "select", options: [["sensor.wallbox_power", "Wallbox power"]] },
+      { key: "activity_log", label: "Show the activity log", type: "boolean", default: true, when: isLayout("full") },
+    ],
+    examples: [
+      { label: "Full", config: { type: WALLBOX, entity: "switch.wallbox_allowed", power: "sensor.wallbox_power", layout: "full" } },
+      { label: "Tile", config: { type: WALLBOX, entity: "switch.wallbox_allowed", power: "sensor.wallbox_power", layout: "tile" } },
+      { label: "Row", config: { type: WALLBOX, entity: "switch.wallbox_allowed", power: "sensor.wallbox_power", layout: "row" } },
+    ],
+    situations: [
+      { label: "No vehicle", run: (house) => { house.setBlock("binary_sensor.wallbox_connected", "off"); house.setBlock("binary_sensor.wallbox_charging", "off"); house.setBlock("sensor.wallbox_power", "0.0"); } },
+      { label: "Charging", run: (house) => { house.setBlock("binary_sensor.wallbox_connected", "on"); house.setBlock("binary_sensor.wallbox_charging", "on"); house.setBlock("sensor.wallbox_power", "5.8"); } },
+    ],
+  },
+  {
+    id: "windows",
+    title: "Windows and doors",
+    text: "What is open, tilted or unlocked, and the rest under it, from the window and door monitor of Loxone.",
+    fields: [
+      layout(FULL, TILE, ROW),
+      NAME,
+      { key: "show_closed", label: "Show the closed ones too", type: "boolean", default: true, when: isLayout("full") },
+    ],
+    examples: [
+      { label: "Full", config: { type: WINDOWS, layout: "full" } },
+      { label: "Tile", config: { type: WINDOWS, layout: "tile" } },
+      { label: "Row", config: { type: WINDOWS, layout: "row" } },
+    ],
+    situations: [
+      { label: "All closed", run: (house) => { for (const id of ["kitchen", "terrace", "garage"]) house.setBlock(`binary_sensor.contact_${id}`, "off", { position: id === "garage" ? "locked" : "closed" }); } },
+      { label: "Some open", run: (house) => { house.setBlock("binary_sensor.contact_terrace", "on", { position: "open" }); house.setBlock("binary_sensor.contact_garage", "off", { position: "unlocked" }); } },
     ],
   },
   {

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import { LoxoneAlarmClockCardEditor } from "../src/alarm-clock/editor";
+import { LoxoneAlarmCardEditor } from "../src/alarm/editor";
+import { LoxoneSmokeAlarmCardEditor } from "../src/smoke-alarm/editor";
+import { LoxoneVentilationCardEditor } from "../src/ventilation/editor";
+import { LoxoneWallboxCardEditor } from "../src/wallbox/editor";
+import { LoxoneWindowsCardEditor } from "../src/windows/editor";
 import { LoxoneBlindsOverviewCardEditor } from "../src/blinds-overview/editor";
 import { LoxoneBlindsCardEditor } from "../src/blinds/editor";
 import { LoxoneControlCardEditor } from "../src/control/editor";
@@ -63,10 +69,16 @@ const EDITORS: Array<[string, new () => unknown, Record<string, unknown>]> = [
   ["schedule", LoxoneScheduleCardEditor, { entity: "sensor.a", layout: "tile" }],
   ["hvac", LoxoneHvacCardEditor, { entity: "sensor.a", layout: "full" }],
   ["blinds overview", LoxoneBlindsOverviewCardEditor, { entity: "cover.a" }],
+  ["alarm-clock", LoxoneAlarmClockCardEditor, { entity: "sensor.a", layout: "full" }],
+  ["alarm", LoxoneAlarmCardEditor, { entity: "alarm_control_panel.a", layout: "full" }],
+  ["smoke-alarm", LoxoneSmokeAlarmCardEditor, { entity: "binary_sensor.a", layout: "full" }],
+  ["ventilation", LoxoneVentilationCardEditor, { entity: "fan.a", layout: "full" }],
+  ["wallbox", LoxoneWallboxCardEditor, { entity: "switch.a", layout: "full" }],
+  ["windows", LoxoneWindowsCardEditor, { layout: "full" }],
 ];
 
 /** Texts that are rightly the same as in English. */
-const SAME = /^([^a-z]*|Album|Artist|Auto|Eco|Genre|Import \{price\}|Live|Max|Min|Orange|Name \(optional\)|Pause|Playlist|Podcast|Solar|Start|Start timer|Stop|Trend|\{hours\} h|\{trend\} °C\/h)$/;
+const SAME = /^([^a-z]*|Album|Artist|Auto|Eco|Genre|Ideal|Import \{price\}|Live|Loxone Wallbox|Max|Min|Name|OK|Orange|Name \(optional\)|Pause|Playlist|Podcast|Solar|Start|Start timer|Stop|Trend|\{hours\} h|\{trend\} °C\/h)$/;
 const TRANSLATIONS = { nb, de, cs };
 const LANGUAGES = Object.keys(TRANSLATIONS) as Array<keyof typeof TRANSLATIONS>;
 

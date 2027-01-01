@@ -104,6 +104,7 @@ const SERVICES: HomeAssistant["services"] = {
       "daytimer_start_override", "daytimer_stop_override", "daytimer_activate", "daytimer_set_schedule", "event_websocket_command",
       "get_control_notes", "set_climate_controller_mode", "set_outdoor_temperature_limits",
       "gate_partially_open", "set_color", "set_color_sequence", "start_daylight", "set_daylight_config", "get_energy_flow",
+      "alarm_clock_snooze", "alarm_clock_dismiss", "alarm_clock_set_entry", "alarm_clock_set_options",
     ].map((action) => [action, {}]),
   ),
 };
@@ -458,6 +459,81 @@ export class House {
     this.set(id, state, this.track(index + by + TRACKS.length));
   }
 
+  /** An alarm clock, the alarms, the ventilation, a wallbox and the window contacts. */
+  private addBlocks(): void {
+    const loxone = (device_id: string, area_id?: string) => ({ device_id, area_id, platform: "loxone" });
+    this.add("sensor.bedroom_alarm_clock", "unknown", {
+      friendly_name: "Alarm clock", device_class: "timestamp", device_type: "AlarmClock", enabled: true, ringing: false, ringing_until: null, snooze_until: null,
+      next_entry: null, current_entry: null, ring_duration: 300, prepare_duration: 600, snooze_duration: 480,
+      wake_sound: "Birds", wake_volume: 40, wake_volume_rising: true, wake_sounds: ["Birds", "Bells", "Waves"],
+      entries: [
+        { id: "1", name: "Workday", active: true, time: "06:30:00", modes: [3, 4, 5, 6, 7] },
+        { id: "2", name: "Weekend", active: true, time: "09:00:00", modes: [0, 8, 9] },
+        { id: "3", name: "Training", active: false, time: "05:45:00", modes: [4, 6] },
+      ],
+    }, { area_id: "bedroom" });
+    this.nextAlarm("sensor.bedroom_alarm_clock");
+    this.add("alarm_control_panel.house", "disarmed", { friendly_name: "Burglar alarm", device_type: "Alarm", code_format: null, code_arm_required: false, supported_features: 39, level: 0, armed_at: 0, next_level_at: 0 }, { area_id: "hallway" });
+    this.add("alarm_control_panel.workshop", "armed_away", { friendly_name: "Workshop alarm", device_type: "Alarm", code_format: "text", code_arm_required: true, supported_features: 39, level: 0, armed_at: 0, next_level_at: 0 });
+    this.add("binary_sensor.fire_alarm", "off", { friendly_name: "Fire and water alarm", device_type: "smoke", device_class: "smoke", alarm_level: "none", alarm_causes: [] }, { area_id: "technical" });
+    this.device("demo-ventilation", "Ventilation", "Fan", "technical");
+    this.add("fan.ventilation", "on", { friendly_name: "Ventilation", device_type: "Fan", icon: "mdi:fan", supported_features: 57, percentage: 40, preset_modes: ["Exhaust", "Supply", "Heat exchanger", "Auto"], preset_mode: "Heat exchanger" }, loxone("demo-ventilation", "technical"));
+    this.add("sensor.ventilation_humidity", "46.0", { friendly_name: "Ventilation - Humidity", device_class: "humidity", unit_of_measurement: "%" }, loxone("demo-ventilation"));
+    this.add("sensor.ventilation_air", "720", { friendly_name: "Ventilation - Air Quality", device_class: "carbon_dioxide", unit_of_measurement: "ppm" }, loxone("demo-ventilation"));
+    this.add("sensor.ventilation_outdoor", "4.5", { friendly_name: "Ventilation - Temperature", device_class: "temperature", unit_of_measurement: "°C" }, loxone("demo-ventilation"));
+    this.add("binary_sensor.ventilation_presence", "on", { friendly_name: "Ventilation - Presence", device_class: "presence", device_type: "presence" }, loxone("demo-ventilation"));
+    this.device("demo-wallbox", "Wallbox", "Wallbox2", "garage");
+    const wallbox = loxone("demo-wallbox", "garage");
+    this.add("switch.wallbox_allowed", "on", { friendly_name: "Wallbox", device_type: "Wallbox2" }, wallbox);
+    this.add("select.wallbox_mode", "Solar", { friendly_name: "Wallbox Charging mode", device_type: "Wallbox2", options: ["Solar", "Night", "Fast", "Manual"], mode_id: 1 }, wallbox);
+    this.add("number.wallbox_limit", "6", { friendly_name: "Wallbox Manual limit", device_type: "Wallbox2", device_class: "power", min: 1.4, max: 11, step: 0.1, unit_of_measurement: "kW" }, wallbox);
+    this.add("binary_sensor.wallbox_connected", "on", { friendly_name: "Wallbox Vehicle connected", device_type: "Wallbox2", device_class: "plug" }, wallbox);
+    this.add("binary_sensor.wallbox_charging", "on", { friendly_name: "Wallbox Charging", device_type: "Wallbox2", device_class: "battery_charging" }, wallbox);
+    this.add("sensor.wallbox_power", "5.8", { friendly_name: "Wallbox power", device_class: "power", unit_of_measurement: "kW" }, { area_id: "garage" });
+    const contact = (id: string, name: string, area_id: string, position: string, door = false, install_place?: string) =>
+      this.add(`binary_sensor.contact_${id}`, position === "open" || position === "tilted" ? "on" : "off", { friendly_name: name, device_type: "WindowMonitor", device_class: door ? "door" : "window", monitor: "Windows and doors", position, ...(install_place ? { install_place } : {}) }, { area_id });
+    contact("kitchen", "Kitchen window", "kitchen", "tilted", false, "North");
+    contact("terrace", "Terrace door", "living_room", "open", true);
+    contact("living", "Large window", "living_room", "closed", false, "West");
+    contact("bedroom", "Bedroom window", "bedroom", "closed");
+    contact("entrance", "Entrance door", "hallway", "locked", true);
+    contact("garage", "Side door", "garage", "unlocked", true);
+  }
+
+  /** The next time one of the alarms rings, as the Miniserver works it out. */
+  private nextAlarm(id: string): void {
+    const entries = this.states[id].attributes.entries as Array<{ name: string; active: boolean; time: string; modes: number[] }>;
+    const now = new Date();
+    const times = entries.filter((entry) => entry.active).flatMap((entry) => {
+      const [hours, minutes] = entry.time.split(":").map(Number);
+      return Array.from({ length: 8 }, (_, day) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + day, hours, minutes))
+        .filter((at) => at > now && entry.modes.includes(3 + ((at.getDay() + 6) % 7)))
+        .map((at) => ({ at, name: entry.name }));
+    });
+    const [next] = times.sort((a, b) => a.at.getTime() - b.at.getTime());
+    this.set(id, next?.at.toISOString() ?? "unknown", { next_entry: next?.name ?? null });
+  }
+
+  /** Attributes of a block, as its Miniserver would report them. */
+  setBlock(id: string, state: string | undefined, attributes: Attributes = {}): void {
+    this.set(id, state ?? this.states[id].state, attributes);
+  }
+
+  private applyClock(id: string, service: string, data: Data): void {
+    const { state, attributes: a } = this.states[id];
+    const quiet = { ringing: false, ringing_until: null, snooze_until: null, current_entry: null };
+    if (service === "alarm_clock_dismiss") this.set(id, state, quiet);
+    else if (service === "alarm_clock_snooze") this.set(id, state, { ringing_until: null, snooze_until: new Date(Date.now() + Number(a.snooze_duration) * 1000).toISOString() });
+    else if (service === "alarm_clock_set_entry") {
+      const { entity_id: _, entry: changed, ...changes } = data;
+      this.set(id, state, { entries: (a.entries as Array<{ id: string }>).map((entry) => (entry.id === changed ? { ...entry, ...changes } : entry)) });
+      this.nextAlarm(id);
+    } else {
+      const { entity_id: _, ...options } = data;
+      this.set(id, state, Object.fromEntries(Object.entries(options).map(([key, value]) => [key, (value as { seconds?: number })?.seconds ?? value])));
+    }
+  }
+
   private device(id: string, name: string, model: string, area: string): void {
     this.devices[id] = { id, name, model, manufacturer: "Loxone", area_id: area };
   }
@@ -516,6 +592,7 @@ export class House {
     scene("good_night", "Good night", undefined, [["light.all_rooms", 0], ["light.hallway", 10]]);
     scene("welcome_home", "Welcome home", undefined, [["light.hallway", 80], ["light.kitchen", 70], ["light.living_room", 50]]);
     this.add("button.doorbell", "unknown", { friendly_name: "Doorbell" }, { area_id: "hallway" });
+    this.addBlocks();
     this.add("media_player.living_room", "playing", { friendly_name: "Speaker", supported_features: PLAYER | VOLUME | LIBRARY, volume_level: 0.46, is_volume_muted: false, source_list: ["Streaming · Lounge", "Streaming · Family", "Radio"], source: "Streaming · Lounge", ...this.track(0, 48) }, { area_id: "living_room" });
     // A streamer without a volume of its own, and the amplifier behind it.
     this.add("media_player.kitchen_streamer", "playing", { friendly_name: "Streamer", supported_features: PLAYER, ...this.track(1, 95) }, { area_id: "kitchen" });
@@ -934,6 +1011,7 @@ export class House {
         return;
       case "sensor":
         if (service.startsWith("daytimer_")) this.applyBlock(id, service, data);
+        if (service.startsWith("alarm_clock_")) this.applyClock(id, service, data);
         if (service === "set_climate_controller_mode") this.setHvac({ operating_mode: data.mode });
         if (service === "set_outdoor_temperature_limits") {
           this.setHvac({
@@ -971,14 +1049,31 @@ export class House {
         else go(service === "set_cover_position" ? Number(data.position) : service === "open_cover" ? 100 : 0);
         return;
       }
+      case "alarm_control_panel": {
+        // Armed after a delay, as Loxone does it.
+        if (service === "alarm_disarm") return this.set(id, "disarmed", { level: 0, armed_at: 0, next_level_at: 0 });
+        this.set(id, "arming", { armed_at: Math.floor(Date.now() / 1000) + 10 });
+        window.setTimeout(() => {
+          if (this.states[id].state === "arming") this.set(id, service === "alarm_arm_home" ? "armed_home" : "armed_away", { armed_at: 0 });
+        }, 10_000);
+        return;
+      }
       case "lock":
         this.set(id, service === "lock" ? "locked" : "unlocked");
         return;
       case "select":
-        this.set(id, String(data.option));
+        this.set(id, String(data.option), id === "select.wallbox_mode" ? { mode_id: data.option === "Manual" ? 99 : 1 } : {});
         return;
       case "number":
         this.set(id, String(data.value));
+        return;
+      case "switch":
+        this.set(id, service === "turn_on" ? "on" : "off");
+        if (id === "switch.wallbox_allowed") {
+          const charges = service === "turn_on" && this.states["binary_sensor.wallbox_connected"].state === "on";
+          this.set("binary_sensor.wallbox_charging", charges ? "on" : "off");
+          this.set("sensor.wallbox_power", charges ? "5.8" : "0.0");
+        }
         return;
       case "fan":
         if (service === "set_percentage") this.set(id, Number(data.percentage) ? "on" : "off", { percentage: data.percentage });

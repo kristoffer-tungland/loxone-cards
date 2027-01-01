@@ -1,5 +1,6 @@
 /** Which full card shows an entity, for a card that is not made for one kind of control. */
 
+import { isAlarmClock } from "../alarm-clock/model";
 import { isMonitor } from "../energy-flow/monitor";
 import { isHvac } from "../hvac/model";
 import { hasFullPage } from "../light-controller/model";
@@ -7,6 +8,9 @@ import { isCentralLight } from "../light-overview/model";
 import { isPresenceBlock } from "../presence/model";
 import { ROOM_CONTROLLER_MODEL } from "../room-controller/model";
 import { isScheduleBlock } from "../schedule/model";
+import { isSmokeAlarm } from "../smoke-alarm/model";
+import { isVentilation } from "../ventilation/model";
+import { isWallbox } from "../wallbox/model";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 
 /** Undefined when Home Assistant's own dialog is the better one. */
@@ -27,11 +31,19 @@ export function fullCardFor(hass: HomeAssistant, entityId: string): LovelaceCard
       if (stateObj.attributes.device_type === "Gate") return card("gate");
       return ["Jalousie", "Window"].includes(String(stateObj.attributes.device_type)) ? card("blinds") : undefined;
     case "binary_sensor":
+      if (isSmokeAlarm(hass, stateObj)) return card("smoke-alarm");
       return isPresenceBlock(hass, stateObj) ? card("presence") : undefined;
     case "sensor":
       if (isMonitor(stateObj)) return card("energy-flow");
       if (isHvac(hass, stateObj)) return card("hvac");
+      if (isAlarmClock(hass, stateObj)) return card("alarm-clock");
       return isScheduleBlock(hass, stateObj) ? card("schedule") : undefined;
+    case "alarm_control_panel":
+      return card("alarm");
+    case "fan":
+      return isVentilation(hass, stateObj) ? card("ventilation") : undefined;
+    case "switch":
+      return isWallbox(hass, stateObj) ? card("wallbox") : undefined;
     case "media_player":
       return card("media-player");
     default:

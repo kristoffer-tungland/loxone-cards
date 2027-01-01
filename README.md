@@ -24,10 +24,16 @@ The cards read the entities of the [PyLoxone](https://github.com/JoDehli/PyLoxon
 |  | [Blinds Overview](#blinds-overview-loxone-blinds-overview-card) | All the blinds together | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#blinds-overview) |
 | **Gates** | [Gate](#gate-loxone-gate-card) | Garage doors and gates | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#gate) |
 | **Presence** | [Presence](#presence-loxone-presence-card) | Whether someone is in the room, and since when | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#presence) |
+| **Alarms** | [Burglar Alarm](#burglar-alarm-loxone-alarm-card) | Armed or not, and the level of an alarm | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#alarm) |
+|  | [Fire and Water Alarm](#fire-and-water-alarm-loxone-smoke-alarm-card) | Whether there is an alarm, and what set it off | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#smoke-alarm) |
+|  | [Windows and Doors](#windows-and-doors-loxone-windows-card) | What is open, tilted or unlocked | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#windows) |
+| **Ventilation** | [Ventilation](#ventilation-loxone-ventilation-card) | Mode, intensity and air quality | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#ventilation) |
 | **Schedules** | [Schedule](#schedule-loxone-schedule-card) | What a schedule block does today, a timer and its periods | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#schedule) |
+|  | [Alarm Clock](#alarm-clock-loxone-alarm-clock-card) | The next alarm, snooze, and the time and days of every alarm | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#alarm-clock) |
 | **Media** | [Media Player](#media-player-loxone-media-player-card) | What plays, the volume and the music library | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#media) |
 | **Energy** | [Energy Flow](#energy-flow-loxone-energy-flow-card) | Grid, solar, battery and consumers, live | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#energy) |
 |  | [Load Manager](#load-manager-loxone-load-manager-card) | Power used against the maximum, and which loads are locked | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#loads) |
+|  | [Wallbox](#wallbox-loxone-wallbox-card) | Whether the car charges, charging mode and limit | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#wallbox) |
 | **Everything else** | [Control](#control-loxone-control-card) | Any other entity: switches, buttons, scenes, dropdowns | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#control) |
 
 For all cards: [icons](#icons) · [the full card in a dialog](#tapping-a-small-card) · [activity log](#activity-log) · [notes](#notes-from-loxone) · [language](#language) · [sizes](#sizes-in-the-sections-grid)
@@ -327,6 +333,99 @@ controls: true      # optional, full layout: false removes the buttons
 opens: full         # optional, tile and row: full | more-info
 ```
 
+## Alarms
+
+### Burglar Alarm (`loxone-alarm-card`)
+
+[Try it in the demo](https://kristoffer-tungland.github.io/pyloxone-cards/#alarm)
+
+![Burglar alarm cards: disarmed, armed with a password, and an alarm, dark theme](docs/images/alarm-dark.png)
+
+For Loxone's burglar alarm (`Alarm`): armed or not, with or without motion detection, and the level of an alarm.
+
+- **Arm with delay** and **Arm with delay, without motion** use the delay set in Loxone. PyLoxone has no action for arming at once.
+- **Disarm** asks for the password where the block is secured in Loxone. Without one it asks for a second press.
+- `controls: false` only shows the state, for example on a wall tablet. It hides the buttons on that card only; it is no access control.
+
+Do not rely on a dashboard as your only notice of an alarm.
+
+Needs PyLoxone 0.18.0 or newer. The card is new and has only been tried with simulated data, not on a real block. If you have one, please [tell how it works](https://github.com/kristoffer-tungland/pyloxone-cards/issues).
+
+```yaml
+type: custom:loxone-alarm-card
+entity: alarm_control_panel.house
+layout: full        # full | tile | row
+name: Burglar alarm # optional, default: the entity's name
+controls: true      # optional, full layout: false removes the buttons
+opens: full         # optional, tile and row: full | more-info
+```
+
+### Fire and Water Alarm (`loxone-smoke-alarm-card`)
+
+[Try it in the demo](https://kristoffer-tungland.github.io/pyloxone-cards/#smoke-alarm)
+
+![Fire and water alarm cards: everything OK and a pre-alarm for smoke, dark theme](docs/images/smoke-alarm-dark.png)
+
+For Loxone's fire and water alarm (`SmokeAlarm`): whether there is an alarm, pre-alarm or main alarm, and what set it off. It cannot be acknowledged here: PyLoxone has no action for that.
+
+Do not rely on a dashboard as your only notice of an alarm.
+
+Needs PyLoxone 0.18.0 or newer. The card is new and has only been tried with simulated data, not on a real block. If you have one, please [tell how it works](https://github.com/kristoffer-tungland/pyloxone-cards/issues).
+
+```yaml
+type: custom:loxone-smoke-alarm-card
+entity: binary_sensor.fire_alarm
+layout: full        # full | tile | row
+name: Fire alarm    # optional, default: the entity's name
+opens: full         # optional, tile and row: full | more-info
+```
+
+### Windows and Doors (`loxone-windows-card`)
+
+[Try it in the demo](https://kristoffer-tungland.github.io/pyloxone-cards/#windows)
+
+![Windows and doors cards: some open, and all closed, dark theme](docs/images/windows-dark.png)
+
+For Loxone's window and door monitor (`WindowMonitor`): what is open, tilted, unlocked or without contact first, then the rest. It finds the contacts by itself; a tap on one opens its history.
+
+- With several monitors, `monitor` picks one.
+- `entities` picks the contacts yourself, also those of other integrations.
+
+Needs PyLoxone 0.18.0 or newer. The card is new and has only been tried with simulated data, not on a real block. If you have one, please [tell how it works](https://github.com/kristoffer-tungland/pyloxone-cards/issues).
+
+```yaml
+type: custom:loxone-windows-card
+layout: full          # full | tile | row
+name: Windows         # optional
+monitor: Ground floor # optional, the name of one monitor
+# entities: [binary_sensor.kitchen_window, binary_sensor.front_door]   # or a list
+show_closed: true     # optional, full layout: false lists only what needs attention
+opens: full           # optional, tile and row: full | more-info
+```
+
+## Ventilation
+
+### Ventilation (`loxone-ventilation-card`)
+
+[Try it in the demo](https://kristoffer-tungland.github.io/pyloxone-cards/#ventilation)
+
+![Ventilation cards: full, row and tile, dark theme](docs/images/ventilation-dark.png)
+
+For Loxone's ventilation block (`Ventilation`): mode and intensity, and the block's humidity, air quality, outdoor temperature and presence.
+
+A change lasts for an hour, which PyLoxone sets; then Loxone takes over again. **Stop timer** ends it at once.
+
+Needs PyLoxone 0.18.0 or newer. The card is new and has only been tried with simulated data, not on a real block. If you have one, please [tell how it works](https://github.com/kristoffer-tungland/pyloxone-cards/issues).
+
+```yaml
+type: custom:loxone-ventilation-card
+entity: fan.ventilation
+layout: full        # full | tile | row
+name: Ventilation   # optional, default: the entity's name
+controls: true      # optional, full layout: false removes the buttons
+opens: full         # optional, tile and row: full | more-info
+```
+
 ## Schedules
 
 ### Schedule (`loxone-schedule-card`)
@@ -350,6 +449,30 @@ entity: sensor.water_heater
 layout: full        # full | tile | row
 name: Water heater  # optional, default: the entity's name
 controls: true      # optional, full layout: false removes the buttons for activation and the timer
+opens: full         # optional, tile and row: full | more-info
+```
+
+### Alarm Clock (`loxone-alarm-clock-card`)
+
+[Try it in the demo](https://kristoffer-tungland.github.io/pyloxone-cards/#alarm-clock)
+
+![Alarm clock cards: the next alarm, ringing, and the page of one alarm, dark theme](docs/images/alarm-clock-dark.png)
+
+For Loxone's alarm clock (`AlarmClock`), as in the Loxone app: when it rings next, and all its alarms.
+
+- While it rings: **Snooze** and **Turn off alarm**.
+- The switch turns an alarm on and off. Tap the alarm to change its time, name and days. Saving it also turns it on, as in the app.
+- **Settings** has the snooze time, how long it rings, the preparation before the alarm, and the sound where Loxone has one.
+- New alarms, and deleting one, are done in the Loxone app: PyLoxone has no action for that.
+
+Needs PyLoxone 0.18.0 or newer. The card is new and has only been tried with simulated data, not on a real block. If you have one, please [tell how it works](https://github.com/kristoffer-tungland/pyloxone-cards/issues).
+
+```yaml
+type: custom:loxone-alarm-clock-card
+entity: sensor.bedroom_alarm_clock
+layout: full        # full | tile | row
+name: Alarm clock   # optional, default: the entity's name
+controls: true      # optional, full layout: false removes the buttons and settings
 opens: full         # optional, tile and row: full | more-info
 ```
 
@@ -479,6 +602,28 @@ entities:
 
 Keys: `currentPower`, `peakOverloadPower`, `availablePower`, `maxPower`, `lockedLoads`, `maxPowerExceeded`.
 
+### Wallbox (`loxone-wallbox-card`)
+
+[Try it in the demo](https://kristoffer-tungland.github.io/pyloxone-cards/#wallbox)
+
+![Wallbox cards: charging and no vehicle, dark theme](docs/images/wallbox-dark.png)
+
+For Loxone's wallbox (`Wallbox2`): whether a vehicle is connected and charging, **Start** or **Pause charging**, the charging mode, and the limit, which can be changed in the manual mode.
+
+PyLoxone does not give the wallbox's own power. If you have a meter for it, choose its sensor as `power`.
+
+Needs PyLoxone 0.18.0 or newer. The card is new and has only been tried with simulated data, not on a real block. If you have one, please [tell how it works](https://github.com/kristoffer-tungland/pyloxone-cards/issues).
+
+```yaml
+type: custom:loxone-wallbox-card
+entity: switch.wallbox
+power: sensor.wallbox_power   # optional, a power sensor to show
+layout: full        # full | tile | row
+name: Wallbox       # optional, default: the entity's name
+controls: true      # optional, full layout: false removes the buttons
+opens: full         # optional, tile and row: full | more-info
+```
+
 ## Everything else
 
 ### Control (`loxone-control-card`)
@@ -559,7 +704,7 @@ A tap on a tile, a row or the wide media player opens the **full card** in a dia
 ![The full light controller in a dialog, with the buttons for the activity log and Home Assistant's own dialog at the top right, dark theme](docs/images/full-card-dialog.png)
 
 - To go straight to Home Assistant's dialog, choose it under **A tap opens** in the editor, or set `opens: more-info`.
-- The control card does the same for a Loxone light, room controller, blind, window, gate, presence block, schedule block or media player, unless it has a `tap_action`. `tap_action: { action: more-info }` gives Home Assistant's dialog.
+- The control card does the same for a Loxone light, room controller, blind, window, gate, presence block, schedule block, alarm clock, alarm, ventilation, wallbox or media player, unless it has a `tap_action`. `tap_action: { action: more-info }` gives Home Assistant's dialog.
 - A single light with colours opens Home Assistant's dialog, which has the colour picker.
 
 ## Activity log
@@ -568,7 +713,7 @@ A tap on a tile, a row or the wide media player opens the **full card** in a dia
 |---|---|
 | ![Blinds card with the activity log button](docs/images/activity-log-button.png) | ![Activity log of a room controller: what changed, when and by whom](docs/images/activity-log.png) |
 
-What changed, when and by whom, as in the Loxone app. The clock button is on the **full** layout of the light controller, room controller, HVAC controller, blinds, gate and media player cards, and on a light or blind opened in an overview.
+What changed, when and by whom, as in the Loxone app. The clock button is on the **full** layout of the light controller, room controller, HVAC controller, blinds, gate, media player, alarm clock, alarm, ventilation and wallbox cards, and on a light or blind opened in an overview.
 
 - The Miniserver keeps the log and writes its texts, so they are in the Miniserver's language. It is fetched each time you open it.
 - Needs PyLoxone 0.15.0 or newer and a Loxone entity; otherwise the button is left out.
