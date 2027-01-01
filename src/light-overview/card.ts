@@ -8,7 +8,7 @@ import { ControlNotes, notesStyles } from "../notes/notes";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { GridSnapper } from "../grid";
 import { LC_CARD_TAG, type LightControls } from "../light-controller/card";
-import { buildLightView, type LightView } from "../light-controller/model";
+import { buildLightView, moodText, type LightView } from "../light-controller/model";
 import { closeMoodMenu, moodStyles, openMoodMenu, renderMoodButton, renderMoodMenu } from "../light-controller/moods";
 import { activeScene, findScenes, sceneNames, type SceneConfig } from "../light-controller/scenes";
 import { renderSlider, sliderStyles } from "../light-controller/slider";
@@ -95,7 +95,7 @@ export class LoxoneLightOverviewCard extends LitElement {
   /** Brightness per light while its slider is dragged, before the light reports back. */
   private _drag: Record<string, number> = {};
   /** The moods in the menu that is open. */
-  private _menu: { moods: string[]; selected: string | null; pick: (mood: string) => void } | null = null;
+  private _menu: { moods: string[]; selected: string | string[] | null; pick: (mood: string) => void } | null = null;
   /** The rooms the controls at the top act on, by entity; all of them when empty. */
   private _selected: ReadonlySet<string> = new Set();
   private _grid = new GridSnapper(this);
@@ -262,7 +262,7 @@ export class LoxoneLightOverviewCard extends LitElement {
       (ev) =>
         this._openMenu(ev, {
           moods: view.moods,
-          selected: view.mood,
+          selected: view.active,
           pick: (mood) => {
             const scene = view.scenes?.get(mood);
             if (scene) this._scene(scene);
@@ -430,7 +430,8 @@ export class LoxoneLightOverviewCard extends LitElement {
     const brightness = this._drag[view.entityId] ?? view.brightness;
     const pct = brightness !== null ? `${brightness} %` : null;
     // Beside a slider or the mood button there is only room for "Evening · 40 %".
-    if (view.mood && (this._parts(view).slider || this._config!.show_moods || view.scenes)) return pct ? `${view.mood} · ${pct}` : view.mood;
+    const mood = moodText(view, this._t("lc_manual"));
+    if (mood && (!view.mood || this._parts(view).slider || this._config!.show_moods || view.scenes)) return pct ? `${mood} · ${pct}` : mood;
     if (view.mood) return this._t("lo_mood", { mood: view.mood });
     return pct ?? this._t("lc_on");
   }

@@ -255,9 +255,9 @@ export class LoxonePresenceCard extends LitElement {
   private _renderControls(id: string, view: PresenceView) {
     return html`
       ${view.active ? nothing : this._renderUntil(id, "on")} ${this._renderUntil(id, "off")}
-      ${view.active
+      ${view.active || view.lockedUntil
         ? html`<button class="button" @click=${() => this._call(endCall(id))}>
-            <span class="caption">${this._t("pr_end")}</span>
+            <span class="caption">${this._t(view.active ? "pr_end" : "pr_end_deactivation")}</span>
           </button>`
         : nothing}
     `;

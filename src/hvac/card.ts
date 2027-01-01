@@ -354,6 +354,7 @@ export class LoxoneHvacCard extends LitElement {
             ${rooms ? html`<button class="action" @click=${() => this._go("rooms")}>${this._t("hv_all_rooms")}</button>` : nothing}
           </div>`
         : nothing}
+      ${this._renderRunning("hv_emergency", view.emergency)} ${this._renderRunning("hv_fan", view.fan)}
       ${view.mode ? this._renderModeLine(view) : nothing} ${this._notes.template()}
     `;
   }
@@ -448,6 +449,15 @@ export class LoxoneHvacCard extends LitElement {
         ? this._t("hv_by_logic")
         : "";
     return text ? html`<div class="note">${text}</div>` : nothing;
+  }
+
+  /** The fan or the emergency heating while it runs, and until when. */
+  private _renderRunning(label: StringKey, running: HvacView["fan"]) {
+    if (!running) return nothing;
+    const { until } = running;
+    const text =
+      until === "unlimited" ? this._t("hv_until_off") : until ? this._t("hv_until", { time: formatUntil(this.hass, until) }) : this._t("lc_on");
+    return html`<div class="mode-line"><span>${this._t(label)}</span><span class="value">${text}</span></div>`;
   }
 
   private _renderModeLine(view: HvacView) {
@@ -1000,6 +1010,7 @@ export class LoxoneHvacCard extends LitElement {
         font-weight: 600;
       }
       .mode-line {
+        box-sizing: border-box;
         display: flex;
         align-items: center;
         gap: 8px;

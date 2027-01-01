@@ -20,6 +20,10 @@ export interface LightView {
   on: boolean;
   /** The active mood, if the entity has moods. */
   mood: string | null;
+  /** All active moods: several when they are mixed, where `mood` is null. */
+  active: string[];
+  /** On, but set by hand: the controller is in none of its moods. */
+  manual: boolean;
   /** Moods to choose from (without duplicates). Empty for a circuit. */
   moods: string[];
   /** The scenes behind the moods, by name, when they are Home Assistant scenes. */
@@ -71,12 +75,16 @@ export function buildLightView(hass: HomeAssistant, entityId: string): LightView
   const selected = typeof a.selected_scene === "string" && a.selected_scene ? a.selected_scene : null;
   const modes = Array.isArray(a.supported_color_modes) ? (a.supported_color_modes as string[]) : [];
   const dimmable = modes.some((mode) => DIMMABLE_MODES.includes(mode));
+  const mood = moods.length ? (on ? (effect ?? selected) : (selected ?? effect)) : null;
+  const several = moods.length && Array.isArray(a.selected_scenes) ? [...new Set(a.selected_scenes.map(String))] : [];
   const raw = typeof a.brightness === "number" ? a.brightness : Number.parseFloat(String(a.brightness));
   return {
     entityId,
     available: state.state !== "unavailable" && state.state !== "unknown",
     on,
-    mood: moods.length ? (on ? (effect ?? selected) : (selected ?? effect)) : null,
+    mood,
+    active: mood ? [mood] : several,
+    manual: on && moods.length > 0 && !mood && Array.isArray(a.active_moods) && a.active_moods.length === 0,
     moods,
     brightness: on && dimmable && Number.isFinite(raw) ? Math.round((raw / 255) * 100) : null,
     dimmable,
@@ -103,6 +111,10 @@ export function kelvinToRgb(kelvin: number): [number, number, number] {
   const b = t >= 66 ? 255 : t <= 19 ? 0 : 138.52 * Math.log(t - 10) - 305.04;
   return [clamp(r), clamp(g), clamp(b)];
 }
+
+/** The mood as text: several with "+" between them, or that it is set by hand. Null without one. */
+export const moodText = ({ active, manual }: Pick<LightView, "active" | "manual">, byHand: string): string | null =>
+  manual ? byHand : active.join(" + ") || null;
 
 /** The "Off" mood of a controller, whatever it is called ("Off", "Av", ...). */
 export function isOffMood(view: Pick<LightView, "on" | "mood">, mood: string): boolean {
