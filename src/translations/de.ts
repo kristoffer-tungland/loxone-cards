@@ -582,4 +582,5 @@ export const de: Translation = {
   gt_prevent_open: "Öffnen ist gesperrt",
   gt_prevent_close: "Schließen ist gesperrt",
   gt_prevent_both: "Öffnen und Schließen sind gesperrt",
+  gt_partial: "Teilweise öffnen",
 };

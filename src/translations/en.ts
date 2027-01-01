@@ -573,6 +573,7 @@ export const en = {
   gt_prevent_open: "Opening is blocked",
   gt_prevent_close: "Closing is blocked",
   gt_prevent_both: "Opening and closing are blocked",
+  gt_partial: "Open partially",
 };
 
 export type StringKey = keyof typeof en;

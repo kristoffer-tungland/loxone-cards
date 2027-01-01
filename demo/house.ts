@@ -98,7 +98,7 @@ const SERVICES: HomeAssistant["services"] = {
       "set_presence_detection", "get_control_history", "activate_presence", "deactivate_presence", "set_presence_overrun_time",
       "daytimer_start_override", "daytimer_stop_override", "daytimer_activate", "daytimer_set_schedule", "event_websocket_command",
       "get_control_notes", "set_climate_controller_mode", "set_outdoor_temperature_limits",
-      "set_color", "set_color_sequence", "start_daylight", "set_daylight_config", "get_energy_flow",
+      "gate_partially_open", "set_color", "set_color_sequence", "start_daylight", "set_daylight_config", "get_energy_flow",
     ].map((action) => [action, {}]),
   ),
 };
@@ -470,8 +470,8 @@ export class House {
     this.add("light.central", "on", { friendly_name: "Central lighting", device_type: "CentralLightController", icon: "mdi:lightbulb-group", supported_color_modes: ["onoff"], color_mode: "onoff", members: [] });
     this.updateCentral();
 
-    this.add("cover.garage_door", "closed", { friendly_name: "Garage door", device_type: "Gate", device_class: "garage", supported_features: 11, current_position: 0 }, { area_id: "garage" });
-    this.add("cover.driveway_gate", "open", { friendly_name: "Driveway gate", device_type: "Gate", device_class: "gate", supported_features: 11, current_position: 100 });
+    this.add("cover.garage_door", "closed", { friendly_name: "Garage door", device_type: "Gate", device_class: "garage", supported_features: 8203, current_position: 0 }, { area_id: "garage" });
+    this.add("cover.driveway_gate", "open", { friendly_name: "Driveway gate", device_type: "Gate", device_class: "gate", supported_features: 8203, current_position: 100 });
     this.add("cover.barn_door", "open", { friendly_name: "Barn door", device_type: "Gate", device_class: "door", supported_features: 11, current_position: 40 });
     this.add("binary_sensor.living_room_presence", "on", { friendly_name: "Living room", device_type: "presence", device_class: "presence", state_uuid: "living", ...presence(12) }, { area_id: "living_room" });
     this.add("binary_sensor.hallway_presence", "off", { friendly_name: "Hallway", device_type: "presence", device_class: "presence", state_uuid: "hallway", ...presence(null) }, { area_id: "hallway" });
@@ -961,6 +961,7 @@ export class House {
           else if (data.action === "start") go(data.direction === "open" ? 100 : 0);
           else go(Math.min(100, Math.max(0, now + (data.direction === "open" ? 5 : -5))));
         } else if (service === "stop_cover") stop();
+        else if (service === "gate_partially_open") go(30);
         else go(service === "set_cover_position" ? Number(data.position) : service === "open_cover" ? 100 : 0);
         return;
       }

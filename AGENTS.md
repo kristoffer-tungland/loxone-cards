@@ -42,11 +42,7 @@ Remove a line when it is released here.
 
 **German** is very important to JoDehli, as many PyLoxone users speak it ([#8](https://github.com/kristoffer-tungland/pyloxone-cards/issues/8)). The texts are here, but he has offered to check them, and that remains.
 
-**Features** that only PyLoxone-Ui has, and that must not be lost:
-
-- Partial opening of gates (`loxone.gate_partially_open`)
-
-Read how PyLoxone-Ui does it first. Its code may be used, but it is Apache-2.0 and this repository is MIT: when you copy or adapt code, keep its copyright and licence notices, include the Apache-2.0 text, and say in the file where it came from and that it was changed.
+**Features** that only PyLoxone-Ui has must not be lost. None are known to be missing; read how PyLoxone-Ui does it when one turns up. Its code may be used, but it is Apache-2.0 and this repository is MIT: when you copy or adapt code, keep its copyright and licence notices, include the Apache-2.0 text, and say in the file where it came from and that it was changed.
 
 ## How Loxone does it
 

@@ -575,4 +575,5 @@ export const nb: Translation = {
   gt_prevent_open: "Åpning er sperret",
   gt_prevent_close: "Lukking er sperret",
   gt_prevent_both: "Åpning og lukking er sperret",
+  gt_partial: "Åpne delvis",
 };

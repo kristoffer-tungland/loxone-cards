@@ -585,4 +585,5 @@ export const cs: Translation = {
   gt_prevent_open: "Otevření je blokováno",
   gt_prevent_close: "Zavření je blokováno",
   gt_prevent_both: "Otevření i zavření je blokováno",
+  gt_partial: "Otevřít částečně",
 };

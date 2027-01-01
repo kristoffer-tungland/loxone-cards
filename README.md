@@ -289,6 +289,7 @@ For Loxone garage doors and gates (`Gate`), with a drawing that follows the posi
 
 - **Open, stop and close.** The direction it moves is lit, and the one it cannot go further is dimmed.
 - How far it is open. PyLoxone cannot send a gate to a position, so it is only shown.
+- **Open partially:** to the position set for it in Loxone Config. Shown when the gate can, with PyLoxone 0.17.0 and Miniserver 14.2.6.12 or newer.
 - **Blocked:** when the Miniserver holds back a direction, the card says so and dims that button. Needs PyLoxone 0.17.0 or newer.
 - For a tile or row, use the control card. A tap on it opens this card.
 - Garage doors and gates of other integrations work too, without the activity log.

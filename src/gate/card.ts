@@ -11,7 +11,7 @@ import { composeName, type NameConfig } from "../name";
 import { Pager, pagerStyles } from "../pager";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import { gateDrawingStyles, renderGate } from "./drawing";
-import { drawnShare, gateStatus, gateView, isGate, type GateView } from "./model";
+import { canOpenPartially, drawnShare, gateStatus, gateView, isGate, partialCall, type GateView } from "./model";
 
 export const GT_CARD_TAG = "loxone-gate-card";
 export const GT_EDITOR_TAG = "loxone-gate-card-editor";
@@ -118,7 +118,7 @@ export class LoxoneGateCard extends LitElement {
     const name = composeName(this.hass, entity, this._config.name, () =>
       String(stateObj.attributes.friendly_name ?? entity),
     );
-    const button = (which: "open" | "stop" | "close", icon: string, label: StringKey, call: ServiceCall, active = false) =>
+    const button = (which: "open" | "stop" | "close" | "partial", icon: string, label: StringKey, call: ServiceCall, active = false) =>
       view[which].shown
         ? html`<button
             class="button ${which} ${active ? "active" : ""}"
@@ -167,6 +167,7 @@ export class LoxoneGateCard extends LitElement {
           <div class="buttons">
             ${button("close", "mdi:chevron-down", "bl_do_close", fullCall(entity, "close"), view.moving === "closing")}
             ${button("open", "mdi:chevron-up", "bl_do_open", fullCall(entity, "open"), view.moving === "opening")}
+            ${canOpenPartially(this.hass, view) ? button("partial", "mdi:arrow-expand-vertical", "gt_partial", partialCall(entity)) : nothing}
             ${button("stop", STOP_ICON, "bl_stop", stopCall(entity))}
           </div>
           ${this._notes.template()}
@@ -270,6 +271,7 @@ export class LoxoneGateCard extends LitElement {
         grid-auto-rows: 48px;
         gap: 8px;
       }
+      .button.partial,
       .button.stop {
         grid-column: 1 / -1;
       }
