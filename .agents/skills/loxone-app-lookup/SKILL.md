@@ -1,59 +1,78 @@
 ---
 name: loxone-app-lookup
-description: Look up how the Loxone app talks to the Miniserver, in the JavaScript of the Miniserver's web interface. Use when a card or a PyLoxone issue needs to know which command a control sends, how a state is read, allowed values, or when the app shows something, and Loxone's documentation does not say.
+description: Look up how the Loxone app does it, in the files of the Miniserver's web interface: commands, states, screens, texts in every language, colours, sizes and icons. Use when building or changing a card, also for a Loxone block the person does not have, or writing a PyLoxone issue, and Loxone's documentation does not say.
 ---
 
 # Look up how the Loxone app does it
 
-The Miniserver's web interface is the Loxone app in JavaScript. Its files need no login. Downloading them sends nothing to the house.
+The Miniserver's web interface is the Loxone app in JavaScript. It has the screens, texts and looks of **every** block type, also those that are not in the house. The files need no login, and downloading them sends nothing to the house.
 
 ## Limits
 
-- **Look things up only.** The code belongs to Loxone. Never commit it, and never paste it in an issue, a pull request, a comment or a document. Tell in your own words what the app does; names of commands and states, and the values they take, are fine.
+- **Look things up only.** The files belong to Loxone. Never commit them, and never paste code from them in an issue, a pull request, a comment or a document. Say in your own words what the app does. Names of commands and states, allowed values, single terms, colours and sizes are fine.
+- **Texts:** use them to get Loxone's own term for a thing in each language. Do not copy the files or longer texts.
+- **Icons:** look at them, but do not put them in the repository. Use Home Assistant's icons or draw our own.
 - **Keep the files in the temporary folder** the script uses, and delete them when you are done.
 - **The address of the Miniserver is private.** Ask the person, or take it from the configuration of a Home Assistant they have given you access to. Do not print it or write it in the repository.
 - **Read only.** Do not log in, and do not try a command you find on a real Miniserver unless the person asks for that very command.
 - **The cards do not send what you find.** It tells what to ask PyLoxone for, see "Who does what" in `AGENTS.md`.
 
-## Steps
+## Get the files
 
-1. **Read the documentation first:** the Structure File and "Communicating with the Miniserver" at https://www.loxone.com/enen/kb/api/. Note the control's type, states and commands: these names are not changed when the code is minified, so they are what to search for.
+Read Loxone's documentation first: the Structure File and "Communicating with the Miniserver" at https://www.loxone.com/enen/kb/api/. Names of types, states and commands are not changed when the code is minified, so they are what to search for.
 
-2. **Download the files** on a computer in the same network as the Miniserver. A cloud container usually cannot reach it. Node 18 or newer is enough, with nothing to install:
+Run this on a computer in the same network as the Miniserver. A cloud container usually cannot reach it. Node 18 or newer is enough.
 
-   ```bash
-   cd .agents/skills/loxone-app-lookup
-   node scripts/loxone-web.mjs fetch <address>   # or set LOXONE_MINISERVER
-   ```
+```bash
+cd .agents/skills/loxone-app-lookup
+node scripts/loxone-web.mjs fetch <address>   # or set LOXONE_MINISERVER; about 45 MB, a minute or more
+node scripts/loxone-web.mjs find "APP_VERSION=" --in globals --around 60   # the version, for your report
+```
 
-3. **Search.** The files have very long lines, so a plain `grep` prints far too much. This shows a piece around each hit, and the number of hits per file:
+## Search
 
-   ```bash
-   node scripts/loxone-web.mjs find "sequenceColorIdx"
-   node scripts/loxone-web.mjs find "ALARM_CLOCK:\{" --in scripts5 --around 600
-   ```
+```bash
+node scripts/loxone-web.mjs find "ALARM_CLOCK:\{" --in scripts5 --around 600
+node scripts/loxone-web.mjs text "controls\.sauna"     # by key
+node scripts/loxone-web.mjs text "turn on sauna"       # by words, in any of the languages
+node scripts/loxone-web.mjs icon sauna-heat-stone      # saves one icon and prints where
+```
 
-   The search is a regular expression and case sensitive. `--around` is characters on each side, `--max` the number of hits shown.
+`find` takes a regular expression, is case sensitive, and shows `--around` characters on each side of a hit, `--max` hits at most, and the number of hits per file. Do not use `grep`, or patterns such as `.{0,300}`: the lines are megabytes long, so they take minutes and print far too much.
 
-4. **Follow it from the name to the use:** the state or command name, then the constant it is given, then where that constant is used.
+## From a block type to a card
 
-   | Question | Where to look (firmware 17.3) |
-   |---|---|
-   | The format of a command | `scripts/scripts5.js`, a list per control type, such as `JALOUSIE:{` |
-   | How a state is read | `scripts/AppHub.js`, `StateContainer` |
-   | When the app sends it, and what a screen shows | `shared-app.js` |
+This works from nothing but the type's name in the structure file, here `Sauna`. The names are those of app version 17.3.4; other types follow the same pattern.
 
-   The files can change with the firmware. If one is missing, search all files for the name.
+1. **The type:** `"Sauna"` in `shared-app.js`. A list there ties the type to the app's constant, `SAUNA`.
+2. **Commands:** `SAUNA:\{` in `scripts/scripts5.js`.
+3. **States:** `SaunaControlStateContainer,\[` in `scripts/AppHub.js`.
+   - `prepareStates`: the states and how they are interpreted
+   - `getStateText`, `getStateTextShort`, `getStateColor`, `getStateIconSmall`: the status, its colour and its icon. The order of the conditions is their priority, which is what a tile or row needs.
+4. **Screens**, in `shared-app.js`:
+   - `SaunaControl,\[`: which screens there are
+   - `SaunaControlContent`: the large part at the top
+   - `SaunaControlStatesSrc`: the rows with values, and when each is shown
+   - `SaunaControlCommandSrc,\[`: the buttons, when they are shown, and what they send
+   - other names that start with `Sauna`, such as `SaunaModes`: choices and limits
+5. **Texts:** the screens use `_("controls.sauna.…")`. Look up the key with `text`. When a key has others below it, the app uses the one with the same name as its last part. `__name__` in a text is a value.
+6. **Look:** `useThemedStyles` just before the screen names its colours and sizes. They are defined in `scripts/globals.js`: `modernDark`, `modernLight`, `fixedColors`, `spacings`, `borderRadius`. There are no style sheets; `scripts/appStyles.js` has the old styles as text.
+7. **Icons:** `AuroraIconKey.SaunaHeatStone` is the icon `sauna-heat-stone`.
 
-5. **Look for what surrounds the command,** which is often worth more than its name: the allowed range and steps, the firmware it needs, what must be there before the app shows it, and how a value is interpreted.
+Searching the scripts for words in German or Norwegian leads nowhere: the scripts only have keys. When a name is not found, search all files without `--in`, as files and names can change with the firmware.
 
-6. **Compare** with the structure file of the control, with what PyLoxone already passes on, and with the person's own Loxone app, if they can send a screenshot.
+**Look for what surrounds a command.** It is often worth more than its name: the allowed range and steps, the firmware it needs, what must be there before the app shows it, and how a value is interpreted.
 
-7. **Delete the files:** `node scripts/loxone-web.mjs clean`.
+## For a block the person does not have
 
-## Report
+- The structure file and statistics need a login, and have only the house's own blocks. Take the shape of the block from Loxone's Structure File document, and make up the values.
+- Put a made-up block in the demo house (`demo/house.ts`) and in the tests, shaped as PyLoxone would give it.
+- Find out what PyLoxone has for the type before you build ([implemented control types](https://github.com/JoDehli/PyLoxone/blob/master/site-docs/developer/implemented-control-types.md)). If it lacks the type, an issue comes first.
+- Say in the README and the pull request that the card has not been tried on a real block, and ask for someone who has it.
 
-- What the app does, in your own words, and the name of the command or state.
-- The version of the app or firmware you read it in.
-- "Read in the web interface, not tried", until it has been tried on a Miniserver.
-- When you did not find something: which files and words you searched, as it may be there under another name.
+## Check and report
+
+- Compare with what PyLoxone already passes on, and with the person's own Loxone app, if they have the block and can send a screenshot.
+- Say what the app does in your own words, with the version you read it in, and "read in the web interface, not tried" until someone has tried it.
+- When you did not find something, say which files and words you searched, as it may be there under another name.
+- Delete the files: `node scripts/loxone-web.mjs clean`.

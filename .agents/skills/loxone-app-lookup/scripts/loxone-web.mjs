@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-// Downloads the JavaScript of the Miniserver's web interface to a temporary
-// folder, and searches it. Only plain GET requests for the page and its files:
+// Downloads the JavaScript and the texts of the Miniserver's web interface to a
+// temporary folder, and searches them. Only plain GET requests for files:
 // nothing is logged in to and nothing is sent to the house. Needs Node 18+.
 //
 //   node loxone-web.mjs fetch [address]        address, or LOXONE_MINISERVER
 //   node loxone-web.mjs find <regex> [--in name] [--around n] [--max n]
+//   node loxone-web.mjs text <regex> [--max n] a text by its key or its words, in every language
+//   node loxone-web.mjs icon <name> [address]  one of the app's own icons
 //   node loxone-web.mjs clean
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,6 +14,10 @@ import { dirname, join, resolve, sep } from "node:path";
 
 const DIR = join(tmpdir(), "loxone-web");
 const MARK = join(DIR, ".loxone-web");
+/** The languages of the cards, as the app names them. */
+const LANGUAGES = ["en", "de", "cs", "nb"];
+const TEXTS = "resources/translations/js";
+const ICONS = "resources/Images/new/aurora";
 const MAX_FILES = 800;
 const KNOWN = ["scripts5.js", "AppHub.js", "shared-app.js", "globals.js"];
 
@@ -46,11 +52,16 @@ function references(text, path) {
   return found;
 }
 
-async function download(address) {
+async function open(address) {
   if (!address) fail("Give the address of the Miniserver, or set LOXONE_MINISERVER.");
-  outsideRepository(tmpdir());
   const page = await get(/^https?:\/\//.test(address) ? address : `http://${address}`).catch((error) => fail(`No answer: ${error.cause?.code ?? error.name}`));
   if (!page.ok) fail(`The web interface answered ${page.status}.`);
+  return page;
+}
+
+async function download(address) {
+  outsideRepository(tmpdir());
+  const page = await open(address);
   const origin = new URL(page.url).origin;
 
   clean();
@@ -83,6 +94,15 @@ async function download(address) {
   };
   // A few at a time, to be gentle with the Miniserver.
   while (queue.length && seen.size < MAX_FILES) await Promise.all(queue.splice(0, 4).map(take));
+  for (const language of LANGUAGES) {
+    const answer = await get(new URL(`${TEXTS}/${language}.json`, page.url)).catch(() => null);
+    if (!answer?.ok || !/^\s*\{/.test(answer.text)) {
+      console.error(`No texts in ${language} (${answer?.status ?? "no answer"})`);
+      continue;
+    }
+    mkdirSync(join(DIR, TEXTS), { recursive: true });
+    writeFileSync(join(DIR, TEXTS, `${language}.json`), answer.text);
+  }
   if (!files) fail("The page names no scripts. Is this the address of a Miniserver?");
   const got = scripts().map((name) => name.split(/[\\/]/).pop());
   for (const name of KNOWN) if (!got.includes(name)) console.error(`Missing: ${name}, one of the files the app had in firmware 17.3. The download may be incomplete.`);
@@ -119,6 +139,36 @@ function find(args) {
   console.log(counts.length ? `Hits per file:\n${counts.join("\n")}` : "No hits.");
 }
 
+/** The texts by key: { "controls.sauna.on": "..." }. */
+function flatten(value, key = "", into = {}) {
+  if (value && typeof value === "object") for (const [name, part] of Object.entries(value)) flatten(part, key ? `${key}.${name}` : name, into);
+  else into[key] = String(value);
+  return into;
+}
+
+function texts(args) {
+  const at = args.indexOf("--max");
+  const max = Number(at < 0 ? 40 : args.splice(at, 2)[1]);
+  if (!args[0]) fail("Give a key or a word to search for.");
+  scripts();
+  const pattern = new RegExp(args[0], "i");
+  const all = LANGUAGES.filter((language) => existsSync(join(DIR, TEXTS, `${language}.json`))).map((language) => [language, flatten(JSON.parse(readFileSync(join(DIR, TEXTS, `${language}.json`), "utf8")))]);
+  const keys = [...new Set(all.flatMap(([, byKey]) => Object.keys(byKey).filter((key) => pattern.test(key) || pattern.test(byKey[key]))))];
+  for (const key of keys.slice(0, max)) console.log(`${key}\n${all.map(([language, byKey]) => `  ${language}  ${byKey[key] ?? "(missing)"}`).join("\n")}`);
+  console.log(`${keys.length} texts${keys.length > max ? `, ${max} shown` : ""}`);
+}
+
+async function icon(name, address) {
+  if (!/^[\w-]+$/.test(name ?? "")) fail("Give the name of an icon, such as sauna-heat-stone.");
+  scripts();
+  const page = await open(address);
+  const answer = await get(new URL(`${ICONS}/${name}.svg`, page.url));
+  if (!answer.ok || !answer.text.includes("<svg")) fail(`No icon ${name} (${answer.status}).`);
+  mkdirSync(join(DIR, ICONS), { recursive: true });
+  writeFileSync(join(DIR, ICONS, `${name}.svg`), answer.text);
+  console.log(join(DIR, ICONS, `${name}.svg`));
+}
+
 function clean() {
   if (existsSync(MARK)) rmSync(DIR, { recursive: true, force: true });
   else if (existsSync(DIR)) fail(`${DIR} was not made by this script: remove it yourself.`);
@@ -127,5 +177,7 @@ function clean() {
 const [command, ...rest] = process.argv.slice(2);
 if (command === "fetch") await download(rest[0] ?? process.env.LOXONE_MINISERVER);
 else if (command === "find") find(rest);
+else if (command === "text") texts(rest);
+else if (command === "icon") await icon(rest[0], rest[1] ?? process.env.LOXONE_MINISERVER);
 else if (command === "clean") clean();
-else fail("Use: fetch [address] | find <regex> [--in name] [--around n] [--max n] | clean");
+else fail("Use: fetch [address] | find <regex> [--in name] [--around n] [--max n] | text <regex> | icon <name> | clean");

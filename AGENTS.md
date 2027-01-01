@@ -46,9 +46,9 @@ Remove a line when it is released here.
 
 ## How Loxone does it
 
-Do not guess how a control works. Read the [structure file and command documentation](https://www.loxone.com/enen/kb/api/) first. When it does not say, look it up in the JavaScript of the Miniserver's web interface, as described in the skill [loxone-app-lookup](.agents/skills/loxone-app-lookup/SKILL.md).
+Do not guess how a control works. Read the [structure file and command documentation](https://www.loxone.com/enen/kb/api/) first. When it does not say, look it up in the files of the Miniserver's web interface, as described in the skill [loxone-app-lookup](.agents/skills/loxone-app-lookup/SKILL.md). They have the commands, states, screens, texts and looks of every block type, so a card can also be built for a block that the person does not have.
 
-That code belongs to Loxone. **Only look things up in it:** never copy it, commit it or paste it in an issue. A command found there tells what to ask PyLoxone for; the cards still do not send it themselves.
+Those files belong to Loxone. **Only look things up in them:** never copy them, commit them or paste code from them in an issue. A command found there tells what to ask PyLoxone for; the cards still do not send it themselves.
 
 ## Skills
 
