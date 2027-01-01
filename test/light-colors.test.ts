@@ -73,6 +73,7 @@ describe("colors of a light controller", () => {
     const master = masterColor(hass(), controller())!;
     expect(master).toEqual({ picker: "Lumitech", minKelvin: 2700, maxKelvin: 6500, color: "hsv(120,80,50)", running: { sequence: null, daylight: false } });
     expect(masterView(controller(), master).color).toMatchObject({ hs: true, temp: true, hsColor: [120, 80], white: false });
+    expect(masterView(controller(), { ...master, picker: "Rgb" }).color).toMatchObject({ hs: true, temp: true });
     expect(masterColor(hass(), controller({ circuits: [{ key: "AI1" }] }))).toBeNull();
     expect(masterColor(hass(), controller({ master_color: null }))).toBeNull();
     expect(masterColor({ ...hass(), services: { loxone: {} } }, controller())).toBeNull();
@@ -85,11 +86,14 @@ describe("colors of a light controller", () => {
     expect(running({ interval: 30, colors: ["hsv(0,100,100)"] })).toBeNull();
   });
 
-  it("lets only circuits with white tones follow the daylight", () => {
-    expect(["light.strip", "light.ceiling", "light.shelf"].map((id) => daylightKey(hass(), ID, id))).toEqual(["AI1", null, null]);
+  it("lets every colour circuit follow the daylight, also an RGB one", () => {
+    expect(["light.strip", "light.ceiling", "light.shelf"].map((id) => daylightKey(hass(), ID, id))).toEqual(["AI1", null, "AI3"]);
     expect(daylightKey({ ...hass(), services: { loxone: {} } }, ID, "light.strip")).toBeNull();
     expect(daylightConfig(hass(), controller())).toEqual({ sun: true, from: 480, until: 1200 });
     expect(daylightConfig(hass(), controller({ daylight_config: null }))).toBeNull();
+    const only = (picker: string | null) => controller({ circuits: [{ key: "AI1", name: "Strip", type: "X", picker }] });
+    expect(daylightConfig(hass(), only("Rgb"))).not.toBeNull();
+    expect(daylightConfig(hass(), only(null))).toBeNull();
   });
 
   it("sends what PyLoxone's actions take", () => {
