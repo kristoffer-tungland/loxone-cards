@@ -22,10 +22,21 @@ export interface LogDay {
   entries: LogEntry[];
 }
 
-/** The entity is a Loxone control, and PyLoxone (0.15.0) can fetch its log. */
+/**
+ * Controls the Miniserver gives no log for: without `hasHistory` in the
+ * structure file, asking ends in an error or no answer at all (tried on a
+ * Miniserver with 17.3). PyLoxone does not pass `hasHistory` on, so they are
+ * known by their `device_type`.
+ */
+const WITHOUT_LOG = ["presence", "Daytimer", "LoadManager"];
+
+/** The entity is a Loxone control with a log, and PyLoxone (0.15.0) can fetch it. */
 export function hasActivityLog(hass: HomeAssistant | undefined, entityId: string | undefined): entityId is string {
   return (
-    !!entityId && hass?.entities[entityId]?.platform === "loxone" && !!hass.services?.loxone?.get_control_history
+    !!entityId &&
+    hass?.entities[entityId]?.platform === "loxone" &&
+    !!hass.services?.loxone?.get_control_history &&
+    !WITHOUT_LOG.includes(hass.states[entityId]?.attributes.device_type as string)
   );
 }
 

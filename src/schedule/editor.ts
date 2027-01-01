@@ -29,7 +29,6 @@ const schema = (hass: HomeAssistant, config: ScheduleCardConfig) => [
     ? opensSchema(hass, true)
     : [
         { name: "controls", selector: { boolean: {} } },
-        { name: "activity_log", selector: { boolean: {} } },
       ]),
 ];
 
@@ -39,7 +38,6 @@ const LABELS: Record<string, StringKey> = {
   layout: "editor_layout",
   opens: "editor_opens",
   controls: "sc_editor_controls",
-  activity_log: "editor_activity_log",
 };
 
 /** Visual editor, built on Home Assistant's own `ha-form`. */
@@ -61,7 +59,7 @@ export class LoxoneScheduleCardEditor extends LitElement {
     return html`
       <ha-form
         .hass=${this.hass}
-        .data=${{ layout: "full", opens: "full", controls: true, activity_log: true, ...this._config }}
+        .data=${{ layout: "full", opens: "full", controls: true, ...this._config }}
         .schema=${schema(this.hass, this._config)}
         .computeLabel=${(field: { name: string }) =>
           LABELS[field.name] ? localize(this.hass, LABELS[field.name]) : field.name}
@@ -76,7 +74,6 @@ export class LoxoneScheduleCardEditor extends LitElement {
     if (!config.name) delete config.name;
     // The form fills in the defaults; only what differs belongs in the YAML.
     if (config.controls !== false) delete config.controls;
-    if (config.activity_log !== false) delete config.activity_log;
     dropOpens(config);
     this.dispatchEvent(
       new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }),

@@ -26,6 +26,15 @@ describe("hasActivityLog", () => {
     expect(hasActivityLog(hass(), "light.other")).toBe(false);
     expect(hasActivityLog(hass(), undefined)).toBe(false);
   });
+
+  it("leaves out the controls the Miniserver keeps no log for", () => {
+    const of = (device_type: string) => ({
+      ...hass(),
+      states: { [ID]: { entity_id: ID, state: "on", attributes: { device_type } } },
+    }) as unknown as HomeAssistant;
+    expect(hasActivityLog(of("LightControllerV2"), ID)).toBe(true);
+    for (const type of ["presence", "Daytimer", "LoadManager"]) expect(hasActivityLog(of(type), ID)).toBe(false);
+  });
 });
 
 describe("parseLog", () => {
