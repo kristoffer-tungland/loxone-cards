@@ -57,6 +57,8 @@ export interface BlockView {
   /** The current period waits to be activated. */
   needsActivation: boolean;
   reset: boolean;
+  /** What the output is called in Loxone while on and off; empty for an analog block. */
+  names: { on?: string; off?: string };
   canTimer: boolean;
   canActivate: boolean;
   canEdit: boolean;
@@ -73,6 +75,7 @@ export function blockView(hass: HomeAssistant, stateObj: HassEntityState, now = 
   const minute = now.getHours() * 60 + now.getMinutes();
   const today = schedule ? schedule.entries.filter((e) => e.day === schedule.active).sort((x, y) => x.from - y.from) : [];
   const end = typeof a.override_until === "string" ? Date.parse(a.override_until) : NaN;
+  const name = (value: unknown) => (typeof value === "string" && value.trim()) || undefined;
   const can = (service: string) => available && isScheduleBlock(hass, stateObj) && Boolean(hass.services?.loxone?.[service]);
   const canEdit = can("daytimer_set_schedule") && schedule !== null;
   return {
@@ -89,6 +92,7 @@ export function blockView(hass: HomeAssistant, stateObj: HassEntityState, now = 
     timerEnd: Number.isFinite(end) ? new Date(Math.round(end / 60_000) * 60_000) : null,
     needsActivation: available && a.needs_activation === true,
     reset: available && a.reset_active === true,
+    names: analog ? {} : { on: name(a.text_on), off: name(a.text_off) },
     canTimer: can("daytimer_start_override") && can("daytimer_stop_override"),
     canActivate: can("daytimer_activate"),
     canEdit,
@@ -119,6 +123,15 @@ export function blockStatus(view: BlockView): BlockStatus | null {
   if (on) return current ? { key: "sc_on_since", from: current.from, to: current.to } : { key: "sc_on" };
   return next && !current ? { key: "sc_off_until", until: next.from } : { key: "sc_off" };
 }
+
+/** A status in our own words for on and off, in those of the block: the key without them, and the word. */
+export const IN_OWN_WORDS = {
+  sc_on: [null, "on"],
+  sc_off: [null, "off"],
+  sc_on_since: ["sc_value_since", "on"],
+  sc_on_until: ["sc_value_until", "on"],
+  sc_off_until: ["sc_value_until", "off"],
+} as const satisfies Partial<Record<StringKey, [StringKey | null, "on" | "off"]>>;
 
 /** Where the padlock of a period stands on the day, in minutes: its middle, or beside the line for now. */
 export function lockAt({ from, to }: Pick<Entry, "from" | "to">, now: number): number {

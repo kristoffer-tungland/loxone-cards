@@ -24,6 +24,7 @@ import {
   toMinutes,
   withBrightness,
 } from "../src/light-controller/colors";
+import { circuitCall, circuitView, lightCircuitNames, lightCircuits } from "../src/light-controller/circuits";
 import { colorAt, moved } from "../src/light-controller/color-page";
 import type { HassEntityState, HomeAssistant } from "../src/types";
 
@@ -149,5 +150,72 @@ describe("colors of a light controller", () => {
     expect(colorAt(500, -5, 100, 180)).toEqual({ hue: 359, saturation: 0 });
     expect(moved(["a", "b", "c"], 1, -1)).toEqual(["b", "a", "c"]);
     expect(moved(["a", "b"], 1, 1)).toEqual(["a", "b"]);
+  });
+});
+
+describe("circuits without a light entity", () => {
+  const listed = (actions = ["set_circuit", "set_color", "start_daylight", "set_color_sequence"]): HomeAssistant => {
+    const base = hass(
+      controller({
+        circuits: [
+          { key: "AI1", name: "Strip", type: "ColorPickerV2", picker: "Lumitech", tw_min: 2700, tw_max: 6000, color: "hsv(120,80,50)" },
+          { key: "AI2", name: "Ceiling", type: "Dimmer", picker: null, position: 30 },
+          { key: "AI3", name: "Socket", type: "Switch", picker: null, on: true },
+          { key: "AI4", name: "Other", type: "Something" },
+        ],
+      }),
+    );
+    for (const id of ["light.strip", "light.ceiling", "light.shelf"]) {
+      delete base.states[id];
+      delete base.entities[id];
+    }
+    return { ...base, services: { loxone: Object.fromEntries(actions.map((name) => [name, {}])) } };
+  };
+  const view = (id: string, h = listed()) => circuitView(h, ID, id)!;
+
+  it("come from the controller, in its order and with the names of Loxone", () => {
+    const h = listed();
+    expect(lightCircuits(h, ID)).toEqual(["circuit:AI1", "circuit:AI2", "circuit:AI3"]);
+    expect(lightCircuitNames(h, ID, lightCircuits(h, ID))).toEqual(["Strip", "Ceiling", "Socket"]);
+    h.states["light.ceiling"] = st("light.ceiling", { uuid: "lc/AI2", friendly_name: "My ceiling" });
+    h.entities["light.ceiling"] = { entity_id: "light.ceiling", device_id: "d", platform: "loxone" };
+    expect(lightCircuits(h, ID)).toEqual(["circuit:AI1", "light.ceiling", "circuit:AI3"]);
+    expect(lightCircuitNames(h, ID, lightCircuits(h, ID))).toEqual(["Strip", "My ceiling", "Socket"]);
+  });
+
+  it("leave lights with an entity as they are", () => {
+    expect(lightCircuits(hass(), ID)).toEqual(["light.strip", "light.ceiling", "light.shelf"]);
+    const old = hass();
+    old.states["light.strip"] = st("light.strip", {});
+    expect(lightCircuits(old, ID)).toEqual(["light.strip", "light.ceiling", "light.shelf"]);
+  });
+
+  it("are only there when PyLoxone can change them", () => {
+    expect(lightCircuits(listed([]), ID)).toEqual([]);
+    expect(lightCircuits(listed(["set_circuit"]), ID)).toEqual(["circuit:AI2", "circuit:AI3"]);
+  });
+
+  it("are read as a light", () => {
+    expect(view("circuit:AI1")).toMatchObject({ on: true, brightness: 50, dimmable: true, color: { hs: true, temp: true, hsColor: [120, 80], maxKelvin: 6000 } });
+    expect(view("circuit:AI2")).toMatchObject({ on: true, brightness: 30, dimmable: true });
+    expect(view("circuit:AI3")).toMatchObject({ on: true, brightness: null, dimmable: false });
+    expect(circuitView(listed(), ID, "circuit:AI9")).toBeUndefined();
+    expect(daylightKey(listed(), ID, "circuit:AI1")).toBe("AI1");
+    expect(sequenceKey(listed(), ID, "circuit:AI1")).toBe("AI1");
+  });
+
+  it("are changed with PyLoxone's own actions", () => {
+    const data = (id: string, service: string, change = {}) => {
+      const { domain, service: name, data: sent } = circuitCall(ID, view(id), service, change);
+      expect([domain, sent.entity_id]).toEqual(["loxone", ID]);
+      const { entity_id: _, ...rest } = sent;
+      return [name, rest];
+    };
+    expect(data("circuit:AI3", "turn_off")).toEqual(["set_circuit", { circuit: "AI3", on: false }]);
+    expect(data("circuit:AI2", "turn_on", { brightness_pct: 70 })).toEqual(["set_circuit", { circuit: "AI2", brightness: 70 }]);
+    expect(data("circuit:AI2", "turn_off")).toEqual(["set_circuit", { circuit: "AI2", brightness: 0 }]);
+    expect(data("circuit:AI1", "turn_on", { brightness_pct: 20 })).toEqual(["set_color", { circuit: "AI1", hue: 120, saturation: 80, brightness: 20 }]);
+    expect(data("circuit:AI1", "turn_on", { color_temp_kelvin: 3000 })).toEqual(["set_color", { circuit: "AI1", color_temp_kelvin: 3000, brightness: 50 }]);
+    expect(data("circuit:AI1", "turn_off")).toEqual(["set_color", { circuit: "AI1", hue: 120, saturation: 80, brightness: 0 }]);
   });
 });

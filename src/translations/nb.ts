@@ -146,6 +146,7 @@ export const nb: Translation = {
   sc_on_until: "Aktivert til {time}",
   sc_off_until: "Deaktivert til {time}",
   sc_value_until: "{value} til {time}",
+  sc_value_since: "{value} siden {from} til {to}",
   sc_needs: "Aktivering er nødvendig",
   sc_reset: "Holdes av via nullstillingsinngangen",
   sc_no_periods: "Ingen perioder i dag",

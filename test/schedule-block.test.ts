@@ -100,6 +100,11 @@ describe("a schedule block", () => {
     expect(blockStatus(view(sensor("10", analog), at(16)))).toEqual({ key: "value" });
   });
 
+  it("has the names of the output in Loxone, when it has any", () => {
+    expect(view(sensor("on", { text_on: "Heating", text_off: " " }), at(1)).names).toEqual({ on: "Heating", off: undefined });
+    expect(view(sensor("1", { analog: true, text_on: "Heating" }), at(1)).names).toEqual({});
+  });
+
   it("offers only what PyLoxone can do", () => {
     const can = (...args: Parameters<typeof view>) => {
       const { canTimer, canActivate, canEdit, canSetModes } = view(...args);

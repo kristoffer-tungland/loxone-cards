@@ -22,6 +22,7 @@ import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../type
 import { BLOCK_CALENDAR_TAG, type LoxoneScheduleCalendar } from "./calendar";
 import {
   activateCall,
+  IN_OWN_WORDS,
   blockStatus,
   blockView,
   isScheduleBlock,
@@ -215,14 +216,23 @@ export class LoxoneScheduleCard extends LitElement {
     return String(this._stateObj()?.attributes.unit_of_measurement ?? "");
   }
 
-  private _status(stateObj: HassEntityState, status = blockStatus(blockView(this.hass!, stateObj))): string {
-    const value = formatState(this.hass!, stateObj);
+  private _status(stateObj: HassEntityState, view: BlockView, status = blockStatus(view)): string {
+    let value = formatState(this.hass!, stateObj);
     if (!status || status.key === "value") return value;
+    let key: StringKey = status.key;
+    if (status.key in IN_OWN_WORDS) {
+      const [other, state] = IN_OWN_WORDS[status.key as keyof typeof IN_OWN_WORDS];
+      const name = view.names[state];
+      if (name) {
+        if (!other) return name;
+        [key, value] = [other, name];
+      }
+    }
     if ("until" in status) {
       const time = typeof status.until === "number" ? clock(status.until) : formatUntil(this.hass, status.until);
-      return this._t(status.key, { value, time });
+      return this._t(key, { value, time });
     }
-    return "from" in status ? this._t(status.key, { from: clock(status.from), to: clock(status.to) }) : this._t(status.key);
+    return "from" in status ? this._t(key, { value, from: clock(status.from), to: clock(status.to) }) : this._t(key);
   }
 
   // --- Pages --------------------------------------------------------------------
@@ -281,6 +291,7 @@ export class LoxoneScheduleCard extends LitElement {
           .editable=${editable}
           .at=${this._calendarAt}
           .format=${this._format}
+          .on=${view.names.on}
           .value=${value}
           .save=${editable ? this._store : undefined}
           @edit-entry=${edit}
@@ -299,6 +310,7 @@ export class LoxoneScheduleCard extends LitElement {
           .editable=${editable}
           .day=${this._day}
           .format=${this._format}
+          .on=${view.names.on}
           .value=${value}
           .removing=${this._removing}
           .save=${this._store}
@@ -439,7 +451,7 @@ export class LoxoneScheduleCard extends LitElement {
             ${this._icon(stateObj, view.on)}
             ${badge ? html`<span class="badge"><ha-icon icon=${badge}></ha-icon></span>` : nothing}
           </button>
-          <div class="main" role="status">${this._status(stateObj)}</div>
+          <div class="main" role="status">${this._status(stateObj, view)}</div>
           <div class="list">
             ${view.timer ? html`<div class="today note">${this._t("sc_timer_active")}</div>` : view.schedule ? this._renderToday(view) : nothing}
             ${controls && view.needsActivation && !view.timer && view.canActivate
@@ -520,7 +532,7 @@ export class LoxoneScheduleCard extends LitElement {
     const inHours = (hours: number) => () => new Date(Date.now() + hours * 3_600_000);
     const output = (value: number, label: StringKey) =>
       html`<button class="chip ${timer.value === value ? "current" : ""}" aria-pressed=${timer.value === value ? "true" : "false"} @click=${() => change({ value })}>
-        ${this._t(label)}
+        ${view.names[value ? "on" : "off"] ?? this._t(label)}
       </button>`;
     const send = () => {
       // An emptied field has no valid date.
@@ -564,7 +576,7 @@ export class LoxoneScheduleCard extends LitElement {
   }
 
   private _renderSmall(stateObj: HassEntityState, view: BlockView, name: string, layout: "tile" | "row") {
-    const status = this._status(stateObj, shortStatus(blockStatus(view)));
+    const status = this._status(stateObj, view, shortStatus(blockStatus(view)));
     const icon = this._icon(stateObj, view.on);
     const badge = this._badge(view);
     const mark = badge ? html`<ha-icon class="mark" icon=${badge}></ha-icon>` : nothing;

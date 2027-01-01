@@ -153,6 +153,7 @@ export const de: Translation = {
   sc_on_until: "Aktiviert bis {time}",
   sc_off_until: "Deaktiviert bis {time}",
   sc_value_until: "{value} bis {time}",
+  sc_value_since: "{value} seit {from} bis {to}",
   sc_needs: "Aktivierung notwendig",
   sc_reset: "Durch den Reset-Eingang ausgeschaltet",
   sc_no_periods: "Heute keine Einträge",

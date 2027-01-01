@@ -10,10 +10,14 @@
 import type { ServiceCall } from "../control/model";
 import type { StringKey } from "../localize";
 import type { HassEntityState, HomeAssistant } from "../types";
-import { findCircuits, kelvinToRgb, type LightView } from "./model";
+import { kelvinToRgb, type LightView } from "./model";
 
 /** The key of the colour for all circuits together. */
 export const MASTER = "masterColor";
+/** In place of an entity id, before the key of a circuit without one (`circuits.ts`). */
+export const LISTED = "circuit:";
+/** It has no entity, so Home Assistant has no dialog for it. */
+export const isListed = (id: string): boolean => id.startsWith(LISTED);
 /** More than Loxone's own six are shown, but not added. */
 export const MAX_SEQUENCE = 6;
 export const MIN_SEQUENCE = 2;
@@ -123,17 +127,22 @@ export interface MasterColor {
 const number = (value: unknown, otherwise: number): number =>
   typeof value === "number" && Number.isFinite(value) ? value : otherwise;
 
-interface Circuit {
+export interface Circuit {
   key: string;
   name: string;
   type: string;
   picker?: string | null;
+  tw_min?: number | null;
+  tw_max?: number | null;
+  on?: unknown;
+  /** Of a dimmer, in percent. */
+  position?: unknown;
   color?: unknown;
   sequence?: unknown;
 }
 
 /** The circuits as the controller itself lists them (PyLoxone 0.15.0). */
-function circuitsOf(stateObj: HassEntityState | undefined): Circuit[] {
+export function circuitsOf(stateObj: HassEntityState | undefined): Circuit[] {
   const { circuits } = stateObj?.attributes ?? {};
   return Array.isArray(circuits) ? circuits.filter((item): item is Circuit => typeof item?.key === "string") : [];
 }
@@ -182,6 +191,7 @@ export function masterView(stateObj: HassEntityState, master: MasterColor): Ligh
 /** The key PyLoxone's actions want for the circuit behind a light entity, or null. */
 export function circuitKey(hass: HomeAssistant, controller: string, light: string): string | null {
   const circuits = circuitsOf(hass.states[controller]);
+  if (isListed(light)) return circuits.find((circuit) => LISTED + circuit.key === light)?.key ?? null;
   const uuid = hass.states[light]?.attributes.uuid;
   if (typeof uuid === "string" && uuid.includes("/")) {
     const key = uuid.slice(uuid.lastIndexOf("/") + 1);
@@ -233,7 +243,7 @@ export interface Daylight {
 export function daylightConfig(hass: HomeAssistant, stateObj: HassEntityState): Daylight | null {
   const raw = stateObj.attributes.daylight_config as Record<string, unknown> | null | undefined;
   if (!raw || !hass.services?.loxone?.set_daylight_config) return null;
-  if (!findCircuits(hass, stateObj.entity_id).some((id) => daylightKey(hass, stateObj.entity_id, id))) return null;
+  if (!hass.services.loxone.start_daylight || !circuitsOf(stateObj).some(({ picker }) => picker && picker !== "Rgb")) return null;
   const minutes = (value: unknown) => {
     const found = number(value, -1);
     return found < 0 ? null : Math.round(found) % 1440;
@@ -270,16 +280,17 @@ const call = (service: string, entity_id: string, data: Record<string, unknown>)
 });
 
 /** All circuits in one colour; a dark master lights up. */
-export function masterCall(id: string, color: LoxoneColor): ServiceCall {
-  const brightness = Math.round(color.brightness) || 100;
-  return call("set_color", id, {
-    circuit: MASTER,
+export const masterCall = (id: string, color: LoxoneColor): ServiceCall =>
+  colorCall(id, MASTER, { ...color, brightness: Math.round(color.brightness) || 100 });
+
+export const colorCall = (id: string, circuit: string, color: LoxoneColor): ServiceCall =>
+  call("set_color", id, {
+    circuit,
     ...(color.mode === "color"
       ? { hue: Math.round(color.hue) % 360, saturation: Math.round(color.saturation) }
       : { color_temp_kelvin: Math.round(color.kelvin) }),
-    brightness,
+    brightness: Math.round(color.brightness),
   });
-}
 
 export const sequenceCall = (id: string, circuit: string, { interval, colors }: Sequence): ServiceCall =>
   call("set_color_sequence", id, { circuit, interval: clampInterval(interval), colors });
