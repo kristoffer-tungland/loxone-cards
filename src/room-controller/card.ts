@@ -5,13 +5,14 @@ import { ActivityLog, activityLogStyles } from "../activity-log/log";
 import { Dialog, dialogButton, dialogPageChanged, type DialogPage } from "../dialog/dialog";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import {
+  decimalSign,
   formatKw,
   formatMinutes,
   formatNumber,
   formatTime,
   formatUntil,
   formatWeekdayTime,
-  language,
+  hourUnit,
   localize,
   type StringKey,
 } from "../localize";
@@ -375,7 +376,7 @@ export class LoxoneRoomControllerCard extends LitElement {
     const { whole, decimal } = splitTemperature(value);
     return html`<span class=${cls}
       ><span class="whole">${whole}</span><span class="deg">°</span><span class="decimal"
-        >${language(this.hass) === "nb" ? "," : "."}${decimal}</span
+        >${decimalSign(this.hass)}${decimal}</span
       ></span
     >`;
   }
@@ -943,7 +944,7 @@ export class LoxoneRoomControllerCard extends LitElement {
   /** "Comfort temperature" → "Comfort", "Eco temperature" → "Eco", as the Loxone tiles name them. */
   private _shortMode(mode: string | null): string {
     const label = this._modeLabel(mode);
-    const short = label.replace(/[-\s]?temperat(ur|ure)$/i, "");
+    const short = label.replace(/[-\s]?(temperature?|teplota)$/i, "");
     return short || label;
   }
 
@@ -1248,9 +1249,8 @@ export class LoxoneRoomControllerCard extends LitElement {
       tiles.push(tile(this._t("lx_time_to_target"), formatMinutes(this.hass, eta), { hint: this._temp(target), entity: view.entityId }));
     }
     if (trend !== null && Math.abs(trend) >= 0.05) {
-      const unit = language(this.hass) === "nb" ? "t" : "h";
       tiles.push(
-        tile(this._t("lx_trend"), `${trend > 0 ? "+" : "−"}${formatNumber(this.hass, Math.abs(trend), 1)} °C/${unit}`, {
+        tile(this._t("lx_trend"), `${trend > 0 ? "+" : "−"}${formatNumber(this.hass, Math.abs(trend), 1)} °C/${hourUnit(this.hass)}`, {
           entity: view.entityId,
         }),
       );

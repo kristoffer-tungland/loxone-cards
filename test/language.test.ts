@@ -8,10 +8,14 @@ import { LoxoneLightControllerCardEditor } from "../src/light-controller/editor"
 import { LoxoneLightOverviewCardEditor } from "../src/light-overview/editor";
 import { LoxoneLoadManagerCardEditor } from "../src/load-manager/editor";
 import { LoxoneGateCardEditor } from "../src/gate/editor";
-import { language, localize } from "../src/localize";
+import { decimalSign, formatMinutes, formatNumber, formatTime, formatWeekday, language, localize } from "../src/localize";
 import { LoxoneMediaPlayerCardEditor } from "../src/media-player/editor";
 import { LoxoneRoomControllerCardEditor } from "../src/room-controller/editor";
 import { LoxoneScheduleCardEditor } from "../src/schedule/editor";
+import { cs } from "../src/translations/cs";
+import { de } from "../src/translations/de";
+import { en, type StringKey } from "../src/translations/en";
+import { nb } from "../src/translations/nb";
 
 const hass = (lang: string) => ({ states: {}, entities: {}, devices: {}, areas: {}, services: {}, language: lang, locale: { language: lang } });
 
@@ -59,21 +63,46 @@ const EDITORS: Array<[string, new () => unknown, Record<string, unknown>]> = [
   ["blinds overview", LoxoneBlindsOverviewCardEditor, { entity: "cover.a" }],
 ];
 
+/** Texts that are rightly the same as in English. */
+const SAME = /^([^a-z]*|Album|Artist|Auto|Eco|Genre|Max|Min|Name \(optional\)|Pause|Playlist|Podcast|Solar|Start|Start timer|Stop|Trend|\{hours\} h|\{trend\} °C\/h)$/;
+const TRANSLATIONS = { nb, de, cs };
+const LANGUAGES = Object.keys(TRANSLATIONS) as Array<keyof typeof TRANSLATIONS>;
+
 describe("language", () => {
   it("follows the Home Assistant user, with English for other languages", () => {
-    expect(["nb", "no", "nn", "nb-NO", "en", "en-GB", "de"].map((lang) => language(hass(lang)))).toEqual(["nb", "nb", "nb", "nb", "en", "en", "en"]);
+    const languages = { nb: "nb", no: "nb", nn: "nb", "nb-NO": "nb", en: "en", "en-GB": "en", de: "de", "de-CH": "de", cs: "cs", fr: "en", constructor: "en" };
+    expect(Object.fromEntries(Object.keys(languages).map((lang) => [lang, language(hass(lang))]))).toEqual(languages);
     expect(language(undefined)).toBe("en");
-    expect(localize(hass("en"), "lc_moods")).toBe("Moods");
-    expect(localize(hass("nb"), "lc_moods")).toBe("Stemninger");
+    expect(["en", "nb", "de", "cs", "fr"].map((lang) => localize(hass(lang), "lc_moods"))).toEqual(["Moods", "Stemninger", "Stimmungen", "Nálady", "Moods"]);
   });
 
-  it.each(EDITORS)("the %s editor has every text in both languages", (_, Editor, config) => {
-    const en = texts(Editor, config, "en");
-    const nb = texts(Editor, config, "nb");
-    expect(en.size).toBeGreaterThan(2);
-    expect([...nb.keys()]).toEqual([...en.keys()]);
-    const symbols = /^[^a-z]*$/i; // "− / +"
-    const untranslated = [...en].filter(([key, text]) => key === text || (text === nb.get(key) && !symbols.test(text)));
-    expect(untranslated).toEqual([]);
+  it("writes numbers, times and durations as the language does", () => {
+    const at = new Date(2026, 0, 2, 6, 5); // a Friday
+    const text = (lang: string) => [formatNumber(hass(lang), 21.5), decimalSign(hass(lang)), formatMinutes(hass(lang), 80), formatWeekday(hass(lang), 4), formatTime(hass(lang), at)];
+    expect(text("en")).toEqual(["21.5", ".", "1 h 20 min", "Friday", "06:05"]);
+    expect(text("nb")).toEqual(["21,5", ",", "1 t 20 min", "fredag", "06:05"]);
+    expect(text("de")).toEqual(["21,5", ",", "1 Std 20 Min", "Freitag", "06:05"]);
+    expect(text("cs")).toEqual(["21,5", ",", "1 h 20 min", "pátek", "06:05"]);
+  });
+
+  it.each(LANGUAGES)("has every text in %s, in the same order and with the same values", (lang) => {
+    const translation = TRANSLATIONS[lang];
+    const values = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();
+    expect(Object.keys(translation)).toEqual(Object.keys(en));
+    for (const [key, text] of Object.entries(en) as Array<[StringKey, string]>) {
+      expect(values(translation[key]), key).toEqual(values(text));
+      if (translation[key] === text) expect(text, key).toMatch(SAME);
+    }
+  });
+
+  it.each(EDITORS)("the %s editor has every text in all languages", (_, Editor, config) => {
+    const english = texts(Editor, config, "en");
+    expect(english.size).toBeGreaterThan(2);
+    expect([...english].filter(([key, text]) => key === text)).toEqual([]);
+    for (const lang of LANGUAGES) {
+      const translated = texts(Editor, config, lang);
+      expect([...translated.keys()]).toEqual([...english.keys()]);
+      expect([...english].filter(([key, text]) => text === translated.get(key) && !SAME.test(text))).toEqual([]);
+    }
   });
 });

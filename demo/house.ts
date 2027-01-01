@@ -329,7 +329,7 @@ export class House {
       areas: Object.fromEntries(Object.entries(AREAS).map(([area_id, name]) => [area_id, { area_id, name }])),
       floors: {},
       locale: LOCALE,
-      language: "en",
+      language: LANGUAGE,
       themes: this.dark ? DARK : LIGHT,
       config: { unit_system: { temperature: "°C" } },
       formatEntityState: this.formatState,
@@ -1127,7 +1127,9 @@ export class House {
   };
 }
 
-const LOCALE = { language: "en" };
+/** English, or the language in the address, such as `?lang=de`; only the cards' own texts follow it. */
+const LANGUAGE = new URLSearchParams(globalThis.location?.search).get("lang") ?? "en";
+const LOCALE = { language: LANGUAGE };
 const DARK = { darkMode: true };
 const LIGHT = { darkMode: false };
 
