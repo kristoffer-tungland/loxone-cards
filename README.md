@@ -453,7 +453,7 @@ The visual editor edits the consumers as a tree: add consumers and groups, give 
 - Two small layouts besides the full card (`layout: full | tile | row`): a **tile** (6 × 2) and a **row** (12 × 1) leading with the power still available, as in the Loxone app, plus the power of the maximum and a thin bar. When loads are locked or the maximum is exceeded, that replaces the available power.
 - Tap any value or load for Home Assistant's history dialog.
 
-Requires the PyLoxone `LoadManager` entities ([JoDehli/PyLoxone#580](https://github.com/JoDehli/PyLoxone/pull/580)).
+Requires PyLoxone 0.13.0 or newer, and the Load Manager block in Loxone.
 
 ![Load Manager tiles and rows next to the built-in tile card, dark theme; the tile and row named Power show example alerts](docs/images/load-manager-small-dark.png)
 
