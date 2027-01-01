@@ -21,7 +21,7 @@ Issues, comments and pull requests in other people's repositories are public: sh
 2. **Hide what the installed PyLoxone cannot do.** Check `hass.services.loxone?.<action>` and the attribute, and hide only the part that needs it. Never fall back to a raw command.
 3. **One entity per Loxone control.** Read the main entity's attributes first. Do not ask PyLoxone for an extra entity when an attribute (a value) or an action (a function) will do. A value that needs its own history can be an exception, for JoDehli to decide.
 4. **Data from the Miniserver, through PyLoxone, where it is available.** Do not calculate or make the user configure what PyLoxone can give, such as the energy flow from `loxone.get_energy_flow`. Other entities may still be chosen in the options.
-5. **Every text in English, Norwegian, German and Czech**, in `src/translations`, with the keys in the same order in every file. Take German and Czech from PyLoxone-Ui ([de](https://github.com/JoDehli/PyLoxone-Ui/blob/main/src/translations/de.json), [cs](https://github.com/JoDehli/PyLoxone-Ui/blob/main/src/translations/cs.json)) where it has the text, and else use its terms, which are those of the Loxone app. German says "du", Czech "vy". Code, comments, docs and commits are in English.
+5. **Every text in English, Norwegian, German and Czech**, in `src/translations`, with the keys in the same order in every file. Take German and Czech from PyLoxone-Ui ([de](https://github.com/JoDehli/PyLoxone-Ui/blob/main/src/translations/de.json), [cs](https://github.com/JoDehli/PyLoxone-Ui/blob/main/src/translations/cs.json)) where it has the text, and else use its terms, which are those of the Loxone app. German says "du", Czech "vy". Code, comments, docs and commits are in English. More languages: see below.
 6. **Existing dashboards keep working.** Card types (`custom:loxone-…-card`) and options keep their names; new options are optional.
 7. **No private data** in code, tests, demo, screenshots or issues: no real `LoxAPP3.json`, addresses, serial numbers, tokens or names from a home.
 8. **A real house may be connected.** Do not send commands to a Miniserver unless the person asked for that very action.
@@ -46,22 +46,21 @@ Remove a line when it is released here.
 
 ## How Loxone does it
 
-Do not guess how a control works. Beside the [structure file and command documentation](https://www.loxone.com/enen/kb/api/), the Miniserver's web interface contains the JavaScript of the Loxone app, which shows how states are read and which commands are really sent. The files need no login. Reading them sends nothing to the house.
+Do not guess how a control works. Read the [structure file and command documentation](https://www.loxone.com/enen/kb/api/) first. When it does not say, look it up in the files of the Miniserver's web interface, as described in the skill [loxone-app-lookup](.agents/skills/loxone-app-lookup/SKILL.md). They have the commands, states, screens, texts and looks of every block type, so a card can also be built for a block that the person does not have.
 
-```bash
-MS=http://<address of the Miniserver>   # ask for it; never write it in the repository
-DIR=$(mktemp -d)                        # outside the repository
-curl -s --compressed "$MS/" | grep -oE 'src="[^"]+\.js"' | cut -d'"' -f2 | sort -u |
-  while read -r f; do curl -s --compressed --create-dirs -o "$DIR/$f" "$MS/$f"; done
-```
+Those files belong to Loxone. **Only look things up in them:** never copy them, commit them or paste code from them in an issue. A command found there tells what to ask PyLoxone for; the cards still do not send it themselves.
 
-Where to look (firmware 17.3), searching for the name of a state or command as the code is minified:
+## More languages
 
-- `scripts/scripts5.js`: the command formats, such as `JALOUSIE:{` or `ALARM_CLOCK:{`
-- `scripts/AppHub.js`: how the states are read, `StateContainer`
-- `shared-app.js`: the screens, and when a command is sent
+Any language that the Loxone app has can be added. Do it when someone asks for it or can proofread it, as every new text must then be written in that language too. Swedish and Danish are next in line ([#8](https://github.com/kristoffer-tungland/pyloxone-cards/issues/8)).
 
-The code belongs to Loxone. **Only look things up in it:** never copy it, commit it or paste it in an issue. A command found there tells what to ask PyLoxone for; the cards still do not send it themselves.
+- Translate the texts in `src/translations/en.ts` yourself, and look up Loxone's own terms in that language with the skill [loxone-app-lookup](.agents/skills/loxone-app-lookup/SKILL.md), section "A new language". Many texts are our own, such as those of the editors, and are not in the app.
+- Never copy Loxone's language files into the repository, and do not fetch them from the Miniserver in the cards.
+- Say in the pull request that the texts have not been read by someone who speaks the language, until someone has.
+
+## Skills
+
+Instructions for one kind of task are in `.agents/skills/<name>/SKILL.md`, for every AI tool. Claude Code looks in `.claude/skills`, where each skill has a short file that points to the real one. Keep the `name` and `description` the same in both, and change the rest only in `.agents/skills`.
 
 ## Working on PyLoxone itself
 
