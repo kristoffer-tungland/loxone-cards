@@ -28,7 +28,6 @@ import { LoxoneScheduleCardEditor } from "./schedule/editor";
 import { HV_CARD_TAG, HV_EDITOR_TAG, LoxoneHvacCard } from "./hvac/card";
 import { LoxoneHvacCardEditor } from "./hvac/editor";
 
-import { LOXONE_ICON_TAG, LoxoneCardsIcon } from "./loxone-icon";
 
 declare const __VERSION__: string;
 
@@ -64,7 +63,6 @@ define(BO_EDITOR_TAG, LoxoneBlindsOverviewCardEditor);
 define(GT_CARD_TAG, LoxoneGateCard);
 define(GT_EDITOR_TAG, LoxoneGateCardEditor);
 define(PR_CARD_TAG, LoxonePresenceCard);
-define(LOXONE_ICON_TAG, LoxoneCardsIcon);
 define(PR_EDITOR_TAG, LoxonePresenceCardEditor);
 define(SC_CARD_TAG, LoxoneScheduleCard);
 define(SC_EDITOR_TAG, LoxoneScheduleCardEditor);

@@ -549,10 +549,9 @@ hold_action: { action: none }       # optional
 Every card shows the icon of its entity, in this order:
 
 1. The icon you set on the entity in Home Assistant (or, for the Control card, with `icon` in the card).
-2. The icon the block was given in Loxone Config. It is fetched from your Miniserver through PyLoxone and takes the colour of the card. A new icon shows up when PyLoxone has been reloaded.
-3. The card's own drawing, or Home Assistant's standard icon.
+2. The card's own drawing, or Home Assistant's standard icon.
 
-The second needs a PyLoxone that passes the icons on (the attribute `loxone_icon` and the address `/api/loxone/icon/`), which no release does yet. Without it, the cards go straight to the third. The icon of the room or the category is not used.
+The icon a block was given in Loxone Config is not shown yet. PyLoxone must hand it out first, see [JoDehli/PyLoxone#684](https://github.com/JoDehli/PyLoxone/issues/684). The icon of the room or the category is not used.
 
 ## Tapping a small card
 
