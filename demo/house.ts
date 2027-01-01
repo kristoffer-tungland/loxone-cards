@@ -343,6 +343,7 @@ export class House {
       services: SERVICES,
       callService: this.callService,
       callWS: this.callWS as HomeAssistant["callWS"],
+      fetchWithAuth: this.fetchWithAuth,
     };
   }
 
@@ -1039,9 +1040,12 @@ export class House {
 
   // --- History and templates ---------------------------------------------------
 
+  private fetchWithAuth = async (path: string): Promise<Response> => {
+    const icon = BLOCK_ICONS[path.replace("/api/loxone/icon/", "")];
+    return icon ? new Response(icon, { headers: { "content-type": "image/svg+xml" } }) : new Response(null, { status: 404 });
+  };
+
   private callWS = async (message: Data): Promise<unknown> => {
-    if (message.type === "loxone/icon" && BLOCK_ICONS[String(message.icon)])
-      return { content_type: "image/svg+xml", content: btoa(BLOCK_ICONS[String(message.icon)]) };
     if (message.type === "history/history_during_period") {
       const [id] = message.entity_ids as string[];
       return { [id]: this.history(id, Date.parse(String(message.start_time))) };

@@ -10,9 +10,10 @@ const state = (attributes: Record<string, unknown>): HassEntityState => ({
   last_changed: "",
   last_updated: "",
 });
-const hass = (icon?: string, callWS?: unknown) =>
-  ({ states: {}, entities: { "switch.pump": { entity_id: "switch.pump", icon } }, devices: {}, callWS }) as unknown as HomeAssistant;
-const SVG = { content_type: "image/svg+xml", content: btoa("<svg></svg>") };
+const hass = (icon?: string, fetchWithAuth?: unknown) =>
+  ({ states: {}, entities: { "switch.pump": { entity_id: "switch.pump", icon } }, devices: {}, fetchWithAuth }) as unknown as HomeAssistant;
+const file = (type = "image/svg+xml", status = 200) => new Response("<svg></svg>", { status, headers: { "content-type": type } });
+const URL = `data:image/svg+xml;base64,${btoa("<svg></svg>")}`;
 /** The elements of a template, in order. */
 const elements = (template: { strings: readonly string[]; values: unknown[] }): string[] => [
   ...template.strings.join("").matchAll(/<([a-z-]+)/g),
@@ -38,21 +39,22 @@ describe("the icon of an entity", () => {
     for (const loxone_icon of [undefined, null, "", 3]) expect(blockIcon(state({ loxone_icon }))).toBeUndefined();
   });
 
-  it("only makes addresses of pictures", () => {
-    expect(dataUrl(SVG)).toBe(`data:image/svg+xml;base64,${SVG.content}`);
-    expect(dataUrl({ ...SVG, content_type: "text/html" })).toBeUndefined();
-    expect(dataUrl({ ...SVG, content: 'x") , url("https://example.com' })).toBeUndefined();
-    expect(dataUrl(undefined)).toBeUndefined();
+  it("only makes addresses of pictures", async () => {
+    expect(await dataUrl(file())).toBe(URL);
+    expect(await dataUrl(file("image/svg+xml; charset=utf-8"))).toBe(URL);
+    expect(await dataUrl(file("text/html"))).toBeUndefined();
+    expect(await dataUrl(file("image/svg+xml", 404))).toBeUndefined();
   });
 
   it("asks once per icon, and again a minute after a failure", async () => {
     vi.useFakeTimers();
-    const callWS = vi.fn().mockResolvedValue(SVG);
-    await Promise.all([loadIcon(hass(undefined, callWS), "a.svg"), loadIcon(hass(undefined, callWS), "a.svg")]);
-    expect(callWS).toHaveBeenCalledTimes(1);
-    expect(callWS).toHaveBeenCalledWith({ type: "loxone/icon", icon: "a.svg" });
+    const fetchWithAuth = vi.fn().mockResolvedValue(file());
+    const urls = await Promise.all([1, 2].map(() => loadIcon(hass(undefined, fetchWithAuth), "Icons/a.svg")));
+    expect(urls).toEqual([URL, URL]);
+    expect(fetchWithAuth).toHaveBeenCalledTimes(1);
+    expect(fetchWithAuth).toHaveBeenCalledWith("/api/loxone/icon/Icons/a.svg");
 
-    const failing = vi.fn().mockRejectedValue({ code: "unknown_command" });
+    const failing = vi.fn().mockImplementation(async () => file("application/json", 404));
     const old = hass(undefined, failing);
     expect(await loadIcon(old, "b.svg")).toBeUndefined();
     expect(await loadIcon(old, "b.svg")).toBeUndefined();

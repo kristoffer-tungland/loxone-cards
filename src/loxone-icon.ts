@@ -3,7 +3,7 @@
  * given in Loxone Config, else what the card or Home Assistant would show.
  *
  * PyLoxone names the block's icon in the attribute `loxone_icon` and hands out
- * the file with the websocket command `loxone/icon`.
+ * the file at `/api/loxone/icon/<path>`, to users who are logged in.
  */
 
 import { LitElement, css, html, type PropertyValues, type TemplateResult } from "lit";
@@ -41,16 +41,14 @@ export function blockIcon(stateObj: HassEntityState | undefined): string | undef
   return typeof icon === "string" && icon ? icon : undefined;
 }
 
-interface IconFile {
-  content_type: string;
-  content: string;
-}
-
 /** A file as an address for CSS or an image; nothing that could do more than show a picture. */
-export function dataUrl(file: IconFile | undefined): string | undefined {
-  if (!file || !/^image\/(svg\+xml|png|jpeg)$/.test(file.content_type)) return undefined;
-  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(file.content)) return undefined;
-  return `data:${file.content_type};base64,${file.content}`;
+export async function dataUrl(response: Response): Promise<string | undefined> {
+  const type = response.headers.get("content-type")?.split(";")[0].trim();
+  if (!response.ok || !type || !/^image\/(svg\+xml|png|jpeg)$/.test(type)) return undefined;
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  let text = "";
+  for (const byte of bytes) text += String.fromCharCode(byte);
+  return `data:${type};base64,${btoa(text)}`;
 }
 
 /** How long a file that could not be had is left alone. */
@@ -62,8 +60,8 @@ const files = new Map<string, Promise<string | undefined>>();
 export function loadIcon(hass: HomeAssistant, icon: string): Promise<string | undefined> {
   let file = files.get(icon);
   if (!file) {
-    file = (hass.callWS?.<IconFile>({ type: "loxone/icon", icon }) ?? Promise.resolve(undefined))
-      .then(dataUrl)
+    const path = icon.split("/").map(encodeURIComponent).join("/");
+    file = (hass.fetchWithAuth?.(`/api/loxone/icon/${path}`).then(dataUrl) ?? Promise.resolve(undefined))
       // An older PyLoxone, or no connection to the Miniserver.
       .catch(() => undefined);
     files.set(icon, file);
