@@ -11,6 +11,7 @@ import { composeName, type NameConfig } from "../name";
 import { Pager, pagerStyles } from "../pager";
 import { defaultEnd, toLocalInput, tomorrowAt } from "../room-controller/model";
 import { iconStyles } from "../icon-size";
+import { tileTextStyles } from "../tile-text";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import { presenceIconStyles, renderPresenceIcon } from "./icon";
@@ -323,8 +324,8 @@ export class LoxonePresenceCard extends LitElement {
         }}
       >
         ${layout === "tile"
-          ? html`<div class="head">${icon}<span class="corner">${mark}<span class="small">${name}</span></span></div>
-              <span class="main">${status}</span>`
+          ? html`<div class="head">${icon}${mark}</div>
+              <div class="tile-text"><span class="small">${name}</span><span class="main">${status}</span></div>`
           : html`${icon}
               <div class="text">
                 <span class="small">${name}</span>
@@ -494,12 +495,6 @@ export class LoxonePresenceCard extends LitElement {
         --mdc-icon-size: 16px;
         color: var(--lx-critical);
       }
-      .corner {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        min-width: 0;
-      }
       .since .time {
         color: var(--secondary-text-color);
         font-variant-numeric: tabular-nums;
@@ -623,6 +618,7 @@ export class LoxonePresenceCard extends LitElement {
     `,
     rowSizeStyles,
     iconStyles,
+    tileTextStyles,
     css`
       /* The smallest row shows the name; the icon's colour tells the state. */
       :host([row-size="xs"]) .row .mark,

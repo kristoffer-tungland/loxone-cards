@@ -16,6 +16,7 @@ import { editableDays, type DayData, type EntryEdit } from "../room-controller/s
 import "../room-controller/schedule-modes";
 import { clock, dayName, type CalendarPosition } from "../room-controller/schedule-view";
 import { iconStyles } from "../icon-size";
+import { tileTextStyles } from "../tile-text";
 import { entityIcon } from "../loxone-icon";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
@@ -592,8 +593,8 @@ export class LoxoneScheduleCard extends LitElement {
         }}
       >
         ${layout === "tile"
-          ? html`<div class="head">${icon}<span class="corner">${mark}<span class="small">${name}</span></span></div>
-              <span class="main">${status}</span>`
+          ? html`<div class="head">${icon}${mark}</div>
+              <div class="tile-text"><span class="small">${name}</span><span class="main">${status}</span></div>`
           : html`${icon}
               <div class="text">
                 <span class="small">${name}</span>
@@ -863,12 +864,6 @@ export class LoxoneScheduleCard extends LitElement {
         --mdc-icon-size: 16px;
         color: var(--lx-orange);
       }
-      .corner {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        min-width: 0;
-      }
       .panel {
         display: flex;
         flex-direction: column;
@@ -988,6 +983,7 @@ export class LoxoneScheduleCard extends LitElement {
     `,
     rowSizeStyles,
     iconStyles,
+    tileTextStyles,
     css`
       /* The smallest row shows the name; the icon's colour tells the state. */
       :host([row-size="xs"]) .row .mark,

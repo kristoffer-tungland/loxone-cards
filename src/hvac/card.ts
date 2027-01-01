@@ -7,6 +7,7 @@ import { fitDetail } from "../fit-detail";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { GridSnapper } from "../grid";
 import { iconStyles } from "../icon-size";
+import { tileTextStyles } from "../tile-text";
 import { formatNumber, formatUntil, localize, type StringKey } from "../localize";
 import { composeName, type NameConfig } from "../name";
 import { noTapZoom } from "../no-tap-zoom";
@@ -625,8 +626,8 @@ export class LoxoneHvacCard extends LitElement {
         }}
       >
         ${layout === "tile"
-          ? html`<div class="head">${this._icon(view)}<span class="small">${name}</span></div>
-              <div class="foot"><span class="status">${status}</span>${outdoor}</div>`
+          ? html`<div class="head">${this._icon(view)}</div>
+              <div class="tile-text"><span class="small">${name}</span><div class="foot"><span class="status">${status}</span>${outdoor}</div></div>`
           : html`${this._icon(view)}
               <div class="text">
                 <span class="small">${name}</span>
@@ -1220,6 +1221,7 @@ export class LoxoneHvacCard extends LitElement {
     `,
     rowSizeStyles,
     iconStyles,
+    tileTextStyles,
     css`
       :host([row-size="xs"]) .row .status {
         display: none;

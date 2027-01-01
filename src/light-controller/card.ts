@@ -14,6 +14,7 @@ import { GridSnapper } from "../grid";
 import { composeName, type NameConfig } from "../name";
 import { Pager, pagerStyles } from "../pager";
 import { iconStyles } from "../icon-size";
+import { tileTextStyles } from "../tile-text";
 import { entityIcon } from "../loxone-icon";
 import { RowSize, TapHold, rowSizeStyles } from "../row-size";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
@@ -1440,6 +1441,7 @@ export class LoxoneLightControllerCard extends LitElement {
   `,
     rowSizeStyles,
     iconStyles,
+    tileTextStyles,
     css`
       /* The smallest row shows one line. */
       :host([row-size="xs"]) .row .status {
