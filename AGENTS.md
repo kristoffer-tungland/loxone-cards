@@ -52,9 +52,9 @@ Those files belong to Loxone. **Only look things up in them:** never copy them, 
 
 ## More languages
 
-Any language that the Loxone app has can be added. Do it when someone asks for it or can proofread it, as every new text must then be written in that language too. Swedish and Danish are next in line ([#8](https://github.com/kristoffer-tungland/pyloxone-cards/issues/8)).
+Any language can be added. Do it when someone asks for it or can proofread it, as every new text must then be written in that language too. Swedish and Danish are next in line ([#8](https://github.com/kristoffer-tungland/pyloxone-cards/issues/8)).
 
-- Translate the texts in `src/translations/en.ts` yourself, and look up Loxone's own terms in that language with the skill [loxone-app-lookup](.agents/skills/loxone-app-lookup/SKILL.md), section "A new language". Many texts are our own, such as those of the editors, and are not in the app.
+- Translate the texts in `src/translations/en.ts` yourself, and look up Loxone's own terms in that language with the skill [loxone-app-lookup](.agents/skills/loxone-app-lookup/SKILL.md), section "A new language". The app has 23 languages, but not Swedish, Danish or Finnish: there, a reader who knows Loxone matters all the more. Many texts are our own, such as those of the editors, and are not in the app.
 - Never copy Loxone's language files into the repository, and do not fetch them from the Miniserver in the cards.
 - Say in the pull request that the texts have not been read by someone who speaks the language, until someone has.
 
