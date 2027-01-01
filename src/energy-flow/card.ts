@@ -21,6 +21,7 @@ import {
 import { iconStyles } from "../icon-size";
 import { entityIcon } from "../loxone-icon";
 import { RowSize, rowSizeStyles } from "../row-size";
+import { narrowTileStyles } from "../tile-text";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import {
   IDLE_KW,
@@ -104,7 +105,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
     card: "ha-card.full",
     body: ".ef-body",
     items: ".tree-row, .control-note",
-    pinned: [".title", ".periods", ".failed", ".star", ".footer", ".detail-bar"],
+    pinned: [".title", ".footer", ".periods", ".failed", ".star", ".detail-bar"],
   });
 
   constructor() {
@@ -767,6 +768,13 @@ export class LoxoneEnergyFlowCard extends LitElement {
       :host([paged]) .star {
         width: min(100%, 368px, calc(var(--pager-room) - var(--ef-more, 28px)));
       }
+      /* With the periods over it, in the place of the title, so the first page has both. */
+      :host([paged]) .ef-body:has(.periods) {
+        --ef-more: 52px;
+      }
+      :host([paged]) .ef-body:has(.periods) .title {
+        display: none;
+      }
       :host([paged]) .tree-row {
         --size: 44px;
         padding: 3px 0;
@@ -843,6 +851,19 @@ export class LoxoneEnergyFlowCard extends LitElement {
         display: none;
       }
       :host([row-size="xs"]) .row .small-name {
+        display: none;
+      }
+    `,
+    narrowTileStyles,
+    css`
+      :host([tile-size="xs"]) .tile .small-power {
+        font-size: 0.75em;
+      }
+      :host([tile-size="xs"]) .tile .arrow {
+        --mdc-icon-size: 12px;
+        margin: 0;
+      }
+      :host([tile-size="xs"]) .tile .small-sources {
         display: none;
       }
     `,

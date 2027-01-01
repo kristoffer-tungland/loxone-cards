@@ -1362,7 +1362,26 @@ export class LoxoneRoomControllerCard extends LitElement {
     :host([paged]) .full-body .room {
       margin-bottom: 6px;
     }
-    /* On pages: room for the setpoint under it. */
+    /* On pages: the mode beside the temperature, and room for the setpoint under them. */
+    :host([paged]) .full-body > .hero {
+      float: left;
+      margin: 0 14px 0 0;
+    }
+    :host([paged]) .full-body > .pills {
+      min-height: 62px;
+      align-content: center;
+      gap: 6px;
+    }
+    :host([paged]) .full-body > .control {
+      margin-top: 4px;
+      padding: 6px 10px;
+    }
+    :host([paged]) .full-body > .pills .pill {
+      padding-block: 4px;
+    }
+    :host([paged]) .full-body > :not(.room, .hero, .pills) {
+      clear: both;
+    }
     :host([paged]) .temp-hero .whole {
       font-size: 60px;
     }
@@ -1941,6 +1960,32 @@ export class LoxoneRoomControllerCard extends LitElement {
     :host([row-size="xs"]) .row-steps,
     :host([row-size="xs"]) .row-card .mode-button {
       display: none;
+    }
+    /* A tile made narrower: the temperature, the room and the mode; the steps are in the full card. */
+    :host([tile-size]) .compact {
+      padding: 8px 10px;
+    }
+    :host([tile-size]) .compact-head {
+      flex-direction: column;
+      gap: 4px;
+    }
+    :host([tile-size]) .compact-name {
+      max-width: 100%;
+    }
+    :host([tile-size]) .compact-steps,
+    :host([tile-size]) .compact .mode-button ha-icon {
+      display: none;
+    }
+    :host([tile-size]) .compact-status span {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      white-space: normal;
+      font-size: 0.95em;
+      line-height: 1.2;
+    }
+    :host([tile-size="xs"]) .compact-status span {
+      font-size: 0.8em;
     }
     :host([row-size="xs"]) .row-card {
       flex-direction: column;

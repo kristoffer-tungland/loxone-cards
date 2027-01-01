@@ -16,7 +16,7 @@ import { editableDays, type DayData, type EntryEdit } from "../room-controller/s
 import "../room-controller/schedule-modes";
 import { clock, dayName, type CalendarPosition } from "../room-controller/schedule-view";
 import { iconStyles } from "../icon-size";
-import { tileTextStyles } from "../tile-text";
+import { narrowTileStyles, tileTextStyles } from "../tile-text";
 import { entityIcon } from "../loxone-icon";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
@@ -995,6 +995,7 @@ export class LoxoneScheduleCard extends LitElement {
     notesStyles,
     activityLogStyles,
     fullCardStyles,
+    narrowTileStyles,
     noTapZoom,
   ];
 }

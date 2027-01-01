@@ -60,7 +60,7 @@ Defined as CSS variables on `:host`, falling back to HA theme variables:
 
 | Meaning | Variable | Value |
 |---|---|---|
-| Comfort / OK / active | `--lx-green` | `#69c350` (Loxone green) |
+| Comfort / OK / active | `--lx-green` | `#69c350` (Loxone green); as text on a light theme mixed half with black, to be readable |
 | Fixed setpoint (manual temperature) | `--lx-fixed` | `#f2c500` (Loxone yellow) |
 | Eco | `--lx-eco` | `#8fa3b8` (chosen; not verified in Loxone) |
 | Building protection | `--lx-protect` | `#4a90e2` (chosen) |
@@ -102,6 +102,10 @@ HA's sections grid: 12 columns per section, rows of `--row-height` (56 px) with 
   - `m` (< 300 px): 36 px controls, the mood button without its chevron; the load manager's bar moves to the bottom edge.
   - `s` (≤ 200 px, half): the text keeps its room. One control with the icon, or two buttons without it; a slider gives way to its switch, the mood button to both, the room controller's − / + to the mode.
   - `xs` (≤ 142 px, a third or less): an icon over one line and no controls. What is only a switch or push button becomes the button itself (hold for more-info); everything else opens the full card. Locks, covers and valves never move by that tap.
+- **A tile made narrower** than 6 columns gets a `tile-size` on the host (same file; shared styles in `src/tile-text.ts`):
+  - `s` (≤ 118 px, 4 columns on a phone): the name takes the icon's place, at most two buttons, no mood button, and a switch rather than a slider. The room controller drops − / +.
+  - `xs` (≤ 96 px, 3 columns on a phone): the icon, the name and the status, without buttons.
+- **A full-width row on a phone** (300–379 px) has `phone-row`: a slider beside a mood button is shorter, so the name keeps its room.
 - Every control card offers `layout: full | tile | row` (old `compact: true` = tile).
 - Cards whose height follows content use `GridSnapper` (`src/grid.ts`): HA sets `layout = "grid"` on cards in a sections view; the card measures its content wrapper (`.full-body`, `.lm-body`) and sets `min-height` to the next whole row. Outside sections nothing is rounded.
 - `:host { display: block; height: 100% }` and `ha-card { height: 100%; box-sizing: border-box }` so a card fills the cell when the user resizes it.
@@ -136,7 +140,7 @@ HA's sections grid: 12 columns per section, rows of `--row-height` (56 px) with 
   - Load manager: every entity has `device_type: "LoadManager"` and `state_key` (`currentPower`, `lockedLoads` …); per-load entities also `load_id`, `load_name`, `load_power`, `load_analog`. `state_key` was added to PyLoxone for this (JoDehli/PyLoxone#580).
   - Blinds: `device_type` (`Jalousie`, `Window`) and `device_class` give the kind; `auto_state` exists only with the sun automation, and `automatic_text` is its text; `locked` and `locked_reason` exist for windows only. Steps use `loxone.step_cover` (PyLoxone 0.16.0); the card checks `hass.services.loxone` for every action.
   - Gate: `device_type: "Gate"`, and `device_class` from Loxone's animation (garage, gate, door). The card uses open, close and stop only, and `current_position` is the open share. `prevent_open` and `prevent_close` (PyLoxone 0.17.0) are the blocked directions. Partial opening is `loxone.gate_partially_open` (PyLoxone 0.17.0), for gates with PyLoxone's bit 8192 in `supported_features`; either blocked direction disables it, as in the app.
-  - Presence: `device_type: "presence"` with a `state_uuid` is the block; the presence of a ventilation unit has the same type without it, and takes no commands. Attributes `active_since`, `active_until`, `locked`, `locked_until`, `locked_reason` and `overrun_time` (seconds), and the actions `activate_presence`, `deactivate_presence` and `set_presence_overrun_time`, come with PyLoxone 0.18.0; an older one gets Loxone's `presence/{duration}` and `deactivate/{duration}` with `loxone.event_websocket_command`.
+  - Presence: `device_type: "presence"` with a `state_uuid` is the block; the presence of a ventilation unit has the same type without it, and takes no commands. Attributes `active_since`, `active_until`, `locked`, `locked_until`, `locked_reason` and `overrun_time` (seconds), and the actions `activate_presence`, `deactivate_presence` and `set_presence_overrun_time`, come with PyLoxone 0.18.0; with an older one the card has no buttons.
   - Schedule block: a `sensor` with `device_type: "Daytimer"` (JoDehli/PyLoxone#561), `on` / `off` or a number, with `schedule` in the shape of the room controller's but a `value` (analog only) for the temperature. There is no action for the operating modes, so the card sends Loxone's documented `modeslist/{ids},3,…,9` with `loxone.event_websocket_command` and waits until the attribute shows it (works on a Miniserver; a mode that goes takes its periods along). While a timer runs, `active_mode` is one that does not apply. `daytimer_set_schedule` refuses a mode the block does not use, so a new one is added first.
   - Blinds overview: PyLoxone has no entity for `CentralJalousie`, so it takes a cover group or a list, and the Loxone actions go to the members (a group is not a Loxone entity).
   - Light overview: `CentralLightController` is a `light` that lists its `members` (`uuid`, `name`, `on`; PyLoxone 0.17.0). The card finds their own lights by `uuid`; one without a light here is shown, but does not open.

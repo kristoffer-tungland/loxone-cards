@@ -19,6 +19,7 @@ import { Pager, pagerStyles } from "../pager";
 import { iconStyles } from "../icon-size";
 import { entityIcon } from "../loxone-icon";
 import { RowSize, rowSizeStyles } from "../row-size";
+import { narrowTileStyles } from "../tile-text";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import {
   buildOverview,
@@ -973,6 +974,7 @@ export class LoxoneLightOverviewCard extends LitElement {
         display: none;
       }
     `,
+    narrowTileStyles,
     noTapZoom,
   ];
 }

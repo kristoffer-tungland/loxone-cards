@@ -513,7 +513,7 @@ export class LoxoneMediaLibrary extends LitElement {
         min-width: 0;
       }
       .accent {
-        color: var(--lx-green);
+        color: var(--lx-green-text, var(--lx-green));
       }
       .main {
         flex: 1;
@@ -767,7 +767,7 @@ export class LoxoneMediaLibrary extends LitElement {
         color: var(--primary-text-color);
       }
       .entry.on {
-        color: var(--lx-green);
+        color: var(--lx-green-text, var(--lx-green));
       }
       hr {
         border: 0;

@@ -7,7 +7,7 @@ import { fitDetail } from "../fit-detail";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { GridSnapper } from "../grid";
 import { iconStyles } from "../icon-size";
-import { tileTextStyles } from "../tile-text";
+import { narrowTileStyles, tileTextStyles } from "../tile-text";
 import { formatNumber, formatUntil, localize, type StringKey } from "../localize";
 import { composeName, type NameConfig } from "../name";
 import { noTapZoom } from "../no-tap-zoom";
@@ -1231,6 +1231,12 @@ export class LoxoneHvacCard extends LitElement {
     notesStyles,
     activityLogStyles,
     fullCardStyles,
+    narrowTileStyles,
+    css`
+      :host([tile-size]) .tile .outside {
+        display: none;
+      }
+    `,
     noTapZoom,
   ];
 }

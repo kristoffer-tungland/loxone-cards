@@ -69,7 +69,7 @@ export function presenceView(hass: HomeAssistant, stateObj: HassEntityState): Pr
     lockedUntil: available && (a.locked === true || !active) ? future(a.locked_until) : null,
     activeUntil: available && active ? future(a.active_until) : null,
     overrun: available && typeof a.overrun_time === "number" && a.overrun_time > 0 ? a.overrun_time : null,
-    canCommand: block && Boolean(hass.services?.loxone?.deactivate_presence ?? hass.services?.loxone?.event_websocket_command),
+    canCommand: block && Boolean(hass.services?.loxone?.activate_presence && hass.services.loxone.deactivate_presence),
     canSetOverrun: block && Boolean(hass.services?.loxone?.set_presence_overrun_time),
   };
 }
@@ -77,30 +77,21 @@ export function presenceView(hass: HomeAssistant, stateObj: HassEntityState): Pr
 /** What a time is chosen for: presence on or off until then. */
 export type Hold = "on" | "off";
 
-/**
- * Presence on or off for some seconds. A PyLoxone without actions for it gets
- * Loxone's own `presence/{value}` and `deactivate/{value}`; the structure file
- * names no unit, and its other durations are in seconds.
- */
-function hold(hass: HomeAssistant, id: string, to: Hold, seconds: number): ServiceCall {
-  const service = to === "on" ? "activate_presence" : "deactivate_presence";
-  return hass.services?.loxone?.[service]
-    ? { domain: "loxone", service, data: { entity_id: id, duration: { seconds } } }
-    : {
-        domain: "loxone",
-        service: "event_websocket_command",
-        data: { device: id, value: `${to === "on" ? "presence" : "deactivate"}/${seconds}` },
-      };
-}
+/** Presence on or off for some seconds. */
+const hold = (id: string, to: Hold, seconds: number): ServiceCall => ({
+  domain: "loxone",
+  service: to === "on" ? "activate_presence" : "deactivate_presence",
+  data: { entity_id: id, duration: { seconds } },
+});
 
 /** Null when `end` has passed. */
-export function holdCall(hass: HomeAssistant, id: string, to: Hold, end: Date, now = new Date()): ServiceCall | null {
+export function holdCall(id: string, to: Hold, end: Date, now = new Date()): ServiceCall | null {
   const seconds = Math.round((end.getTime() - now.getTime()) / 1000);
-  return seconds > 0 ? hold(hass, id, to, seconds) : null;
+  return seconds > 0 ? hold(id, to, seconds) : null;
 }
 
 /** Off for a moment only: there is no command of its own, and the next movement starts presence again. */
-export const endCall = (hass: HomeAssistant, id: string): ServiceCall => hold(hass, id, "off", 1);
+export const endCall = (id: string): ServiceCall => hold(id, "off", 1);
 
 export const overrunCall = (id: string, seconds: number): ServiceCall => ({
   domain: "loxone",
