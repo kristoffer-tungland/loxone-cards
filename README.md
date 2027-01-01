@@ -315,7 +315,7 @@ For Loxone's presence block (`PresenceDetector`), as in the Loxone app: whether 
 - **End presence** ends it now. The next movement starts it again.
 - **Stays on after movement** shows Loxone's overrun time; a tap offers other times. This, whether the block is locked and why, and the exact start of the presence need PyLoxone 0.18.0 or newer. Without them the time is that of the last change Home Assistant has seen, which starts again when Home Assistant restarts.
 - **Deactivated until** and **Active until** show when it ends, also with PyLoxone 0.18.0 or newer.
-- Presence, occupancy and motion sensors of other integrations work too, without the buttons and the activity log.
+- Presence, occupancy and motion sensors of other integrations work too, without the buttons.
 
 ```yaml
 type: custom:loxone-presence-card
@@ -323,7 +323,6 @@ entity: binary_sensor.living_room
 layout: full        # full | tile | row
 name: Living room   # optional, default: the entity's name
 controls: true      # optional, full layout: false removes the buttons
-activity_log: true  # optional, full layout: false removes the button
 opens: full         # optional, tile and row: full | more-info
 ```
 
@@ -350,7 +349,6 @@ entity: sensor.water_heater
 layout: full        # full | tile | row
 name: Water heater  # optional, default: the entity's name
 controls: true      # optional, full layout: false removes the buttons for activation and the timer
-activity_log: true  # optional, full layout: false removes the button
 opens: full         # optional, tile and row: full | more-info
 ```
 
@@ -569,10 +567,11 @@ A tap on a tile, a row or the wide media player opens the **full card** in a dia
 |---|---|
 | ![Blinds card with the activity log button](docs/images/activity-log-button.png) | ![Activity log of a room controller: what changed, when and by whom](docs/images/activity-log.png) |
 
-What changed, when and by whom, as in the Loxone app. The clock button is on the **full** layout of the light controller, room controller, HVAC controller, blinds, gate, presence, schedule, load manager and media player cards, and on a light or blind opened in an overview.
+What changed, when and by whom, as in the Loxone app. The clock button is on the **full** layout of the light controller, room controller, HVAC controller, blinds, gate and media player cards, and on a light or blind opened in an overview.
 
 - The Miniserver keeps the log and writes its texts, so they are in the Miniserver's language. It is fetched each time you open it.
 - Needs PyLoxone 0.15.0 or newer and a Loxone entity; otherwise the button is left out.
+- The cards for presence, schedules and the load manager have no button: the Miniserver keeps no such log for schedules and the load manager, and PyLoxone cannot read that of a presence detector yet.
 - **The log contains user names.** `activity_log: false` removes the button, for example on a wall tablet. It hides the log on that card only; it is no access control.
 - The control card opens the log with a tap, a hold or a button of your own, set in YAML:
 

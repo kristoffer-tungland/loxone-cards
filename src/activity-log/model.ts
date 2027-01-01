@@ -22,10 +22,21 @@ export interface LogDay {
   entries: LogEntry[];
 }
 
-/** The entity is a Loxone control, and PyLoxone (0.15.0) can fetch its log. */
+/**
+ * Controls whose log cannot be fetched, as they have no `hasHistory` in the
+ * structure file (seen on a Miniserver with 17.3). PyLoxone does not pass that
+ * on, so they are known by their `device_type`. A presence detector has a log
+ * of another kind, in a `Tracker` sub-control that PyLoxone does not read yet.
+ */
+const WITHOUT_LOG = ["presence", "Daytimer", "LoadManager"];
+
+/** The entity is a Loxone control with a log, and PyLoxone (0.15.0) can fetch it. */
 export function hasActivityLog(hass: HomeAssistant | undefined, entityId: string | undefined): entityId is string {
   return (
-    !!entityId && hass?.entities[entityId]?.platform === "loxone" && !!hass.services?.loxone?.get_control_history
+    !!entityId &&
+    hass?.entities[entityId]?.platform === "loxone" &&
+    !!hass.services?.loxone?.get_control_history &&
+    !WITHOUT_LOG.includes(hass.states[entityId]?.attributes.device_type as string)
   );
 }
 

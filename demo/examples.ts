@@ -332,7 +332,6 @@ export const PLAYGROUNDS: Playground[] = [
       },
       { key: "show_loads", label: "Show loads", type: "boolean", default: true, when: isLayout("full") },
       { key: "shorten_names", label: "Shorten load names", type: "boolean", default: true, when: isLayout("full") },
-      { key: "activity_log", label: "Show the activity log", type: "boolean", default: true, when: isLayout("full") },
     ],
     examples: [
       { label: "Full", config: { type: LOADS, device: LOAD_MANAGER_DEVICE, layout: "full" } },
@@ -514,7 +513,6 @@ export const PLAYGROUNDS: Playground[] = [
       OPENS,
       NAME,
       { key: "controls", label: "Buttons to activate, deactivate and end", type: "boolean", default: true, when: isLayout("full") },
-      { key: "activity_log", label: "Show the activity log", type: "boolean", default: true, when: isLayout("full") },
     ],
     examples: [
       { label: "Full", config: { type: PRESENCE, entity: "binary_sensor.living_room_presence", layout: "full" } },
@@ -542,7 +540,6 @@ export const PLAYGROUNDS: Playground[] = [
       OPENS,
       NAME,
       { key: "controls", label: "Buttons for activation and the timer", type: "boolean", default: true, when: isLayout("full") },
-      { key: "activity_log", label: "Show the activity log", type: "boolean", default: true, when: isLayout("full") },
     ],
     examples: [
       { label: "Full", config: { type: SCHEDULE, entity: "sensor.water_heater", layout: "full" } },
