@@ -122,6 +122,7 @@ export class FullCard implements ReactiveController {
     return this.dialog.template({
       title: log.shown?.name ?? name,
       back: log.shown ? this.hideLog : page?.back,
+      cancel: !log.shown && page?.cancel,
       actions: log.shown
         ? nothing
         : html`${page?.actions ?? nothing}

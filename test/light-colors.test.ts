@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
   clock,
@@ -11,21 +11,25 @@ import {
   hexToHsv,
   intervalAt,
   intervalIndex,
+  kelvinCall,
   masterCall,
   masterColor,
   masterView,
   parseColor,
+  restoreCalls,
   running,
   runningOf,
   sequenceCall,
   sequenceKey,
+  setsKelvin,
   stripes,
   toHex,
   toMinutes,
   withBrightness,
+  withKelvin,
 } from "../src/light-controller/colors";
 import { circuitCall, circuitView, lightCircuitNames, lightCircuits } from "../src/light-controller/circuits";
-import { colorAt, moved } from "../src/light-controller/color-page";
+import { colorAt, ColorPage, daylightCurve, moved } from "../src/light-controller/color-page";
 import type { HassEntityState, HomeAssistant } from "../src/types";
 
 const ID = "light.living";
@@ -89,7 +93,7 @@ describe("colors of a light controller", () => {
   it("lets every colour circuit follow the daylight, also an RGB one", () => {
     expect(["light.strip", "light.ceiling", "light.shelf"].map((id) => daylightKey(hass(), ID, id))).toEqual(["AI1", null, "AI3"]);
     expect(daylightKey({ ...hass(), services: { loxone: {} } }, ID, "light.strip")).toBeNull();
-    expect(daylightConfig(hass(), controller())).toEqual({ sun: true, from: 480, until: 1200 });
+    expect(daylightConfig(hass(), controller())).toEqual({ sun: true, from: 480, until: 1200, warm: null, cold: null });
     expect(daylightConfig(hass(), controller({ daylight_config: null }))).toBeNull();
     const only = (picker: string | null) => controller({ circuits: [{ key: "AI1", name: "Strip", type: "X", picker }] });
     expect(daylightConfig(hass(), only("Rgb"))).not.toBeNull();
@@ -104,10 +108,10 @@ describe("colors of a light controller", () => {
       entity_id: ID, circuit: "masterColor", color_temp_kelvin: 3000, brightness: 40,
     });
     expect(sequenceCall(ID, "AI1", { interval: 99999, colors: ["a", "b"] }).data.interval).toBe(3600);
-    expect(daylightCall(ID, { sun: false, from: 60, until: 120 })?.data).toEqual({
+    expect(daylightCall(ID, { sun: false, from: 60, until: 120, warm: 2700, cold: 6500 })?.data).toEqual({
       entity_id: ID, mode: "custom", from_minutes: 60, until_minutes: 120,
     });
-    expect(daylightCall(ID, { sun: true, from: null, until: 120 })).toBeNull();
+    expect(daylightCall(ID, { sun: true, from: null, until: 120, warm: null, cold: null })).toBeNull();
     expect([clock(485), toMinutes("08:05"), toMinutes("")]).toEqual(["08:05", 485, null]);
   });
 
@@ -221,5 +225,95 @@ describe("circuits without a light entity", () => {
     expect(data("circuit:AI1", "turn_on", { brightness_pct: 20 })).toEqual(["set_color", { circuit: "AI1", hue: 120, saturation: 80, brightness: 20 }]);
     expect(data("circuit:AI1", "turn_on", { color_temp_kelvin: 3000 })).toEqual(["set_color", { circuit: "AI1", color_temp_kelvin: 3000, brightness: 50 }]);
     expect(data("circuit:AI1", "turn_off")).toEqual(["set_color", { circuit: "AI1", hue: 120, saturation: 80, brightness: 0 }]);
+  });
+});
+
+describe("the two temperatures of the daylight", () => {
+  const warmth = (minTemp: unknown, maxTemp: unknown) => {
+    const { warm, cold } = daylightConfig(hass(), controller({ daylight_config: { mode: 1, from: 480, until: 1200, minTemp, maxTemp } }))!;
+    return [warm, cold];
+  };
+  it("are read only where the Miniserver tells both", () => {
+    expect(warmth(2700, 6500)).toEqual([2700, 6500]);
+    expect(warmth(2700, undefined)).toEqual([null, null]);
+  });
+  it("can be set only with a PyLoxone that has the fields, without touching the times", () => {
+    expect(setsKelvin(hass())).toBe(false);
+    expect(setsKelvin({ ...hass(), services: { loxone: { set_daylight_config: { fields: { min_temp: {}, max_temp: {} } } } } })).toBe(true);
+    expect(kelvinCall(ID, { sun: true, from: 1, until: 2, warm: 2700, cold: 6500 })?.data).toEqual({ entity_id: ID, min_temp: 2700, max_temp: 6500 });
+  });
+  it("stay in their ranges and apart", () => {
+    const day = { sun: true, from: 1, until: 2, warm: 2700, cold: 4000 };
+    expect(withKelvin(day, { warm: 4200 })).toMatchObject({ warm: 4000, cold: 4100 });
+    expect(withKelvin({ ...day, warm: 4000, cold: 6000 }, { cold: 3000 })).toMatchObject({ warm: 3900, cold: 4000 });
+    expect(withKelvin(day, { warm: 2710 }).warm).toBe(2700);
+  });
+  it("are the ends of the curve, which is as high on both sides", () => {
+    const curve = daylightCurve(2700, 6500);
+    expect(curve[0][1]).toBeGreaterThan(curve[50][1]);
+    expect(curve[10][1]).toBeCloseTo(curve[90][1]);
+  });
+});
+
+describe("the cross and the check mark of the colour page", () => {
+  beforeAll(() => void vi.stubGlobal("window", { setTimeout: () => 0, clearTimeout: () => undefined }));
+  afterAll(() => void vi.unstubAllGlobals());
+  const colors = ["hsv(0,100,60)", "hsv(120,100,60)"];
+  const lit = (strip: Record<string, unknown>) =>
+    controller({
+      circuits: [
+        { key: "AI1", name: "Strip", type: "ColorPickerV2", picker: "Lumitech", tw_min: 2700, tw_max: 6500, ...strip },
+        { key: "AI3", name: "Shelf", type: "ColorPickerV2", picker: "Rgb", color: "hsv(0,100,0)", sequence: { interval: 5, colors, type: 0 } },
+      ],
+    });
+  /** The page on the strip, with what it sends. */
+  const open = (strip: Record<string, unknown>) => {
+    const host = { addController: () => undefined, requestUpdate: () => undefined, hass: hass(lit(strip)) };
+    const sent: Array<[string, Record<string, unknown>]> = [];
+    let closed = 0;
+    const page = new ColorPage(host as never, {
+      entity: () => ID,
+      view: (id) => circuitView(host.hass, ID, id),
+      set: (id, data) => sent.push([id, data]),
+      call: ({ service, data }) => sent.push([service, data]),
+      started: () => undefined,
+      close: () => closed++,
+      turned: () => undefined,
+    });
+    page.open("circuit:AI1");
+    const inner = page as unknown as { choose: (tab: string) => void };
+    return { page, sent, choose: (tab: string) => inner.choose(tab), closed: () => closed };
+  };
+
+  it("puts back a white tone, a sequence and the daylight, and leaves off what was off", () => {
+    const restore = (strip: Record<string, unknown>, light = "circuit:AI1") => restoreCalls(hass(lit(strip)), ID, light).map(({ service, data }) => [service, data]);
+    expect(restore({ color: "temp(40,3000)" })).toEqual([["set_color", { entity_id: ID, circuit: "AI1", color_temp_kelvin: 3000, brightness: 40 }]]);
+    expect(restore({ color: colors[0], sequence: { interval: 5, colors, type: 0 } })).toEqual([["set_color_sequence", { entity_id: ID, circuit: "AI1", interval: 5, colors }]]);
+    const day = { color: "temp(40,3000)", sequence: { interval: 60, colors: ["temp(100,2700)", "temp(100,6500)"], type: 2 } };
+    expect(restore(day)).toEqual([["start_daylight", { entity_id: ID, circuit: "AI1", brightness: 40 }]]);
+    // All circuits, each to its own.
+    expect(restore(day, "masterColor").map(([service]) => service)).toEqual(["start_daylight", "set_color"]);
+  });
+  it("starts the daylight when it is chosen, and only then the cross puts something back", () => {
+    const untouched = open({ color: "temp(40,3000)" });
+    untouched.page.cancel();
+    expect(untouched.sent).toEqual([]);
+    const { page, sent, choose, closed } = open({ color: "temp(40,3000)" });
+    choose("daylight");
+    expect(sent.map(([service]) => service)).toEqual(["start_daylight"]);
+    page.cancel();
+    expect(sent[1]).toEqual(["set_color", { entity_id: ID, circuit: "AI1", color_temp_kelvin: 3000, brightness: 40 }]);
+    expect(closed()).toBe(1);
+  });
+  it("starts a sequence that was only looked at with the check mark, and nothing twice", () => {
+    const { page, sent, choose } = open({ color: "temp(40,3000)" });
+    choose("sequence");
+    expect(sent).toEqual([]);
+    page.apply();
+    expect(sent.map(([service]) => service)).toEqual(["set_color_sequence"]);
+    const day = open({ color: "temp(40,3000)" });
+    day.choose("daylight");
+    day.page.apply();
+    expect(day.sent).toHaveLength(1);
   });
 });
