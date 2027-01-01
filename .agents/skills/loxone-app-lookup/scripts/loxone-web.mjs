@@ -34,23 +34,22 @@ function outsideRepository(dir) {
   }
 }
 
-async function get(url) {
+async function get(url, tries = 4) {
   const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-  return { ok: response.ok, status: response.status, url: response.url, type: response.headers.get("content-type") ?? "", text: await response.text() };
+  // The Miniserver refuses when it is asked too much at once: wait, then ask again.
+  if (response.status === 429 && tries > 1) {
+    await response.arrayBuffer();
+    await new Promise((done) => setTimeout(done, (5 - tries) * 2000));
+    return get(url, tries - 1);
+  }
+  return { ok: response.ok, status: response.status, url: response.url, text: await response.text() };
 }
 
-/**
- * Script addresses in a page or a script: the tags of the page (most are
- * <lazyScript>, which the app loads itself), file names in a script, and the
- * table in the runtime of parts that are loaded when needed, without ".js".
- */
-function references(text, path) {
-  const found = new Set();
-  if (path === null) for (const m of text.matchAll(/<\w+\b[^>]*?\b(?:src|href)\s*=\s*["']?([^"'\s>]+\.m?js)\b/gi)) found.add(m[1]);
-  else for (const m of text.matchAll(/["'`]([\w./-]+\.m?js)["'`]/g)) found.add(m[1]);
-  if (path && /runtime[^/]*\.js$/.test(path)) for (const m of text.matchAll(/\b\d+:"([\w./-]+)"/g)) found.add(m[1].endsWith(".js") ? m[1] : `${m[1]}.js`);
-  return found;
-}
+/** The scripts in the page's tags. Most are <lazyScript>, which the app loads itself. */
+const inPage = (text) => [...text.matchAll(/<\w+\b[^>]*?\b(?:src|href)\s*=\s*["']?([^"'\s>]+\.m?js)\b/gi)].map((m) => m[1]);
+
+/** The parts that are loaded when needed: a table in the runtime, without the last ".js". */
+const inRuntime = (text) => [...text.matchAll(/\b\d+:"([\w./-]+)"/g)].map((m) => `${m[1]}.js`);
 
 async function open(address) {
   if (!address) fail("Give the address of the Miniserver, or set LOXONE_MINISERVER.");
@@ -67,30 +66,25 @@ async function download(address) {
   clean();
   mkdirSync(DIR, { recursive: true });
   writeFileSync(MARK, "");
-  // Files named in a script may be relative to the page or to the script.
-  const queue = [...references(page.text, null)].map((name) => ({ urls: [new URL(name, page.url)], named: true }));
+  // Only these two lists: the scripts also name hundreds of files that do not
+  // exist by themselves, and asking for them makes the Miniserver refuse.
+  const queue = inPage(page.text);
   const seen = new Set();
   let files = 0;
   let bytes = 0;
-  const take = async ({ urls, named }) => {
-    for (const url of urls) {
-      if (url.origin !== origin || seen.has(url.pathname)) continue;
-      seen.add(url.pathname);
-      const file = resolve(DIR, `.${decodeURIComponent(url.pathname)}`);
-      if (!file.startsWith(DIR + sep)) continue;
-      const script = await get(url).catch(() => null);
-      // A missing file may be answered with the page itself.
-      if (!script?.ok || /^\s*</.test(script.text)) {
-        if (named) console.error(`Not fetched: ${url.pathname} (${script?.status ?? "no answer"})`);
-        continue;
-      }
-      mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, script.text);
-      files++;
-      bytes += script.text.length;
-      for (const name of references(script.text, url.pathname)) queue.push({ urls: [new URL(name, page.url), new URL(name, url)], named: false });
-      return;
-    }
+  const take = async (name) => {
+    const url = new URL(name, page.url);
+    const file = resolve(DIR, `.${decodeURIComponent(url.pathname)}`);
+    if (url.origin !== origin || seen.has(url.pathname) || !file.startsWith(DIR + sep)) return;
+    seen.add(url.pathname);
+    const script = await get(url).catch(() => null);
+    // A missing file may be answered with the page itself.
+    if (!script?.ok || /^\s*</.test(script.text)) return console.error(`Not fetched: ${url.pathname} (${script?.ok ? "not a script" : (script?.status ?? "no answer")})`);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, script.text);
+    files++;
+    bytes += script.text.length;
+    if (/runtime[^/]*\.js$/.test(url.pathname)) queue.push(...inRuntime(script.text));
   };
   // A few at a time, to be gentle with the Miniserver.
   while (queue.length && seen.size < MAX_FILES) await Promise.all(queue.splice(0, 4).map(take));

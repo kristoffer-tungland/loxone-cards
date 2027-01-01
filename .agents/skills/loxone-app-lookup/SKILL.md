@@ -25,7 +25,7 @@ Run this on a computer in the same network as the Miniserver. A cloud container 
 
 ```bash
 cd .agents/skills/loxone-app-lookup
-node scripts/loxone-web.mjs fetch <address>   # or set LOXONE_MINISERVER; about 45 MB, a minute or more
+node scripts/loxone-web.mjs fetch <address>   # or set LOXONE_MINISERVER; about 47 MB, some seconds
 node scripts/loxone-web.mjs find "APP_VERSION=" --in globals --around 60   # the version, for your report
 ```
 
@@ -42,11 +42,11 @@ node scripts/loxone-web.mjs icon sauna-heat-stone      # saves one icon and prin
 
 ## From a block type to a card
 
-This works from nothing but the type's name in the structure file, here `Sauna`. The names are those of app version 17.3.4; other types follow the same pattern.
+This works from nothing but the type's name in the structure file, here `Sauna`. The names are those of app version 17.3.4. It was also tried with `Irrigation` and `PoolController`.
 
-1. **The type:** `"Sauna"` in `shared-app.js`. A list there ties the type to the app's constant, `SAUNA`.
+1. **The type:** `"Sauna"` in `shared-app.js`. A list there ties the type to the app's constant, `SAUNA`. The names below come from the constant, not from the type: `PoolController` is `POOL`, and its classes are `PoolControl…`. If you do not find them, search for `\bPool[A-Z]\w+`.
 2. **Commands:** `SAUNA:\{` in `scripts/scripts5.js`.
-3. **States:** `SaunaControlStateContainer,\[` in `scripts/AppHub.js`.
+3. **States:** `SaunaControlStateContainer,\[\{` in `scripts/AppHub.js`.
    - `prepareStates`: the states and how they are interpreted
    - `getStateText`, `getStateTextShort`, `getStateColor`, `getStateIconSmall`: the status, its colour and its icon. The order of the conditions is their priority, which is what a tile or row needs.
 4. **Screens**, in `shared-app.js`:
@@ -54,10 +54,10 @@ This works from nothing but the type's name in the structure file, here `Sauna`.
    - `SaunaControlContent`: the large part at the top
    - `SaunaControlStatesSrc`: the rows with values, and when each is shown
    - `SaunaControlCommandSrc,\[`: the buttons, when they are shown, and what they send
-   - other names that start with `Sauna`, such as `SaunaModes`: choices and limits
-5. **Texts:** the screens use `_("controls.sauna.…")`. Look up the key with `text`. When a key has others below it, the app uses the one with the same name as its last part. `__name__` in a text is a value.
-6. **Look:** `useThemedStyles` just before the screen names its colours and sizes. They are defined in `scripts/globals.js`: `modernDark`, `modernLight`, `fixedColors`, `spacings`, `borderRadius`. There are no style sheets; `scripts/appStyles.js` has the old styles as text.
-7. **Icons:** `AuroraIconKey.SaunaHeatStone` is the icon `sauna-heat-stone`.
+   - other names that start with `Sauna`, such as `SaunaModes`: choices, limits, settings and service
+5. **Texts:** take the keys from `_("…")` in the screens and the states, and look them up with `text`. Do not guess where they are: those of the sauna start with `controls.sauna`, but most of those of the pool with `pool.control`. When a key has others below it, the app uses the one with the same name as its last part. `__name__` in a text is a value.
+6. **Look:** `useThemedStyles`, in the screen or just before it, names its colours and sizes. They are defined in `scripts/globals.js`: `modernDark`, `modernLight`, `fixedColors`, `spacings`, `borderRadius`. There are no style sheets; `scripts/appStyles.js` has the old styles as text.
+7. **Icons:** `AuroraIconKey.` in the screens and in the states, where the icon can depend on the state. `AuroraIconKey.SaunaHeatStone` is the icon `sauna-heat-stone`.
 
 Searching the scripts for words in German or Norwegian leads nowhere: the scripts only have keys. When a name is not found, search all files without `--in`, as files and names can change with the firmware.
 
