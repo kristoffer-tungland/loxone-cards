@@ -19,6 +19,7 @@ import {
   type Totals,
 } from "./monitor";
 import { iconStyles } from "../icon-size";
+import { entityIcon } from "../loxone-icon";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import {
@@ -434,7 +435,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
   private _icon(icon: string | undefined, stateObj: HassEntityState | undefined) {
     return icon || !stateObj
       ? html`<ha-icon .icon=${icon ?? "mdi:flash"}></ha-icon>`
-      : html`<ha-state-icon .hass=${this.hass} .stateObj=${stateObj}></ha-state-icon>`;
+      : entityIcon(this.hass, stateObj);
   }
 
   private _renderPoint(point: StarPoint, x: number, y: number) {

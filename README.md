@@ -30,7 +30,7 @@ The cards read the entities of the [PyLoxone](https://github.com/JoDehli/PyLoxon
 |  | [Load Manager](#load-manager-loxone-load-manager-card) | Power used against the maximum, and which loads are locked | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#loads) |
 | **Everything else** | [Control](#control-loxone-control-card) | Any other entity: switches, buttons, scenes, dropdowns | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#control) |
 
-For all cards: [the full card in a dialog](#tapping-a-small-card) · [activity log](#activity-log) · [notes](#notes-from-loxone) · [language](#language) · [sizes](#sizes-in-the-sections-grid)
+For all cards: [icons](#icons) · [the full card in a dialog](#tapping-a-small-card) · [activity log](#activity-log) · [notes](#notes-from-loxone) · [language](#language) · [sizes](#sizes-in-the-sections-grid)
 
 ## Installation
 
@@ -542,6 +542,16 @@ buttons:                       # optional
 tap_action: { action: more-info }   # optional
 hold_action: { action: none }       # optional
 ```
+
+## Icons
+
+Every card shows the icon of its entity, in this order:
+
+1. The icon you set on the entity in Home Assistant (or, for the Control card, with `icon` in the card).
+2. The icon the block was given in Loxone Config. It is fetched from your Miniserver through PyLoxone and takes the colour of the card. A new icon shows up when PyLoxone has been reloaded.
+3. The card's own drawing, or Home Assistant's standard icon.
+
+The second needs a PyLoxone that passes the icons on (the attribute `loxone_icon` and the address `/api/loxone/icon/`), which no release does yet. Without it, the cards go straight to the third. The icon of the room or the category is not used.
 
 ## Tapping a small card
 

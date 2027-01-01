@@ -8,6 +8,7 @@ import { formatKw, formatNumber, localize } from "../localize";
 import { GridSnapper } from "../grid";
 import { Pager, pagerStyles } from "../pager";
 import { iconStyles } from "../icon-size";
+import { entityIcon } from "../loxone-icon";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 import {
@@ -286,7 +287,7 @@ export class LoxoneLoadManagerCard extends LitElement {
           ? localize(this.hass, "locked_loads", { count: view.lockedCount! })
           : html`${formatKw(this.hass, view.availablePower)}<span class="word"> ${localize(this.hass, "available")}</span>`;
 
-    const icon = html`<ha-state-icon class="icon ${level}" .hass=${this.hass} .stateObj=${stateObj}></ha-state-icon>`;
+    const icon = entityIcon(this.hass, stateObj, `icon ${level}`);
     const name = html`<span class="small-name">${title}</span>`;
     const power = html`<span class="small-power"
       >${view.power === null || view.maxPower === null

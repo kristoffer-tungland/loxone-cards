@@ -325,7 +325,7 @@ export class LoxoneRoomControllerCard extends LitElement {
         const stats = await hass.callWS<{ change?: number | null }>({
           type: "recorder/statistic_during_period",
           statistic_id: config.heating_energy,
-          fixed_period: { calendar: { period: "day" } },
+          calendar: { period: "day" },
           types: ["change"],
           units: { energy: "kWh" },
         });

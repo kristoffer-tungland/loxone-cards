@@ -14,6 +14,7 @@ import {
 } from "../light-controller/moods";
 import { renderSlider, sliderStyles } from "../light-controller/slider";
 import { renderSwitch, switchStyles } from "../light-controller/switch";
+import { entityIcon } from "../loxone-icon";
 import { localize, type StringKey } from "../localize";
 import { composeName, namePart, type NameConfig } from "../name";
 import { iconStyles } from "../icon-size";
@@ -452,7 +453,7 @@ export class LoxoneControlCard extends LitElement {
     const icon = iconName
       ? html`<ha-icon class="icon ${lit ? "on" : ""}" .icon=${iconName}></ha-icon>`
       : stateObj
-        ? html`<ha-state-icon class="icon ${lit ? "on" : ""}" .hass=${this.hass} .stateObj=${stateObj}></ha-state-icon>`
+        ? entityIcon(this.hass, stateObj, `icon ${lit ? "on" : ""}`)
         : html`<span></span>`;
     const dropdown = this._dropdown(stateObj, controls);
     const dropdownButton = dropdown ? this._renderDropdown(dropdown) : nothing;
@@ -595,7 +596,7 @@ export class LoxoneControlCard extends LitElement {
       : name
         ? html`<span class="button-name">${name}</span>`
         : own
-          ? html`<ha-state-icon .hass=${this.hass} .stateObj=${own}></ha-state-icon>`
+          ? entityIcon(this.hass, own)
           : PUSH_ICON;
     // Nothing to light up for: the colour is simply the button's colour.
     const lit = active || (!!color && !stateObj);

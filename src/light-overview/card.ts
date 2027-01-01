@@ -17,6 +17,7 @@ import { localize, type StringKey } from "../localize";
 import { composeName, type NameConfig } from "../name";
 import { Pager, pagerStyles } from "../pager";
 import { iconStyles } from "../icon-size";
+import { entityIcon } from "../loxone-icon";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import {
@@ -467,7 +468,7 @@ export class LoxoneLightOverviewCard extends LitElement {
   }
 
   private _icon(on: boolean, stateObj: HassEntityState) {
-    return html`<ha-state-icon class="icon ${on ? "on" : ""}" .hass=${this.hass} .stateObj=${stateObj}></ha-state-icon>`;
+    return entityIcon(this.hass, stateObj, `icon ${on ? "on" : ""}`);
   }
 
   private _renderSmall(view: OverviewView, name: string, layout: "tile" | "row") {
