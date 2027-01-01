@@ -613,6 +613,7 @@ export class House {
           name: label,
           type: ["Switch", "Dimmer", "ColorPickerV2"][kind],
           picker: kind === 2 ? "Lumitech" : null,
+          ...(kind === 2 ? { tw_min: 2700, tw_max: 6500, color: "hsv(268,70,40)", sequence: null } : {}),
         })),
         master_color: circuits.some(([, kind]) => kind === 2) ? { picker: "Lumitech", tw_min: 2700, tw_max: 6500, color: "hsv(268,70,40)", sequence: null } : null,
         daylight_config: { mode: 0, from: 545, until: 930 },
@@ -1092,21 +1093,31 @@ export class House {
       this.set(id, state, { daylight_config: { mode: data.mode === "sun" ? 0 : 1, from: data.from_minutes, until: data.until_minutes } });
       return;
     }
-    const strips = this.circuits[id].filter((circuit) => "min_color_temp_kelvin" in this.states[circuit].attributes);
-    const light = (color: Data) => {
-      for (const strip of strips) this.applyLight(strip, "turn_on", { brightness_pct: data.brightness ?? 100, ...color });
-    };
-    if (service === "start_daylight") light({ color_temp_kelvin: 5000 });
-    else if (service === "set_color") {
-      const white = data.color_temp_kelvin !== undefined;
-      light(white ? { color_temp_kelvin: data.color_temp_kelvin } : { hs_color: [data.hue, data.saturation] });
-      const color = white ? `temp(${data.brightness},${data.color_temp_kelvin})` : `hsv(${data.hue},${data.saturation},${data.brightness})`;
-      this.set(id, this.states[id].state, { master_color: { ...(a.master_color as Data), color, sequence: null } });
-    } else {
-      const [hue, saturation, brightness] = /(\d+),(\d+),(\d+)/.exec(String((data.colors as string[])[0]))!.slice(1).map(Number);
-      light({ hs_color: [hue, saturation], brightness_pct: brightness });
-      this.set(id, this.states[id].state, { master_color: { ...(a.master_color as Data), color: (data.colors as string[])[0], sequence: { interval: data.interval, colors: data.colors } } });
+    const all = a.circuits as Data[];
+    const chosen = all.map(({ key, picker }, index) => ({ key, picker, light: this.circuits[id][index] }))
+      .filter(({ key, picker }) => picker && (data.circuit === "masterColor" || data.circuit === key));
+    const daylight = ["temp(100,2700)", "temp(100,6500)", "temp(100,2700)"];
+    const sequence =
+      service === "set_color_sequence" ? { interval: data.interval, colors: data.colors, type: 0 }
+      : service === "start_daylight" ? { interval: 3600, colors: daylight, type: 2 }
+      : null;
+    const white = service === "start_daylight" ? 5000 : data.color_temp_kelvin;
+    const color =
+      service === "set_color_sequence" ? (data.colors as string[])[0]
+      : white !== undefined ? `temp(${data.brightness ?? 100},${white})`
+      : `hsv(${data.hue},${data.saturation},${data.brightness ?? 100})`;
+    const [first, second, third] = color.slice(color.indexOf("(") + 1, -1).split(",").map(Number);
+    for (const { light } of chosen) {
+      this.applyLight(light, "turn_on", color.startsWith("temp")
+        ? { brightness_pct: first, color_temp_kelvin: second }
+        : { brightness_pct: third, hs_color: [first, second] });
     }
+    const keys = chosen.map(({ key }) => key);
+    const now = this.states[id];
+    this.set(id, now.state, {
+      circuits: (now.attributes.circuits as Data[]).map((item) => (keys.includes(item.key) ? { ...item, color, sequence } : item)),
+      ...(data.circuit === "masterColor" ? { master_color: { ...(a.master_color as Data), color, sequence } } : {}),
+    });
   }
 
   /** PyLoxone's services for moods. */
@@ -1186,6 +1197,14 @@ export class House {
       this.set(id, on ? "on" : "off", change);
       const controller = Object.keys(this.circuits).find((key) => this.circuits[key].includes(id));
       if (controller) {
+        const own = `AI${this.circuits[controller].indexOf(id) + 1}`;
+        if (data.hs_color || data.color_temp_kelvin) {
+          // A colour stops a sequence and the daylight.
+          const level = pct ?? 100;
+          const color = data.hs_color ? `hsv(${(data.hs_color as number[]).join(",")},${level})` : `temp(${level},${data.color_temp_kelvin})`;
+          const listed = this.states[controller].attributes.circuits as Data[];
+          this.set(controller, this.states[controller].state, { circuits: listed.map((item) => (item.key === own ? { ...item, color, sequence: null } : item)) });
+        }
         const members = this.circuits[controller].map((key) => this.states[key]).filter((item) => item.state === "on");
         const levels = members.map((item) => Number(item.attributes.brightness ?? 255));
         // Another light than the mood's: Loxone's manual mood, which has no name.

@@ -2,19 +2,29 @@ import { describe, expect, it } from "vitest";
 
 import {
   clock,
+  colorName,
   cssOf,
   daylightCall,
   daylightConfig,
   daylightKey,
+  duration,
   hexToHsv,
+  intervalAt,
+  intervalIndex,
   masterCall,
   masterColor,
   masterView,
   parseColor,
+  running,
+  runningOf,
   sequenceCall,
+  sequenceKey,
+  stripes,
   toHex,
   toMinutes,
+  withBrightness,
 } from "../src/light-controller/colors";
+import { colorAt, moved } from "../src/light-controller/color-page";
 import type { HassEntityState, HomeAssistant } from "../src/types";
 
 const ID = "light.living";
@@ -60,7 +70,7 @@ describe("colors of a light controller", () => {
 
   it("has a colour for all circuits only where there are several", () => {
     const master = masterColor(hass(), controller())!;
-    expect(master).toEqual({ picker: "Lumitech", minKelvin: 2700, maxKelvin: 6500, color: "hsv(120,80,50)", sequence: null });
+    expect(master).toEqual({ picker: "Lumitech", minKelvin: 2700, maxKelvin: 6500, color: "hsv(120,80,50)", running: { sequence: null, daylight: false } });
     expect(masterView(controller(), master).color).toMatchObject({ hs: true, temp: true, hsColor: [120, 80], white: false });
     expect(masterColor(hass(), controller({ circuits: [{ key: "AI1" }] }))).toBeNull();
     expect(masterColor(hass(), controller({ master_color: null }))).toBeNull();
@@ -69,7 +79,7 @@ describe("colors of a light controller", () => {
 
   it("takes over a colour changer that runs", () => {
     const running = (sequence: unknown) =>
-      masterColor(hass(), controller({ master_color: { picker: "Rgb", color: "hsv(1,1,1)", sequence } }))!.sequence;
+      masterColor(hass(), controller({ master_color: { picker: "Rgb", color: "hsv(1,1,1)", sequence } }))!.running.sequence;
     expect(running({ interval: 30, colors: ["hsv(0,100,100)", "temp(100,3000)"] })).toEqual({ interval: 30, colors: ["hsv(0,100,100)", "temp(100,3000)"] });
     expect(running({ interval: 30, colors: ["hsv(0,100,100)"] })).toBeNull();
   });
@@ -88,11 +98,56 @@ describe("colors of a light controller", () => {
     expect(masterCall(ID, { mode: "white", kelvin: 3000, brightness: 40 }).data).toEqual({
       entity_id: ID, circuit: "masterColor", color_temp_kelvin: 3000, brightness: 40,
     });
-    expect(sequenceCall(ID, { interval: 99999, colors: ["a", "b"] }).data.interval).toBe(3600);
+    expect(sequenceCall(ID, "AI1", { interval: 99999, colors: ["a", "b"] }).data.interval).toBe(3600);
     expect(daylightCall(ID, { sun: false, from: 60, until: 120 })?.data).toEqual({
       entity_id: ID, mode: "custom", from_minutes: 60, until_minutes: 120,
     });
     expect(daylightCall(ID, { sun: true, from: null, until: 120 })).toBeNull();
     expect([clock(485), toMinutes("08:05"), toMinutes("")]).toEqual(["08:05", 485, null]);
+  });
+
+  it("tells a sequence from the daylight and from a colour chosen since", () => {
+    const colors = ["hsv(0,100,100)", "hsv(240,100,100)"];
+    expect(runningOf({ interval: 7, colors, type: 0 }, "hsv(100,100,50)")).toEqual({ sequence: { interval: 7, colors }, daylight: false });
+    expect(runningOf({ interval: 7, colors }, "temp(100,3000)")).toEqual({ sequence: null, daylight: false });
+    expect(runningOf({ interval: 60, colors: ["temp(100,2700)", "temp(100,6500)"], type: 2 }, "temp(80,4000)")).toEqual({ sequence: null, daylight: true });
+    for (const none of [null, undefined, {}, { colors: "x" }]) expect(runningOf(none, null)).toEqual({ sequence: null, daylight: false });
+  });
+
+  it("finds what runs on one circuit, and which can have a sequence", () => {
+    const sequence = { interval: 7, colors: ["hsv(0,100,100)", "hsv(240,100,100)"] };
+    const circuits = [
+      { key: "AI1", picker: "Lumitech", color: "hsv(0,100,100)", sequence },
+      { key: "AI2", picker: null },
+      { key: "AI3", picker: "TunableWhite" },
+    ];
+    const h = hass(controller({ circuits }));
+    expect(running(h, ID, "light.strip").sequence).toEqual(sequence);
+    expect(running(h, ID, "light.shelf").sequence).toBeNull();
+    expect(["light.strip", "light.ceiling", "light.shelf", "masterColor"].map((id) => sequenceKey(h, ID, id))).toEqual(["AI1", null, null, "masterColor"]);
+    expect(sequenceKey({ ...h, services: { loxone: {} } }, ID, "light.strip")).toBeNull();
+  });
+
+  it("names colours and shows several", () => {
+    expect(colorName(parseColor("hsv(57,100,100)")!)).toBe("lc_yellow");
+    expect(colorName(parseColor("hsv(350,100,100)")!)).toBe("lc_red");
+    expect(colorName(parseColor("hsv(200,3,100)")!)).toBe("lc_white");
+    expect(colorName(parseColor("temp(50,4000)")!)).toBe("lc_neutral_white");
+    expect(stripes(["hsv(0,100,1)", "hsv(240,100,1)"])).toBe("linear-gradient(90deg, hsl(0 100% 50%) 0% 50%, hsl(240 100% 50%) 50% 100%)");
+    expect([withBrightness("hsv(1,2,3)", 40), withBrightness("temp(3,2700)", 40)]).toEqual(["hsv(1,2,40)", "temp(40,2700)"]);
+  });
+
+  it("steps the interval", () => {
+    expect(intervalAt(intervalIndex(7) + 1)).toBe(8);
+    expect(intervalAt(intervalIndex(62))).toBe(60);
+    expect([intervalAt(-1), intervalAt(999)]).toEqual([1, 3600]);
+    expect([7, 90, 120, 130, 3600].map(duration)).toEqual(["7 s", "90 s", "2 min", "130 s", "60 min"]);
+  });
+
+  it("reads the colour field and moves a colour of the sequence", () => {
+    expect(colorAt(50, 90, 100, 180)).toEqual({ hue: 180, saturation: 50 });
+    expect(colorAt(500, -5, 100, 180)).toEqual({ hue: 359, saturation: 0 });
+    expect(moved(["a", "b", "c"], 1, -1)).toEqual(["b", "a", "c"]);
+    expect(moved(["a", "b"], 1, 1)).toEqual(["a", "b"]);
   });
 });

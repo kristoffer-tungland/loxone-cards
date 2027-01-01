@@ -66,7 +66,7 @@ const EDITORS: Array<[string, new () => unknown, Record<string, unknown>]> = [
 ];
 
 /** Texts that are rightly the same as in English. */
-const SAME = /^([^a-z]*|Album|Artist|Auto|Eco|Genre|Import \{price\}|Live|Max|Min|Name \(optional\)|Pause|Playlist|Podcast|Solar|Start|Start timer|Stop|Trend|\{hours\} h|\{trend\} °C\/h)$/;
+const SAME = /^([^a-z]*|Album|Artist|Auto|Eco|Genre|Import \{price\}|Live|Max|Min|Orange|Name \(optional\)|Pause|Playlist|Podcast|Solar|Start|Start timer|Stop|Trend|\{hours\} h|\{trend\} °C\/h)$/;
 const TRANSLATIONS = { nb, de, cs };
 const LANGUAGES = Object.keys(TRANSLATIONS) as Array<keyof typeof TRANSLATIONS>;
 

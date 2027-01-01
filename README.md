@@ -82,9 +82,14 @@ For the Loxone Lighting Controller (PyLoxone `LightControllerV2`) and its circui
 - **Presence detection** on or off, when the controller has it.
 - **Edit** opens all moods: drag to change the order (or arrow keys on the handle), edit, delete, and **New mood**, which saves the light as it is now. Editing a mood gives it another name and, if you want, the light as it is now. The sliders there control the light in the room, because PyLoxone does not tell what a mood holds.
 
-- **Colors and daylight** (a link under the circuits): one colour for all colour circuits, favourite colours, a **colour changer** with your own colours and interval, and when the white tone follows the **daylight**. Tunable white circuits can follow the daylight from their colour button.
+- **Colors**, laid out as in the Loxone app: a press on the colour of a light circuit, or on the colour wheel beside the brightness for all circuits, opens a page with
+  - **White** and **Colors**, with ready-made ones and your own, saved in the browser
+  - **Sequence**: two to six colours that follow each other, with the time per colour. It starts when you press Start. A circuit with a sequence shows its colours as stripes.
+  - **Daylight**: when the white tone follows the day, from sunrise to sunset or between your own times. Start it on a circuit with white tones.
 
-<img src="docs/images/light-controller-colors.png" alt="The page Colors and daylight: master color, color changer and daylight" width="418">
+  Sequences and daylight need PyLoxone 0.15.0 or newer and a Loxone lighting controller. Its warmest and coldest white can only be set in the Loxone app.
+
+<img src="docs/images/light-controller-colors.png" alt="The page for a colour: white, colors, sequence and daylight" width="860">
 
 The favourite colours are kept in the browser, not in Loxone, so another device has its own. They are the same ones as in PyLoxone-Ui.
 
