@@ -174,7 +174,7 @@ describe("helpers", () => {
 
   it("localizes to Norwegian and English", () => {
     expect(language({ locale: { language: "nb" } })).toBe("nb");
-    expect(language({ locale: { language: "de" } })).toBe("en");
+    expect(language({ locale: { language: "fr" } })).toBe("en");
     expect(localize({ locale: { language: "nb" } }, "locked_loads", { count: 2 })).toBe("2 sperret");
     expect(localize(undefined, "available")).toBe("available");
     expect(formatKw({ locale: { language: "en" } }, 9.5)).toBe("9.50 kW");

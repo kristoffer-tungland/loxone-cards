@@ -102,6 +102,8 @@ const SERVICES: HomeAssistant["services"] = {
       "add_mood", "remove_mood", "create_mood", "save_mood", "rename_mood", "delete_mood", "move_mood",
       "set_presence_detection", "get_control_history", "activate_presence", "deactivate_presence", "set_presence_overrun_time",
       "daytimer_start_override", "daytimer_stop_override", "daytimer_activate", "daytimer_set_schedule", "event_websocket_command",
+      "get_control_notes", "set_climate_controller_mode", "set_outdoor_temperature_limits",
+      "gate_partially_open", "set_color", "set_color_sequence", "start_daylight", "set_daylight_config", "get_energy_flow",
     ].map((action) => [action, {}]),
   ),
 };
@@ -154,6 +156,41 @@ const PAST: Record<string, Past[]> = {
     [4.5, "Switched on", "Anna (app)"],
   ],
 };
+
+/** What the electrician wrote for a control in Loxone Config. */
+const NOTES: Record<string, string> = {
+  "light.living_room": "The LED strip has its own power supply, behind the TV bench.",
+  "sensor.hvac": "Heat pump in the technical room. Service every other year, next in 2027.",
+  "cover.driveway_gate": "The key for manual release hangs in the garage.",
+};
+
+interface FlowNodeAttributes {
+  uuid: string;
+  title: string;
+  type: string;
+  icon: string | null;
+  control_uuid: string | null;
+  show_rest: boolean;
+  rest_name: string | null;
+  nodes: FlowNodeAttributes[];
+}
+const flowNode = (uuid: string, title: string, type = "Load", icon: string | null = null, nodes: FlowNodeAttributes[] = []): FlowNodeAttributes => ({ uuid, title, type, icon, control_uuid: nodes.length ? null : `control-${uuid}`, show_rest: false, rest_name: null, nodes });
+/** As set up in Loxone Config. */
+const FLOW_NODES: FlowNodeAttributes[] = [
+  flowNode("solar", "Solar", "Production"),
+  flowNode("battery", "Battery", "Storage"),
+  flowNode("water_heater", "Water heater", "Load", "IconsFilled/boiler.svg"),
+  flowNode("heating", "Heating", "Group", "IconsFilled/heating.svg", [
+    flowNode("bathroom_floor", "Bathroom floor"),
+    flowNode("hallway_floor", "Hallway floor"),
+    flowNode("living_heater", "Living room heater"),
+  ]),
+  flowNode("car", "Car charger", "Wallbox"),
+  flowNode("appliances", "Appliances", "Group", null, [
+    flowNode("dishwasher", "Dishwasher", "Load", "IconsFilled/dishwasher.svg"),
+    flowNode("tv", "TV"),
+  ]),
+];
 
 /** The attributes of a presence block, active since so many minutes. */
 const presence = (minutes: number | null) => ({
@@ -334,9 +371,9 @@ export class House {
       areas: Object.fromEntries(Object.entries(AREAS).map(([area_id, name]) => [area_id, { area_id, name }])),
       floors: {},
       locale: LOCALE,
-      language: "en",
+      language: LANGUAGE,
       themes: this.dark ? DARK : LIGHT,
-      config: { unit_system: { temperature: "°C" } },
+      config: { unit_system: { temperature: "°C" }, currency: "NOK" },
       formatEntityState: this.formatState,
       formatEntityAttributeValue: this.formatAttribute,
       connection: this.connection,
@@ -435,9 +472,12 @@ export class House {
     const rooms = ["kitchen", "living_room", "bathroom", "bedroom", "hallway"].map((room) => `light.${room}`);
     this.add("light.all_rooms", "on", { friendly_name: "Lights", icon: "mdi:lightbulb-group", entity_id: rooms }, { platform: "group" });
     this.updateGroup();
+    // Loxone's own central block; the cellar's light is turned off in Home Assistant.
+    this.add("light.central", "on", { friendly_name: "Central lighting", device_type: "CentralLightController", icon: "mdi:lightbulb-group", supported_color_modes: ["onoff"], color_mode: "onoff", members: [] });
+    this.updateCentral();
 
-    this.add("cover.garage_door", "closed", { friendly_name: "Garage door", device_type: "Gate", device_class: "garage", supported_features: 11, current_position: 0 }, { area_id: "garage" });
-    this.add("cover.driveway_gate", "open", { friendly_name: "Driveway gate", device_type: "Gate", device_class: "gate", supported_features: 11, current_position: 100 });
+    this.add("cover.garage_door", "closed", { friendly_name: "Garage door", device_type: "Gate", device_class: "garage", supported_features: 8203, current_position: 0 }, { area_id: "garage" });
+    this.add("cover.driveway_gate", "open", { friendly_name: "Driveway gate", device_type: "Gate", device_class: "gate", supported_features: 8203, current_position: 100 });
     this.add("cover.barn_door", "open", { friendly_name: "Barn door", device_type: "Gate", device_class: "door", supported_features: 11, current_position: 40 });
     this.add("binary_sensor.living_room_presence", "on", { friendly_name: "Living room", device_type: "presence", device_class: "presence", state_uuid: "living", ...presence(12) }, { area_id: "living_room" });
     this.add("binary_sensor.hallway_presence", "off", { friendly_name: "Hallway", device_type: "presence", device_class: "presence", state_uuid: "hallway", ...presence(null) }, { area_id: "hallway" });
@@ -488,8 +528,63 @@ export class House {
     this.add("binary_sensor.water_alarm", "off", { friendly_name: "Water alarm", device_class: "moisture" });
     this.add("sensor.bathroom_heating_power", "0.6", { friendly_name: "Heating power", device_class: "power", unit_of_measurement: "kW" });
     this.add("sensor.bathroom_heating_energy", "412.6", { friendly_name: "Heating energy", device_class: "energy", unit_of_measurement: "kWh" });
+    this.add("sensor.hvac", "heating", {
+      friendly_name: "Heating and cooling",
+      device_type: "ClimateController",
+      operating_mode: "auto",
+      outdoor_temperature: 8.8,
+      outdoor_temperature_mode: "average_past_48h",
+      maximum_outdoor_temperature_heating: 18,
+      minimum_outdoor_temperature_cooling: 12,
+      protection_temperature: 10,
+      threshold: 20,
+      capabilities: 1 | 2 | 16,
+      mode_timer_until: null,
+      controlled_by_logic: [],
+    }, { area_id: "technical" });
+    this.updateHvac();
     this.buildLoads();
     this.buildMeters();
+  }
+
+  /** The demand of the rooms, and what the controller makes of it. */
+  private updateHvac(): void {
+    const { state, attributes: a } = this.states["sensor.hvac"];
+    const rooms = Object.keys(AREAS).filter((room) => this.states[`climate.${room}`]);
+    const demands = rooms.map((room) => {
+      const { state: mode, attributes: climate } = this.states[`climate.${room}`];
+      const current = Number(climate.current_temperature);
+      if (mode === "off") return 0;
+      if (current < Number(climate.temperature ?? climate.target_temp_low)) return 1;
+      return climate.target_temp_high && current > Number(climate.target_temp_high) ? -1 : 0;
+    });
+    const count = (demand: number) => demands.filter((item) => item === demand).length;
+    const share = (demand: number) => Math.round((count(demand) / rooms.length) * 80);
+    const outdoor = Number(a.outdoor_temperature);
+    const mode = String(a.operating_mode);
+    const heats = ["auto", "heating"].includes(mode) && count(1) > 0 && outdoor <= Number(a.maximum_outdoor_temperature_heating);
+    const cools = !heats && ["auto", "cooling"].includes(mode) && count(-1) > 0 && outdoor >= Number(a.minimum_outdoor_temperature_cooling);
+    const next: Attributes = {
+      room_controllers: rooms.map((room, index) => ({ uuid: `room-${room}`, name: AREAS[room as keyof typeof AREAS], demand: demands[index] })),
+      heat_demand: count(1),
+      cool_demand: count(-1),
+      heat_demand_percent: share(1),
+      cool_demand_percent: share(-1),
+      current_status_flags: heats ? ["heating_stage_1"] : cools ? ["cooling_stage_1"] : [],
+    };
+    if (Object.keys(next).every((key) => JSON.stringify(next[key]) === JSON.stringify(a[key]))) return;
+    this.set("sensor.hvac", heats ? "heating" : cools ? "cooling" : state === "off" ? "off" : "idle", next);
+  }
+
+  /** The Miniserver holds back a direction of a gate. */
+  setGate(id: string, attributes: Attributes): void {
+    this.set(id, this.states[id].state, attributes);
+  }
+
+  /** Winter or summer, a timer, or logic that decides. */
+  setHvac(attributes: Attributes): void {
+    this.set("sensor.hvac", this.states["sensor.hvac"].state, attributes);
+    this.updateHvac();
   }
 
   /** A light controller with circuits and a room controller. Circuit kinds: 0 switch, 1 dimmer, 2 colour. */
@@ -518,10 +613,20 @@ export class House {
         selected_scene: mood,
         supported_features: 4,
         icon: "mdi:lightbulb",
+        uuid: `light-${room}`,
+        circuits: circuits.map(([label, kind], index) => ({
+          key: `AI${index + 1}`,
+          name: label,
+          type: ["Switch", "Dimmer", "ColorPickerV2"][kind],
+          picker: kind === 2 ? "Lumitech" : null,
+          ...(kind === 2 ? { tw_min: 2700, tw_max: 6500, color: "hsv(268,70,40)", sequence: null } : {}),
+        })),
+        master_color: circuits.some(([, kind]) => kind === 2) ? { picker: "Lumitech", tw_min: 2700, tw_max: 6500, color: "hsv(268,70,40)", sequence: null } : null,
+        daylight_config: { mode: 0, from: 545, until: 930 },
       },
       { device_id: device, area_id: room, name: "Lighting controller" },
     );
-    this.circuits[id] = circuits.map(([label, kind]) => {
+    this.circuits[id] = circuits.map(([label, kind], index) => {
       const circuit = `${id}_${label.toLowerCase().replace(/ /g, "_")}`;
       const modes = kind === 0 ? ["onoff"] : kind === 1 ? ["brightness"] : ["hs", "color_temp"];
       this.add(
@@ -529,6 +634,7 @@ export class House {
         on ? "on" : "off",
         {
           friendly_name: `${name} ${label}`,
+          uuid: `light-${room}/AI${index + 1}`,
           supported_color_modes: modes,
           color_mode: kind === 2 ? "hs" : modes[0],
           ...(kind ? { brightness: on ? Math.round(level * 2.55) : null } : {}),
@@ -552,6 +658,7 @@ export class House {
       "auto",
       withLimits({
         friendly_name: `${name} heating`,
+        uuid: `room-${room}`,
         hvac_modes: room === "living_room" ? ["auto", "off", "heat", "cool", "heat_cool"] : ["auto", "off", "heat"],
         min_temp: 5,
         max_temp: 40,
@@ -615,7 +722,7 @@ export class House {
   private buildMeters(): void {
     const meter = (key: string, name: string, area: string, unit = "kW", extra: Attributes = {}) => {
       this.device(`meter-${key}`, `Meter ${name}`, "Meter", area);
-      this.add(`sensor.meter_${key}_power`, "0", { friendly_name: `Meter ${name} Power`, device_class: "power", unit_of_measurement: unit, ...extra }, { device_id: `meter-${key}`, name: "Power" });
+      this.add(`sensor.meter_${key}_power`, "0", { friendly_name: `Meter ${name} Power`, uuid: `control-${key}`, device_class: "power", unit_of_measurement: unit, ...extra }, { device_id: `meter-${key}`, name: "Power" });
     };
     meter("grid", "Grid", "technical");
     meter("solar", "Solar", "technical", "W");
@@ -628,6 +735,7 @@ export class House {
     meter("living_heater", "Living room heater", "living_room");
     meter("dishwasher", "Dishwasher", "kitchen");
     meter("tv", "TV", "living_room", "W");
+    this.add("sensor.energy_flow", "0", { friendly_name: "Energy Flow Monitor", device_type: "EFM", device_class: "power", unit_of_measurement: "kW", power_unit: "kW", show_rest: true, rest_name: null, price_import: 1.72, price_export: 0.6 });
     this.updateMeters();
   }
 
@@ -647,11 +755,43 @@ export class House {
     const solar = 2.4 + wobble * 0.3;
     const battery = -0.8;
     const set = (id: string, value: number, decimals = 2) => this.set(id, value.toFixed(decimals));
+    const grid = home - solar - battery;
+    this.flow = { ...consumers, tv: tv / 1000, solar, battery };
+    this.set("sensor.energy_flow", grid.toFixed(3), {
+      grid_power: grid,
+      production_power: solar,
+      storage_power: battery,
+      nodes: FLOW_NODES.map((node) => ({ ...node, value: this.nodePower(node) })),
+    });
     for (const [key, value] of Object.entries(consumers)) set(`sensor.meter_${key}_power`, value, 3);
     set("sensor.meter_tv_power", tv, 0);
     set("sensor.meter_solar_power", solar * 1000, 0);
     set("sensor.meter_battery_power", battery);
     set("sensor.meter_grid_power", home - solar - battery, 3);
+  }
+
+  /** Power by meter, now in kW. */
+  private flow: Record<string, number> = {};
+
+  private nodePower(node: FlowNodeAttributes): number {
+    return node.nodes.length ? node.nodes.reduce((sum, inner) => sum + this.nodePower(inner), 0) : (this.flow[node.uuid] ?? 0);
+  }
+
+  /** What the Miniserver answers: more hours, more energy. */
+  private energyFlow(period: string, wanted: string[] = []) {
+    const hours = { day: 9, week: 90, month: 420, year: 5200 }[period] ?? 0;
+    const all = FLOW_NODES.flatMap((node) => [node, ...node.nodes]);
+    const nodes = Object.fromEntries(
+      wanted.map((uuid) => {
+        const node = all.find((item) => item.uuid === uuid);
+        const power = node ? this.nodePower(node) : 0;
+        if (hours) return [uuid, { total: Math.abs(power) * hours * 0.6, ...(uuid === "battery" ? { totalNeg: hours * 0.3 } : {}) }];
+        return [uuid, { actual: power, ...(uuid === "battery" ? { storage: 64 } : {}) }];
+      }),
+    );
+    const used = FLOW_NODES.slice(2).reduce((sum, node) => sum + this.nodePower(node), 0) * hours * 0.6 + hours * 0.35;
+    const values = { Production: hours * 1.1, Export: hours * 0.2, Charge: hours * 0.3, Discharge: hours * 0.25, Import: Math.max(0, used - hours * 0.65), Consumption: used };
+    return { period, unit: hours ? "kWh" : "kW", values: hours ? values : {}, nodes };
   }
 
   // --- Simulation --------------------------------------------------------------
@@ -664,6 +804,7 @@ export class House {
       const { state, attributes: a } = this.states[id];
       if (state === "playing" && a.media_duration && this.position(this.states[id]) >= Number(a.media_duration)) this.skip(id, 1);
     }
+    this.updateHvac();
     if (this.tick % 2 === 0) this.updateLoads();
     if (this.tick % 2 === 0) this.updateMeters();
   }
@@ -745,6 +886,8 @@ export class House {
     const ids = ([] as string[]).concat((data.entity_id as string | string[] | undefined) ?? []);
     // A real house answers after a moment.
     await new Promise((resolve) => window.setTimeout(resolve, 120));
+    if (service === "get_energy_flow") return { response: this.energyFlow(String(data.period), data.nodes as string[]) };
+    if (service === "get_control_notes") return { response: { notes: NOTES[String(data.device)] ?? "" } };
     if (service === "get_control_history") return { response: { entries: this.activity(String(data.device)) } };
     for (const id of ids) {
       const words = service.replace(/_/g, " ");
@@ -775,6 +918,7 @@ export class House {
     switch (domain) {
       case "light":
         if (service.endsWith("_mood")) this.applyMood(id, service, data);
+        else if (["set_color", "set_color_sequence", "start_daylight", "set_daylight_config"].includes(service)) this.applyColor(id, service, data);
         else if (service === "set_presence_detection") this.set(id, state, { presence: data.enabled ? 2 : 0 });
         else this.applyLight(id, service, data);
         return;
@@ -790,6 +934,13 @@ export class House {
         return;
       case "sensor":
         if (service.startsWith("daytimer_")) this.applyBlock(id, service, data);
+        if (service === "set_climate_controller_mode") this.setHvac({ operating_mode: data.mode });
+        if (service === "set_outdoor_temperature_limits") {
+          this.setHvac({
+            maximum_outdoor_temperature_heating: data.maximum_heating ?? a.maximum_outdoor_temperature_heating,
+            minimum_outdoor_temperature_cooling: data.minimum_cooling ?? a.minimum_outdoor_temperature_cooling,
+          });
+        }
         return;
       case "binary_sensor":
         if (service === "set_presence_overrun_time") this.set(id, state, { overrun_time: (data.duration as { seconds: number }).seconds });
@@ -816,6 +967,7 @@ export class House {
           else if (data.action === "start") go(data.direction === "open" ? 100 : 0);
           else go(Math.min(100, Math.max(0, now + (data.direction === "open" ? 5 : -5))));
         } else if (service === "stop_cover") stop();
+        else if (service === "gate_partially_open") go(30);
         else go(service === "set_cover_position" ? Number(data.position) : service === "open_cover" ? 100 : 0);
         return;
       }
@@ -941,6 +1093,40 @@ export class House {
     }
   }
 
+  /** PyLoxone's services for the colour of all circuits, and for the daylight. */
+  private applyColor(id: string, service: string, data: Data): void {
+    const { state, attributes: a } = this.states[id];
+    if (service === "set_daylight_config") {
+      this.set(id, state, { daylight_config: { mode: data.mode === "sun" ? 0 : 1, from: data.from_minutes, until: data.until_minutes } });
+      return;
+    }
+    const all = a.circuits as Data[];
+    const chosen = all.map(({ key, picker }, index) => ({ key, picker, light: this.circuits[id][index] }))
+      .filter(({ key, picker }) => picker && (data.circuit === "masterColor" || data.circuit === key));
+    const daylight = ["temp(100,2700)", "temp(100,6500)", "temp(100,2700)"];
+    const sequence =
+      service === "set_color_sequence" ? { interval: data.interval, colors: data.colors, type: 0 }
+      : service === "start_daylight" ? { interval: 3600, colors: daylight, type: 2 }
+      : null;
+    const white = service === "start_daylight" ? 5000 : data.color_temp_kelvin;
+    const color =
+      service === "set_color_sequence" ? (data.colors as string[])[0]
+      : white !== undefined ? `temp(${data.brightness ?? 100},${white})`
+      : `hsv(${data.hue},${data.saturation},${data.brightness ?? 100})`;
+    const [first, second, third] = color.slice(color.indexOf("(") + 1, -1).split(",").map(Number);
+    for (const { light } of chosen) {
+      this.applyLight(light, "turn_on", color.startsWith("temp")
+        ? { brightness_pct: first, color_temp_kelvin: second }
+        : { brightness_pct: third, hs_color: [first, second] });
+    }
+    const keys = chosen.map(({ key }) => key);
+    const now = this.states[id];
+    this.set(id, now.state, {
+      circuits: (now.attributes.circuits as Data[]).map((item) => (keys.includes(item.key) ? { ...item, color, sequence } : item)),
+      ...(data.circuit === "masterColor" ? { master_color: { ...(a.master_color as Data), color, sequence } } : {}),
+    });
+  }
+
   /** PyLoxone's services for moods. */
   private applyMood(id: string, service: string, data: Data): void {
     const { state, attributes: a } = this.states[id];
@@ -975,6 +1161,13 @@ export class House {
 
   private applyLight(id: string, service: string, data: Data): void {
     const { attributes: a, state } = this.states[id];
+    if (id === "light.central") {
+      for (const { uuid } of a.members as Array<{ uuid: string }>) {
+        const room = uuid.replace("light-", "light.");
+        if (this.states[room]) this.applyLight(room, service, data);
+      }
+      return;
+    }
     if (Array.isArray(a.entity_id)) {
       for (const member of a.entity_id as string[]) this.applyLight(member, service, data);
       return;
@@ -1011,6 +1204,14 @@ export class House {
       this.set(id, on ? "on" : "off", change);
       const controller = Object.keys(this.circuits).find((key) => this.circuits[key].includes(id));
       if (controller) {
+        const own = `AI${this.circuits[controller].indexOf(id) + 1}`;
+        if (data.hs_color || data.color_temp_kelvin) {
+          // A colour stops a sequence and the daylight.
+          const level = pct ?? 100;
+          const color = data.hs_color ? `hsv(${(data.hs_color as number[]).join(",")},${level})` : `temp(${level},${data.color_temp_kelvin})`;
+          const listed = this.states[controller].attributes.circuits as Data[];
+          this.set(controller, this.states[controller].state, { circuits: listed.map((item) => (item.key === own ? { ...item, color, sequence: null } : item)) });
+        }
         const members = this.circuits[controller].map((key) => this.states[key]).filter((item) => item.state === "on");
         const levels = members.map((item) => Number(item.attributes.brightness ?? 255));
         // Another light than the mood's: Loxone's manual mood, which has no name.
@@ -1026,7 +1227,18 @@ export class House {
     this.updateGroup();
   }
 
+  private updateCentral(): void {
+    if (!this.states["light.central"]) return;
+    const rooms = ["kitchen", "living_room", "bathroom"] as const;
+    const members = [
+      ...rooms.map((room) => ({ uuid: `light-${room}`, name: `${AREAS[room]} lights`, on: this.states[`light.${room}`].state === "on" })),
+      { uuid: "light-cellar", name: "Cellar lights", on: false },
+    ];
+    this.set("light.central", members.some(({ on }) => on) ? "on" : "off", { members });
+  }
+
   private updateGroup(): void {
+    this.updateCentral();
     const group = this.states["light.all_rooms"];
     if (!group) return;
     const on = (group.attributes.entity_id as string[]).map((id) => this.states[id]).filter((item) => item.state === "on");
@@ -1138,7 +1350,9 @@ export class House {
   };
 }
 
-const LOCALE = { language: "en" };
+/** English, or the language in the address, such as `?lang=de`; only the cards' own texts follow it. */
+const LANGUAGE = new URLSearchParams(globalThis.location?.search).get("lang") ?? "en";
+const LOCALE = { language: LANGUAGE };
 const DARK = { darkMode: true };
 const LIGHT = { darkMode: false };
 

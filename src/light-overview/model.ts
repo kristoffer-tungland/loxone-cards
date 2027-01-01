@@ -15,8 +15,8 @@ import type { HassEntityState, HomeAssistant } from "../types";
 export interface OverviewMember {
   name: string;
   view: LightView;
-  /** What opening the member shows: the light controller's page, another overview, or more-info. */
-  opens: "controller" | "overview" | "more-info";
+  /** What opening the member shows: the light controller's page, another overview, more-info, or nothing for a light that Home Assistant does not have. */
+  opens: "controller" | "overview" | "more-info" | "nothing";
 }
 
 export interface OverviewView {
@@ -26,6 +26,8 @@ export interface OverviewView {
   rooms: boolean;
   /** The entities that "all on" and "all off" are sent to. */
   targets: string[];
+  /** Those a brightness for all is sent to: Loxone's central lighting only switches. */
+  dimTargets: string[];
   /** The brightness of all lights together: the group's own, else the mean of those on; null when off. */
   brightness: number | null;
   /** Whether any light can be dimmed. */
@@ -41,10 +43,46 @@ export function groupMembers(state: HassEntityState | undefined): string[] {
   return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
 }
 
-/** All light groups Home Assistant knows. */
+interface CentralMember {
+  uuid?: string;
+  name?: string;
+  on?: boolean | null;
+}
+
+/** The members of Loxone's central lighting (PyLoxone 0.17.0), or null for any other light. */
+function centralMembers(state: HassEntityState | undefined): CentralMember[] | null {
+  const { device_type: type, members } = state?.attributes ?? {};
+  if (type !== "CentralLightController" || !Array.isArray(members)) return null;
+  return members.filter((member): member is CentralMember => !!member && typeof member === "object");
+}
+
+/** Loxone's central lighting: lights of several rooms, but no Home Assistant group. */
+export const isCentralLight = (state: HassEntityState | undefined): boolean => centralMembers(state) !== null;
+
+/** Each member as its own light entity, else (turned off in Home Assistant) as the central block tells of it. */
+function centralViews(hass: HomeAssistant, central: HassEntityState, members: CentralMember[]): LightView[] {
+  const lights = new Map(
+    Object.values(hass.states)
+      .filter((state) => state.entity_id.startsWith("light.") && typeof state.attributes.uuid === "string")
+      .map((state) => [state.attributes.uuid as string, state.entity_id]),
+  );
+  return members
+    .map((member) => {
+      const id = lights.get(String(member.uuid));
+      if (id) return buildLightView(hass, id)!;
+      const state = member.on === true ? "on" : member.on === false ? "off" : "unavailable";
+      const stateObj = { ...central, entity_id: "", state, attributes: { friendly_name: member.name ?? "–", icon: "mdi:lightbulb" } };
+      return buildLightView({ ...hass, states: { "": stateObj } }, "")!;
+    })
+    .sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+}
+
+const nameOf = (view: LightView): string => String(view.stateObj.attributes.friendly_name ?? view.entityId);
+
+/** All light groups Home Assistant knows, and Loxone's central lighting. */
 export function findLightGroups(hass: HomeAssistant): string[] {
   return Object.values(hass.states)
-    .filter((state) => state.entity_id.startsWith("light.") && groupMembers(state).length > 0)
+    .filter((state) => state.entity_id.startsWith("light.") && (groupMembers(state).length > 0 || isCentralLight(state)))
     .map((state) => state.entity_id);
 }
 
@@ -76,10 +114,13 @@ export function buildOverview(
 ): OverviewView | undefined {
   const stateObj = source.entity ? hass.states[source.entity] : undefined;
   const ids = source.entity ? groupMembers(stateObj) : (source.entities ?? []);
-  const views = [...new Set(ids)]
-    .filter((id) => id.startsWith("light."))
-    .map((id) => buildLightView(hass, id))
-    .filter((view): view is LightView => view !== undefined);
+  const central = centralMembers(stateObj);
+  const views = central
+    ? centralViews(hass, stateObj!, central)
+    : [...new Set(ids)]
+        .filter((id) => id.startsWith("light."))
+        .map((id) => buildLightView(hass, id))
+        .filter((view): view is LightView => view !== undefined);
   if (!views.length) return undefined;
 
   // A room each: named by the room, as in Loxone. Otherwise by the light.
@@ -87,7 +128,7 @@ export function buildOverview(
   const ownArea = areas.every(Boolean) && new Set(areas).size === areas.length;
   const names = ownArea
     ? areas
-    : stripCommonPrefix(views.map((view) => String(view.stateObj.attributes.friendly_name ?? view.entityId)));
+    : stripCommonPrefix(views.map(nameOf));
 
   const group = source.entity ? buildLightView(hass, source.entity) : undefined;
   const lit = views.filter((view) => view.brightness !== null).map((view) => view.brightness!);
@@ -102,12 +143,20 @@ export function buildOverview(
       return {
         name: names[index],
         view,
-        opens: groupMembers(own.stateObj).length ? "overview" : moods ? "controller" : "more-info",
+        opens: !own.entityId
+          ? "nothing"
+          : groupMembers(own.stateObj).length || isCentralLight(own.stateObj)
+            ? "overview"
+            : moods
+              ? "controller"
+              : "more-info",
       };
     }),
     onCount: views.filter((view) => view.on).length,
     rooms: ownArea || views.every((view) => view.moods.length > 0),
     targets: source.entity ? [source.entity] : views.map((view) => view.entityId),
+    dimTargets:
+      source.entity && !central ? [source.entity] : views.filter((view) => view.entityId && view.dimmable).map((view) => view.entityId),
     brightness,
     dimmable: Boolean(group?.dimmable) || views.some((view) => view.dimmable),
     stateObj: stateObj ?? (views.find((view) => view.on) ?? views[0]).stateObj,

@@ -30,6 +30,8 @@ export interface HassDevice {
   manufacturer?: string | null;
   area_id?: string | null;
   via_device_id?: string | null;
+  /** [domain, id] pairs. */
+  identifiers?: Array<[string, string]>;
 }
 
 export interface HassArea {
@@ -54,7 +56,7 @@ export interface HomeAssistant {
   themes?: { darkMode?: boolean };
   /** The services of the instance, by domain. */
   services?: Record<string, Record<string, unknown>>;
-  config?: { unit_system?: { temperature?: string } };
+  config?: { unit_system?: { temperature?: string }; currency?: string };
   /** Makes a path of the instance (a cover, for example) a full address. */
   hassUrl?: (path?: string) => string;
   formatEntityState?: (stateObj: HassEntityState, state?: string) => string;

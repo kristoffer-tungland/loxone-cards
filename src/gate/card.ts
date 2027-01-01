@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { noTapZoom } from "../no-tap-zoom";
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
+import { ControlNotes, notesStyles } from "../notes/notes";
 import { STOP_ICON, fullCall, stopCall } from "../blinds/model";
 import { domainOf, formatState, type ServiceCall } from "../control/model";
 import { GridSnapper } from "../grid";
@@ -10,7 +11,7 @@ import { composeName, type NameConfig } from "../name";
 import { Pager, pagerStyles } from "../pager";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import { gateDrawingStyles, renderGate } from "./drawing";
-import { drawnShare, gateStatus, gateView, isGate, type GateView } from "./model";
+import { canOpenPartially, drawnShare, gateStatus, gateView, isGate, partialCall, type GateView } from "./model";
 
 export const GT_CARD_TAG = "loxone-gate-card";
 export const GT_EDITOR_TAG = "loxone-gate-card-editor";
@@ -38,8 +39,9 @@ export class LoxoneGateCard extends LitElement {
   /** Set by a card this one is opened in: it gets a back button that calls it. */
   back?: () => void;
   readonly log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
+  private _notes = new ControlNotes(this, () => this._config?.entity);
   private _grid = new GridSnapper(this);
-  private _pager = new Pager(this, { card: "ha-card.full", body: ".full-body", items: ".buttons" });
+  private _pager = new Pager(this, { card: "ha-card.full", body: ".full-body", items: ".banner, .buttons, .control-note" });
 
   static getConfigElement(): HTMLElement {
     return document.createElement(GT_EDITOR_TAG);
@@ -116,7 +118,7 @@ export class LoxoneGateCard extends LitElement {
     const name = composeName(this.hass, entity, this._config.name, () =>
       String(stateObj.attributes.friendly_name ?? entity),
     );
-    const button = (which: "open" | "stop" | "close", icon: string, label: StringKey, call: ServiceCall, active = false) =>
+    const button = (which: "open" | "stop" | "close" | "partial", icon: string, label: StringKey, call: ServiceCall, active = false) =>
       view[which].shown
         ? html`<button
             class="button ${which} ${active ? "active" : ""}"
@@ -148,11 +150,27 @@ export class LoxoneGateCard extends LitElement {
             ${renderGate(view.kind, view.available ? drawnShare(view, stateObj.state) : null)}
           </button>
           <div class="main" role="status">${this._status(stateObj, view)}</div>
+          ${view.prevented.open || view.prevented.close
+            ? html`<div class="banner">
+                <ha-icon icon="mdi:lock"></ha-icon>
+                <span
+                  >${this._t(
+                    view.prevented.open && view.prevented.close
+                      ? "gt_prevent_both"
+                      : view.prevented.open
+                        ? "gt_prevent_open"
+                        : "gt_prevent_close",
+                  )}</span
+                >
+              </div>`
+            : nothing}
           <div class="buttons">
             ${button("close", "mdi:chevron-down", "bl_do_close", fullCall(entity, "close"), view.moving === "closing")}
             ${button("open", "mdi:chevron-up", "bl_do_open", fullCall(entity, "open"), view.moving === "opening")}
+            ${canOpenPartially(this.hass, view) ? button("partial", "mdi:arrow-expand-vertical", "gt_partial", partialCall(entity)) : nothing}
             ${button("stop", STOP_ICON, "bl_stop", stopCall(entity))}
           </div>
+          ${this._notes.template()}
         </div>
         ${this._pager.template()}
       </ha-card>
@@ -253,6 +271,7 @@ export class LoxoneGateCard extends LitElement {
         grid-auto-rows: 48px;
         gap: 8px;
       }
+      .button.partial,
       .button.stop {
         grid-column: 1 / -1;
       }
@@ -290,6 +309,20 @@ export class LoxoneGateCard extends LitElement {
         opacity: 0.4;
         cursor: default;
       }
+      .banner {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+        padding: 8px 12px;
+        border-radius: 10px;
+        background: color-mix(in srgb, var(--error-color) 18%, transparent);
+        font-size: 0.9em;
+        --mdc-icon-size: 18px;
+      }
+      .banner ha-icon {
+        color: var(--error-color);
+      }
       :host([paged]) .full {
         padding: 8px 16px;
       }
@@ -308,6 +341,7 @@ export class LoxoneGateCard extends LitElement {
       }
     `,
     pagerStyles,
+    notesStyles,
     activityLogStyles,
     noTapZoom,
   ];

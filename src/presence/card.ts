@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { noTapZoom } from "../no-tap-zoom";
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
+import { ControlNotes, notesStyles } from "../notes/notes";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { domainOf, formatState, type ServiceCall } from "../control/model";
 import { GridSnapper } from "../grid";
@@ -52,9 +53,10 @@ export class LoxonePresenceCard extends LitElement {
   /** The choices for the overrun time are open. */
   private _overrun = false;
   readonly log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
+  private _notes = new ControlNotes(this, () => (this._config?.layout === "full" ? this._config.entity : undefined));
   private _grid = new GridSnapper(this);
   private _full = new FullCard(this);
-  private _pager = new Pager(this, { card: "ha-card.full", body: ".full-body", items: ".banner, .button, .panel, .since" });
+  private _pager = new Pager(this, { card: "ha-card.full", body: ".full-body", items: ".banner, .button, .panel, .since, .control-note" });
 
   constructor() {
     super();
@@ -208,6 +210,7 @@ export class LoxonePresenceCard extends LitElement {
               : nothing}
             ${view.overrun !== null ? this._renderOverrun(id, view.overrun, controls && view.canSetOverrun) : nothing}
           </div>
+          ${this._notes.template()}
         </div>
         ${this._pager.template()}
       </ha-card>
@@ -628,6 +631,7 @@ export class LoxonePresenceCard extends LitElement {
       }
     `,
     pagerStyles,
+    notesStyles,
     activityLogStyles,
     fullCardStyles,
     noTapZoom,

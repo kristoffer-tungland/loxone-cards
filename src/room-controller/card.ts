@@ -2,16 +2,18 @@ import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { noTapZoom } from "../no-tap-zoom";
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
+import { ControlNotes, notesStyles } from "../notes/notes";
 import { Dialog, dialogButton, dialogPageChanged, type DialogPage } from "../dialog/dialog";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import {
+  decimalSign,
   formatKw,
   formatMinutes,
   formatNumber,
   formatTime,
   formatUntil,
   formatWeekdayTime,
-  language,
+  hourUnit,
   localize,
   type StringKey,
 } from "../localize";
@@ -165,10 +167,11 @@ export class LoxoneRoomControllerCard extends LitElement {
   private _full = new FullCard(this);
 
   readonly log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
+  private _notes = new ControlNotes(this, () => (this._config?.layout === "full" ? this._config.entity : undefined));
   private _pager = new Pager(this, {
     card: "ha-card.full",
     body: ".full-body",
-    items: ".hero, .pills, .alert, .reason, .control, .section-title, .tile",
+    items: ".hero, .pills, .alert, .reason, .control, .section-title, .tile, .control-note",
     pinned: [".room"],
     heading: ".section-title",
   });
@@ -375,7 +378,7 @@ export class LoxoneRoomControllerCard extends LitElement {
     const { whole, decimal } = splitTemperature(value);
     return html`<span class=${cls}
       ><span class="whole">${whole}</span><span class="deg">°</span><span class="decimal"
-        >${language(this.hass) === "nb" ? "," : "."}${decimal}</span
+        >${decimalSign(this.hass)}${decimal}</span
       ></span
     >`;
   }
@@ -943,7 +946,7 @@ export class LoxoneRoomControllerCard extends LitElement {
   /** "Comfort temperature" → "Comfort", "Eco temperature" → "Eco", as the Loxone tiles name them. */
   private _shortMode(mode: string | null): string {
     const label = this._modeLabel(mode);
-    const short = label.replace(/[-\s]?temperat(ur|ure)$/i, "");
+    const short = label.replace(/[-\s]?(temperature?|teplota)$/i, "");
     return short || label;
   }
 
@@ -975,6 +978,7 @@ export class LoxoneRoomControllerCard extends LitElement {
           ${this._renderPills(view)}
           ${this._renderControl(view)}
           ${this._config!.show_insights ? this._renderConditions(view) : nothing}
+          ${this._notes.template()}
         </div>
         ${this._pager.template()}
       </ha-card>
@@ -1248,9 +1252,8 @@ export class LoxoneRoomControllerCard extends LitElement {
       tiles.push(tile(this._t("lx_time_to_target"), formatMinutes(this.hass, eta), { hint: this._temp(target), entity: view.entityId }));
     }
     if (trend !== null && Math.abs(trend) >= 0.05) {
-      const unit = language(this.hass) === "nb" ? "t" : "h";
       tiles.push(
-        tile(this._t("lx_trend"), `${trend > 0 ? "+" : "−"}${formatNumber(this.hass, Math.abs(trend), 1)} °C/${unit}`, {
+        tile(this._t("lx_trend"), `${trend > 0 ? "+" : "−"}${formatNumber(this.hass, Math.abs(trend), 1)} °C/${hourUnit(this.hass)}`, {
           entity: view.entityId,
         }),
       );
@@ -1285,6 +1288,7 @@ export class LoxoneRoomControllerCard extends LitElement {
 
   static styles = [
     pagerStyles,
+    notesStyles,
     activityLogStyles,
     fullCardStyles,
     css`

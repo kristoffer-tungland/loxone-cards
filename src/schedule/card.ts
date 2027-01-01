@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
+import { ControlNotes, notesStyles } from "../notes/notes";
 import { domainOf, formatState, type ServiceCall } from "../control/model";
 import { Dialog, dialogButton, dialogPageChanged, type DialogContent, type DialogPage } from "../dialog/dialog";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
@@ -91,9 +92,10 @@ export class LoxoneScheduleCard extends LitElement {
   private _failed = false;
   private _refreshTimer?: number;
   readonly log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
+  private _notes = new ControlNotes(this, () => (this._config?.layout === "full" ? this._config.entity : undefined));
   private _grid = new GridSnapper(this);
   private _full = new FullCard(this);
-  private _pager = new Pager(this, { card: "ha-card.full", body: ".full-body", items: ".today, .button, .panel, .error, .link" });
+  private _pager = new Pager(this, { card: "ha-card.full", body: ".full-body", items: ".today, .button, .panel, .error, .link, .control-note" });
   private _dialog = new Dialog(this, "schedule-pages", () => {
     this._page = null;
     this._removing = false;
@@ -451,6 +453,7 @@ export class LoxoneScheduleCard extends LitElement {
                 </button>`
               : nothing}
           </div>
+          ${this._notes.template()}
         </div>
         ${this._pager.template()}
       </ha-card>
@@ -981,6 +984,7 @@ export class LoxoneScheduleCard extends LitElement {
       }
     `,
     pagerStyles,
+    notesStyles,
     activityLogStyles,
     fullCardStyles,
     noTapZoom,
