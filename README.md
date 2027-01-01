@@ -85,7 +85,7 @@ For the Loxone Lighting Controller (PyLoxone `LightControllerV2`) and its circui
 - **Colors**, laid out as in the Loxone app: a press on the colour of a light circuit, or on the colour wheel beside the brightness for all circuits, opens a page with
   - **White** and **Colors**, with ready-made ones and your own, saved in the browser
   - **Sequence**: two to six colours that follow each other, with the time per colour. It starts when you press Start. A circuit with a sequence shows its colours as stripes.
-  - **Daylight**: when the white tone follows the day, from sunrise to sunset or between your own times. Start it on a circuit with white tones.
+  - **Daylight**: when the white tone follows the day, from sunrise to sunset or between your own times. Start it on a colour circuit, also an RGB or RGBW one.
 
   Sequences and daylight need PyLoxone 0.15.0 or newer and a Loxone lighting controller. Its warmest and coldest white can only be set in the Loxone app.
 

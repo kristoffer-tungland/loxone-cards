@@ -178,7 +178,8 @@ export function masterView(stateObj: HassEntityState, master: MasterColor): Ligh
     dimmable: true,
     color: {
       hs,
-      temp: master.picker !== "Rgb",
+      // Also with the picker "Rgb": such a light mixes its white tones from the colours.
+      temp: true,
       hsColor: color?.mode === "color" ? [color.hue, color.saturation] : null,
       rgb: null,
       kelvin: color?.mode === "white" ? color.kelvin : null,
@@ -225,12 +226,12 @@ export function sequenceKey(hass: HomeAssistant, controller: string, light: stri
   return circuit?.picker && circuit.picker !== "TunableWhite" ? key : null;
 }
 
-/** The white tone of this circuit can follow the daylight. */
+/** The white tone of this circuit can follow the daylight: every colour circuit, as in the Loxone app. */
 export function daylightKey(hass: HomeAssistant, controller: string, light: string): string | null {
   if (!hass.services?.loxone?.start_daylight) return null;
   const key = circuitKey(hass, controller, light);
   const circuit = circuitsOf(hass.states[controller]).find((item) => item.key === key);
-  return circuit?.picker && circuit.picker !== "Rgb" ? key : null;
+  return circuit?.picker ? key : null;
 }
 
 export interface Daylight {
@@ -241,11 +242,11 @@ export interface Daylight {
   until: number | null;
 }
 
-/** When the daylight of the controller runs; null when no circuit has white tones. */
+/** When the daylight of the controller runs; null when there is no colour circuit. */
 export function daylightConfig(hass: HomeAssistant, stateObj: HassEntityState): Daylight | null {
   const raw = stateObj.attributes.daylight_config as Record<string, unknown> | null | undefined;
   if (!raw || !hass.services?.loxone?.set_daylight_config) return null;
-  if (!hass.services.loxone.start_daylight || !circuitsOf(stateObj).some(({ picker }) => picker && picker !== "Rgb")) return null;
+  if (!hass.services.loxone.start_daylight || !circuitsOf(stateObj).some(({ picker }) => picker)) return null;
   const minutes = (value: unknown) => {
     const found = number(value, -1);
     return found < 0 ? null : Math.round(found) % 1440;
