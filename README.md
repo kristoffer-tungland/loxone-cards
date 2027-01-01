@@ -82,14 +82,14 @@ For the Loxone Lighting Controller (PyLoxone `LightControllerV2`) and its circui
 - **Presence detection** on or off, when the controller has it.
 - **Edit** opens all moods: drag to change the order (or arrow keys on the handle), edit, delete, and **New mood**, which saves the light as it is now. Editing a mood gives it another name and, if you want, the light as it is now. The sliders there control the light in the room, because PyLoxone does not tell what a mood holds.
 
-- **Colors**, laid out as in the Loxone app: a press on the colour of a light circuit, or on the colour wheel beside the brightness for all circuits, opens a page with
+- **Colors**, laid out as in the Loxone app: a press on the colour of a light circuit, or on the colour wheel beside the brightness for all circuits, opens a page. The light follows at once; the check mark keeps it, and the cross puts back what it had. The page has
   - **White** and **Colors**, with ready-made ones and your own, saved in the browser
-  - **Sequence**: two to six colours that follow each other, with the time per colour. It starts when you press Start. A circuit with a sequence shows its colours as stripes.
-  - **Daylight**: when the white tone follows the day, from sunrise to sunset or between your own times. Start it on a colour circuit, also an RGB or RGBW one.
+  - **Sequence**: two to six colours that follow each other, with the time per colour. It starts with your first change, or with the check mark. A circuit with a sequence shows its colours as stripes.
+  - **Daylight**: the white tone follows the day. It starts when you choose it on a colour circuit, also an RGB or RGBW one. **Edit the room's daylight** opens a page with the times, from sunrise to sunset or your own, and the warmest and coldest white. What you change there is for the whole room and saved at once; the cross does not undo it.
 
-  Sequences and daylight need PyLoxone 0.15.0 or newer and a Loxone lighting controller. Its warmest and coldest white can only be set in the Loxone app.
+  Sequences and daylight need PyLoxone 0.15.0 or newer and a Loxone lighting controller. The warmest and coldest white are shown when the Miniserver tells them. Changing them needs a version of PyLoxone that is not released yet; until then it is done in the Loxone app.
 
-<img src="docs/images/light-controller-colors.png" alt="The page for a colour: white, colors, sequence and daylight" width="860">
+<img src="docs/images/light-controller-colors.png" alt="The page for a colour with its cross and check mark: colors, sequence, daylight, and the page for the daylight of the room" width="860">
 
 The favourite colours are kept in the browser, not in Loxone, so another device has its own. They are the same ones as in PyLoxone-Ui.
 

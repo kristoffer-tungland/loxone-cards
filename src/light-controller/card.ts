@@ -7,7 +7,7 @@ import { ColorPage, colorOf, colorPageStyles } from "./color-page";
 import { circuitCall, circuitView, lightCircuitNames, lightCircuits } from "./circuits";
 import { MASTER, isListed, masterCall, masterColor, masterView, running, stripes } from "./colors";
 import { ControlNotes, notesStyles } from "../notes/notes";
-import { dialogPageChanged, type DialogPage } from "../dialog/dialog";
+import { dialogButton, dialogPageChanged, type DialogPage } from "../dialog/dialog";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { localize, type StringKey } from "../localize";
 import { GridSnapper } from "../grid";
@@ -94,6 +94,11 @@ export class LoxoneLightControllerCard extends LitElement {
     set: (id, data) => this._callCircuit("turn_on", data, id),
     call: (call) => this._send(call),
     started: () => this._touched(),
+    close: () => this._go(this._colorFrom),
+    turned: () => {
+      this.requestUpdate();
+      dialogPageChanged(this);
+    },
   });
   /** Where the page for a colour was opened. */
   private _colorFrom: "main" | "mood" = "main";
@@ -397,7 +402,7 @@ export class LoxoneLightControllerCard extends LitElement {
 
   private _renderPage(view: LightView, name: string) {
     const light = this._colors.light;
-    if (this._page === "colors" && light && this._colorView(light)) return this._renderColorsPage(light);
+    if (this._page === "colors" && light && this._colorView(light)) return this._renderColorsPage(light, name);
     if (this._canEdit && this._page === "edit") return this._renderEditPage(name);
     if (this._canEdit && this._page === "mood") return this._renderMoodPage(view, name);
     return this._config!.page === "individual" ? this._renderIndividual(view, name) : this._renderMain(view, name);
@@ -434,7 +439,11 @@ export class LoxoneLightControllerCard extends LitElement {
   /** In the dialog around the card. */
   dialogPage(): DialogPage | undefined {
     if (!this._config) return undefined;
-    if (this._page === "colors") return { title: this._t("lc_edit_color"), back: () => this._go(this._colorFrom) };
+    if (this._page === "colors") {
+      if (this._colors.inRoom) return { title: this._t("lc_daylight"), back: this._colors.back };
+      const apply = dialogButton("mdi:check", this._t("lc_apply"), this._colors.apply);
+      return { title: this._t("lc_edit_color"), back: this._colors.cancel, cancel: true, actions: apply };
+    }
     if (!this._canEdit || this._page === "main") return undefined;
     if (this._page === "edit") return { title: this._t("le_edit"), back: () => this._go("main") };
     return { title: this._t(this._editor.mood ? "le_edit_mood" : "le_new"), back: () => this._leave(this._moodFrom) };
@@ -458,14 +467,17 @@ export class LoxoneLightControllerCard extends LitElement {
   }
 
   /** The colour of one circuit, or of all. */
-  private _renderColorsPage(light: string) {
+  private _renderColorsPage(light: string, controller: string) {
+    const room = this._colors.inRoom;
+    const name = room ? controller : light === MASTER ? this._t("lc_master_color") : this._circuitName(light);
     return html`
       <div class="page-head">
-        ${this._back(() => this._go(this._colorFrom))}
+        ${room ? this._back(this._colors.back) : this._back(this._colors.cancel, "mdi:close", this._t("le_cancel"))}
         <div class="page-text">
-          <span class="page-title">${this._t("lc_edit_color")}</span>
-          <span class="page-value">${light === MASTER ? this._t("lc_master_color") : this._circuitName(light)}</span>
+          <span class="page-title">${this._t(room ? "lc_daylight" : "lc_edit_color")}</span>
+          <span class="page-value">${name}</span>
         </div>
+        ${room ? nothing : html`<button class="back apply" aria-label=${this._t("lc_apply")} title=${this._t("lc_apply")} @click=${this._colors.apply}><ha-icon icon="mdi:check"></ha-icon></button>`}
       </div>
       ${this._colors.template()}
     `;
@@ -961,6 +973,7 @@ export class LoxoneLightControllerCard extends LitElement {
     /* In a dialog, which has the name and the log button. */
     :host([in-dialog]) .room,
     :host([in-dialog]) .page-head > .back:first-child,
+    :host([in-dialog]) .page-head > .apply,
     :host([in-dialog]) .page-title,
     :host([in-dialog]) ha-card .log-button {
       display: none;

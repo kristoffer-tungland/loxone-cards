@@ -104,7 +104,7 @@ const SERVICES: HomeAssistant["services"] = {
       "daytimer_start_override", "daytimer_stop_override", "daytimer_activate", "daytimer_set_schedule", "event_websocket_command",
       "get_control_notes", "set_climate_controller_mode", "set_outdoor_temperature_limits",
       "gate_partially_open", "set_color", "set_color_sequence", "start_daylight", "set_daylight_config", "get_energy_flow",
-    ].map((action) => [action, {}]),
+    ].map((action) => [action, action === "set_daylight_config" ? { fields: { min_temp: {}, max_temp: {} } } : {}]),
   ),
 };
 
@@ -622,7 +622,7 @@ export class House {
           ...(kind === 2 ? { tw_min: 2700, tw_max: 6500, color: "hsv(268,70,40)", sequence: null } : {}),
         })),
         master_color: circuits.some(([, kind]) => kind === 2) ? { picker: "Lumitech", tw_min: 2700, tw_max: 6500, color: "hsv(268,70,40)", sequence: null } : null,
-        daylight_config: { mode: 0, from: 545, until: 930 },
+        daylight_config: { mode: 0, from: 545, until: 930, minTemp: 2700, maxTemp: 6500 },
       },
       { device_id: device, area_id: room, name: "Lighting controller" },
     );
@@ -1097,7 +1097,18 @@ export class House {
   private applyColor(id: string, service: string, data: Data): void {
     const { state, attributes: a } = this.states[id];
     if (service === "set_daylight_config") {
-      this.set(id, state, { daylight_config: { mode: data.mode === "sun" ? 0 : 1, from: data.from_minutes, until: data.until_minutes } });
+      const now = a.daylight_config as Data;
+      const sun = data.mode ? data.mode === "sun" : now.mode === 0;
+      this.set(id, state, {
+        daylight_config: {
+          mode: sun ? 0 : 1,
+          // The times of the sun are the Miniserver's own.
+          from: sun ? 545 : (data.from_minutes ?? now.from),
+          until: sun ? 930 : (data.until_minutes ?? now.until),
+          minTemp: data.min_temp ?? now.minTemp,
+          maxTemp: data.max_temp ?? now.maxTemp,
+        },
+      });
       return;
     }
     const all = a.circuits as Data[];
