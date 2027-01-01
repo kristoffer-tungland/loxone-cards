@@ -46,22 +46,13 @@ Remove a line when it is released here.
 
 ## How Loxone does it
 
-Do not guess how a control works. Beside the [structure file and command documentation](https://www.loxone.com/enen/kb/api/), the Miniserver's web interface contains the JavaScript of the Loxone app, which shows how states are read and which commands are really sent. The files need no login. Reading them sends nothing to the house.
+Do not guess how a control works. Read the [structure file and command documentation](https://www.loxone.com/enen/kb/api/) first. When it does not say, look it up in the JavaScript of the Miniserver's web interface, as described in the skill [loxone-app-lookup](.agents/skills/loxone-app-lookup/SKILL.md).
 
-```bash
-MS=http://<address of the Miniserver>   # ask for it; never write it in the repository
-DIR=$(mktemp -d)                        # outside the repository
-curl -s --compressed "$MS/" | grep -oE 'src="[^"]+\.js"' | cut -d'"' -f2 | sort -u |
-  while read -r f; do curl -s --compressed --create-dirs -o "$DIR/$f" "$MS/$f"; done
-```
+That code belongs to Loxone. **Only look things up in it:** never copy it, commit it or paste it in an issue. A command found there tells what to ask PyLoxone for; the cards still do not send it themselves.
 
-Where to look (firmware 17.3), searching for the name of a state or command as the code is minified:
+## Skills
 
-- `scripts/scripts5.js`: the command formats, such as `JALOUSIE:{` or `ALARM_CLOCK:{`
-- `scripts/AppHub.js`: how the states are read, `StateContainer`
-- `shared-app.js`: the screens, and when a command is sent
-
-The code belongs to Loxone. **Only look things up in it:** never copy it, commit it or paste it in an issue. A command found there tells what to ask PyLoxone for; the cards still do not send it themselves.
+Instructions for one kind of task are in `.agents/skills/<name>/SKILL.md`, for every AI tool. Claude Code looks in `.claude/skills`, where each skill has a short file that points to the real one. Keep the `name` and `description` the same in both, and change the rest only in `.agents/skills`.
 
 ## Working on PyLoxone itself
 
