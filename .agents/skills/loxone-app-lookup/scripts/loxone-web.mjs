@@ -36,10 +36,13 @@ function outsideRepository(dir) {
 
 async function get(url, tries = 4) {
   const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-  // The Miniserver refuses when it is asked too much at once: wait, then ask again.
+  // The Miniserver refuses everything for about a minute after a file that does
+  // not exist, or too many at once. It says for how long: do not ask before.
   if (response.status === 429 && tries > 1) {
     await response.arrayBuffer();
-    await new Promise((done) => setTimeout(done, (5 - tries) * 2000));
+    const seconds = Math.min(Number(response.headers.get("retry-after")) || 60, 120) + 1;
+    console.error(`The Miniserver asks to wait ${seconds} s.`);
+    await new Promise((done) => setTimeout(done, seconds * 1000));
     return get(url, tries - 1);
   }
   return { ok: response.ok, status: response.status, url: response.url, text: await response.text() };
