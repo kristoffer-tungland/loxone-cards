@@ -27,7 +27,7 @@ describe("hasActivityLog", () => {
     expect(hasActivityLog(hass(), undefined)).toBe(false);
   });
 
-  it("leaves out the controls the Miniserver keeps no log for", () => {
+  it("leaves out the controls without a log that can be fetched", () => {
     const of = (device_type: string) => ({
       ...hass(),
       states: { [ID]: { entity_id: ID, state: "on", attributes: { device_type } } },

@@ -37,7 +37,7 @@ export interface LoadManagerCardConfig extends LovelaceCardConfig {
   /** `list` (default): every load; `chips`: only those running, as chips. */
   loads?: "list" | "chips";
   shorten_names?: boolean;
-  /** Accepted for existing dashboards. The Miniserver keeps no log for this control, so there is no button. */
+  /** Accepted for existing dashboards. PyLoxone cannot fetch a log for this control, so there is no button. */
   activity_log?: boolean;
   /** Small layouts: what a tap opens (default: the full card in a dialog). */
   opens?: Opens;

@@ -53,7 +53,7 @@ export interface ScheduleCardConfig extends LovelaceCardConfig {
   layout?: "full" | "tile" | "row";
   /** Full layout: the buttons for activation and the timer (default). */
   controls?: boolean;
-  /** Accepted for existing dashboards. The Miniserver keeps no log for this control, so there is no button. */
+  /** Accepted for existing dashboards. PyLoxone cannot fetch a log for this control, so there is no button. */
   activity_log?: boolean;
   /** Small layouts: what a tap opens (default: the full card in a dialog). */
   opens?: Opens;

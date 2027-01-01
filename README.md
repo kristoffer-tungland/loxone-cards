@@ -571,7 +571,7 @@ What changed, when and by whom, as in the Loxone app. The clock button is on the
 
 - The Miniserver keeps the log and writes its texts, so they are in the Miniserver's language. It is fetched each time you open it.
 - Needs PyLoxone 0.15.0 or newer and a Loxone entity; otherwise the button is left out.
-- The Miniserver keeps no log for presence detectors, schedule blocks and the load manager, so their cards have no button.
+- The cards for presence, schedules and the load manager have no button: the Miniserver keeps no such log for schedules and the load manager, and PyLoxone cannot read that of a presence detector yet.
 - **The log contains user names.** `activity_log: false` removes the button, for example on a wall tablet. It hides the log on that card only; it is no access control.
 - The control card opens the log with a tap, a hold or a button of your own, set in YAML:
 

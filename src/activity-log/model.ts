@@ -23,10 +23,10 @@ export interface LogDay {
 }
 
 /**
- * Controls the Miniserver gives no log for: without `hasHistory` in the
- * structure file, asking ends in an error or no answer at all (tried on a
- * Miniserver with 17.3). PyLoxone does not pass `hasHistory` on, so they are
- * known by their `device_type`.
+ * Controls whose log cannot be fetched, as they have no `hasHistory` in the
+ * structure file (seen on a Miniserver with 17.3). PyLoxone does not pass that
+ * on, so they are known by their `device_type`. A presence detector has a log
+ * of another kind, in a `Tracker` sub-control that PyLoxone does not read yet.
  */
 const WITHOUT_LOG = ["presence", "Daytimer", "LoadManager"];
 
