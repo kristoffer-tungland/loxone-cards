@@ -90,7 +90,10 @@ export function holdCall(id: string, to: Hold, end: Date, now = new Date()): Ser
   return seconds > 0 ? hold(id, to, seconds) : null;
 }
 
-/** Off for a moment only: there is no command of its own, and the next movement starts presence again. */
+/**
+ * Off for a moment only: there is no command of its own, and the next movement
+ * starts presence again. In a deactivation the moment takes the place of its end.
+ */
 export const endCall = (id: string): ServiceCall => hold(id, "off", 1);
 
 export const overrunCall = (id: string, seconds: number): ServiceCall => ({

@@ -21,6 +21,7 @@ import type { HomeAssistant, LovelaceCardConfig } from "../types";
 import {
   LIGHT_CONTROLLER_MODEL,
   buildLightView,
+  moodText,
   findCircuits,
   hasFullPage,
   kelvinToRgb,
@@ -268,7 +269,8 @@ export class LoxoneLightControllerCard extends LitElement {
     const brightness = this._drag[view.entityId] ?? view.brightness;
     const pct = withBrightness && view.on && brightness !== null ? `${brightness} %` : null;
     // A controller shows its mood, with the master brightness when on.
-    if (view.mood) return pct ? `${view.mood} · ${pct}` : view.mood;
+    const mood = moodText(view, this._t("lc_manual"));
+    if (mood) return pct ? `${mood} · ${pct}` : mood;
     if (!view.on) return this._t("lc_off");
     return pct ?? this._t("lc_on");
   }
@@ -534,12 +536,12 @@ export class LoxoneLightControllerCard extends LitElement {
     const several = (own?.filter((mood) => mood.active).length ?? 0) > 1;
     const moods: Array<{ name: string; active: boolean; mood?: Mood }> = own
       ? (canEdit ? (this._editor.moods ?? own) : own).map((mood) => ({ name: mood.name, active: mood.active, mood }))
-      : view.moods.map((name) => ({ name, active: name === view.mood }));
+      : view.moods.map((name) => ({ name, active: view.active.includes(name) }));
     const tiles = (this._allMoods ? moods : fewMoods(moods, ({ active }) => active)).map(({ name, active, mood }) =>
       this._renderMood(view, name, active, mood, several),
     );
     return html`<div class="section-head">
-        <span class="section-title">${this._t("lc_moods")}</span>
+        <span class="section-title">${this._t("lc_moods")}${view.manual ? ` · ${this._t("lc_manual")}` : nothing}</span>
         ${saved ? this._renderSaved(saved) : nothing}
         ${canEdit
           ? html`<button class="more" aria-label=${this._t("le_edit")} @click=${() => this._leave("edit")}>
@@ -641,7 +643,7 @@ export class LoxoneLightControllerCard extends LitElement {
       </div>
       ${this._renderCircuits(
         view,
-        view.mood ? html`<div class="section-sub">${localize(this.hass, "lc_circuits_mood", { mood: view.mood })}</div>` : nothing,
+        view.active.length ? html`<div class="section-sub">${localize(this.hass, "lc_circuits_mood", { mood: view.active.join(" + ") })}</div>` : nothing,
         save,
       )}
     `;
@@ -796,7 +798,7 @@ export class LoxoneLightControllerCard extends LitElement {
 
   private _renderMoodPopover(view: LightView) {
     if (!view.moods.length) return nothing;
-    return renderMoodMenu(this._t("lc_moods"), view.moods, view.mood, (mood) => this._selectMood(view, mood));
+    return renderMoodMenu(this._t("lc_moods"), view.moods, view.active, (mood) => this._selectMood(view, mood));
   }
 
   static styles = [

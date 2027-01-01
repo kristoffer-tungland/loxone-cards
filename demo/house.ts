@@ -1156,7 +1156,7 @@ export class House {
     if (service === "add_mood") active = [...active.filter((item) => item !== 778), key];
     if (service === "remove_mood") active = active.filter((item) => item !== key);
     const only = active.length === 1 ? (moods.find((item) => item.id === active[0])?.name ?? null) : null;
-    this.set(id, state, { moods, active_moods: active, effect_list: moods.map(({ name }) => name), effect: only, selected_scene: only });
+    this.set(id, state, { moods, active_moods: active, effect_list: moods.map(({ name }) => name), effect: only, selected_scene: only, selected_scenes: moods.filter((item) => active.includes(item.id)).map(({ name }) => name) });
   }
 
   private applyLight(id: string, service: string, data: Data): void {
@@ -1180,7 +1180,7 @@ export class House {
       const on = mood !== "Off";
       const level = pct ?? (data.effect || state !== "on" ? (MOOD_LEVEL[mood] ?? 100) : Math.round(Number(a.brightness ?? 255) / 2.55));
       const key = (a.moods as Array<{ id: number; name: string }>).find((item) => item.name === mood)?.id;
-      this.set(id, on ? "on" : "off", { effect: on ? mood : null, selected_scene: mood, brightness: on ? Math.round(level * 2.55) : null, active_moods: key === undefined ? [] : [key] });
+      this.set(id, on ? "on" : "off", { effect: on ? mood : null, selected_scene: mood, brightness: on ? Math.round(level * 2.55) : null, active_moods: key === undefined ? [] : [key], selected_scenes: [mood] });
       const saved = data.effect ? this.saved[id]?.[key!] : undefined;
       if (saved) {
         for (const [circuit, value, attributes] of saved) this.set(circuit, value, attributes);
@@ -1220,6 +1220,7 @@ export class House {
           effect: null,
           selected_scene: mood,
           active_moods: members.length ? [] : [778],
+          selected_scenes: members.length ? [] : [mood],
           brightness: members.length ? Math.max(...levels) : null,
         });
       }

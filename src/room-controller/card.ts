@@ -101,6 +101,19 @@ const REASON_KEYS: Record<string, StringKey> = {
   [OVERRIDE_REASON.heatingForbidden]: "reason_heating_forbidden",
   [OVERRIDE_REASON.noCooling]: "reason_no_cooling",
   [OVERRIDE_REASON.noHeating]: "reason_no_heating",
+  [OVERRIDE_REASON.locked]: "bl_locked",
+  [OVERRIDE_REASON.lowRequest]: "hv_little_demand",
+  [OVERRIDE_REASON.otherMode]: "reason_other_mode",
+  [OVERRIDE_REASON.offline]: "reason_offline",
+  [OVERRIDE_REASON.otherThanCentral]: "reason_other_than_central",
+  [OVERRIDE_REASON.airInactive]: "reason_air_inactive",
+  [OVERRIDE_REASON.acCentral]: "reason_ac_central",
+  [OVERRIDE_REASON.acUnit]: "reason_ac_unit",
+  [OVERRIDE_REASON.tooWarm]: "hv_too_warm",
+  [OVERRIDE_REASON.tooCold]: "hv_too_cold",
+  [OVERRIDE_REASON.heatingDisabled]: "hv_heating_disabled",
+  [OVERRIDE_REASON.coolingDisabled]: "hv_cooling_disabled",
+  [OVERRIDE_REASON.acSilent]: "reason_ac_silent",
 };
 
 /** Colour of a timer mode on the day bar, by its position in the controller's list. */
