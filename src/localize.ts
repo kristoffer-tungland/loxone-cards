@@ -1,7 +1,9 @@
 import { cs } from "./translations/cs";
+import { da } from "./translations/da";
 import { de } from "./translations/de";
 import { en, type StringKey, type Translation } from "./translations/en";
 import { nb } from "./translations/nb";
+import { sv } from "./translations/sv";
 import type { HomeAssistant } from "./types";
 
 export type { StringKey } from "./translations/en";
@@ -21,6 +23,8 @@ const LANGUAGES = {
   nb: { texts: nb, numbers: "nb-NO", dates: "nb-NO", hour: "t", minute: "min" },
   de: { texts: de, numbers: "de-DE", dates: "de-DE", hour: "Std", minute: "Min" },
   cs: { texts: cs, numbers: "cs-CZ", dates: "cs-CZ", hour: "h", minute: "min" },
+  sv: { texts: sv, numbers: "sv-SE", dates: "sv-SE", hour: "h", minute: "min" },
+  da: { texts: da, numbers: "da-DK", dates: "da-DK", hour: "t", minute: "min" },
 } satisfies Record<string, Language>;
 
 export type LanguageCode = keyof typeof LANGUAGES;

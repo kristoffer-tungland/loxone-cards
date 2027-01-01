@@ -21,7 +21,7 @@ Issues, comments and pull requests in other people's repositories are public: sh
 2. **Hide what the installed PyLoxone cannot do.** Check `hass.services.loxone?.<action>` and the attribute, and hide only the part that needs it. Never fall back to a raw command.
 3. **One entity per Loxone control.** Read the main entity's attributes first. Do not ask PyLoxone for an extra entity when an attribute (a value) or an action (a function) will do. A value that needs its own history can be an exception, for JoDehli to decide.
 4. **Data from the Miniserver, through PyLoxone, where it is available.** Do not calculate or make the user configure what PyLoxone can give, such as the energy flow from `loxone.get_energy_flow`. Other entities may still be chosen in the options.
-5. **Every text in English, Norwegian, German and Czech**, in `src/translations`, with the keys in the same order in every file. Take German and Czech from PyLoxone-Ui ([de](https://github.com/JoDehli/PyLoxone-Ui/blob/main/src/translations/de.json), [cs](https://github.com/JoDehli/PyLoxone-Ui/blob/main/src/translations/cs.json)) where it has the text, and else use its terms, which are those of the Loxone app. German says "du", Czech "vy". Code, comments, docs and commits are in English. More languages: see below.
+5. **Every text in English, Norwegian, German, Czech, Swedish and Danish**, in `src/translations`, with the keys in the same order in every file. Take German and Czech from PyLoxone-Ui ([de](https://github.com/JoDehli/PyLoxone-Ui/blob/main/src/translations/de.json), [cs](https://github.com/JoDehli/PyLoxone-Ui/blob/main/src/translations/cs.json)) where it has the text, and else use its terms, which are those of the Loxone app. German, Swedish and Danish say "du", Czech "vy". Swedish and Danish have no texts from Loxone: use the words that are already in `sv.ts` and `da.ts`. Code, comments, docs and commits are in English. More languages: see below.
 6. **Existing dashboards keep working.** Card types (`custom:loxone-…-card`) and options keep their names; new options are optional.
 7. **No private data** in code, tests, demo, screenshots or issues: no real `LoxAPP3.json`, addresses, serial numbers, tokens or names from a home.
 8. **A real house may be connected.** Do not send commands to a Miniserver unless the person asked for that very action.
@@ -52,7 +52,7 @@ Those files belong to Loxone. **Only look things up in them:** never copy them, 
 
 ## More languages
 
-Any language can be added. Do it when someone asks for it or can proofread it, as every new text must then be written in that language too. Swedish and Danish are next in line ([#8](https://github.com/kristoffer-tungland/pyloxone-cards/issues/8)).
+Any language can be added. Do it when someone asks for it or can proofread it, as every new text must then be written in that language too. Swedish and Danish still wait for a reader who speaks them ([#8](https://github.com/kristoffer-tungland/pyloxone-cards/issues/8)).
 
 - Translate the texts in `src/translations/en.ts` yourself, and look up Loxone's own terms in that language with the skill [loxone-app-lookup](.agents/skills/loxone-app-lookup/SKILL.md), section "A new language". The app has 23 languages, but not Swedish, Danish or Finnish: there, a reader who knows Loxone matters all the more. Many texts are our own, such as those of the editors, and are not in the app.
 - Never copy Loxone's language files into the repository, and do not fetch them from the Miniserver in the cards.
