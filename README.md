@@ -83,7 +83,7 @@ For the Loxone Lighting Controller (PyLoxone `LightControllerV2`) and its circui
 | ![Light Controller full layout](docs/images/light-controller-full.png) | ![All moods with their tools](docs/images/light-controller-edit-moods.png) | ![One mood with its name and the light circuits](docs/images/light-controller-edit-mood.png) |
 
 - The switch, and the **master brightness** beside it: drag in the field, or press the small or big sun for steps of 5 %.
-- The **moods** as tiles, the active one lit. **+** mixes a mood into the active ones, **−** takes it out. With more than four, the first four are in view and **See all** shows the rest; an active mood from behind it takes the fourth place.
+- The **moods** as tiles, the active one lit. **+** mixes a mood into the active ones, **−** takes it out. With several on at once, their names stand together ("Evening + Dinner"), and "Manual" when the lights were set by hand and are in no mood. With more than four, the first four are in view and **See all** shows the rest; an active mood from behind it takes the fourth place.
 - Every **light circuit** of the controller: name, brightness and slider, or a switch. RGBW circuits (such as an LED strip) have a colour button; it opens one circle that is either a colour wheel or a white circle (cold to warm), with a button to switch between them. The circuits are the controller's other Loxone lights on the same device. PyLoxone leaves those lights disabled unless you choose to enable them; with PyLoxone 0.15.0 or newer the card shows and controls the disabled ones too.
 - **Presence detection** on or off, when the controller has it.
 - **Edit** opens all moods: drag to change the order (or arrow keys on the handle), edit, delete, and **New mood**, which saves the light as it is now. Editing a mood gives it another name and, if you want, the light as it is now. The sliders there control the light in the room, because PyLoxone does not tell what a mood holds.
@@ -213,7 +213,8 @@ name:
 
 For the Loxone HVAC Controller (`ClimateController` and `ClimateControllerUS`), which gives the rooms heating or cooling:
 
-- **What it does and why:** heating or cooling active, or what stops it, such as "Too cold outside for cooling".
+- **What it does and why:** heating or cooling active, or what stops it, such as "Too cold outside for cooling", what a switch between heating and cooling waits for, and the service mode.
+- The **fan** and the **emergency heating** while they run, and until when. They can only be started and ended in the Loxone app.
 - The **outdoor temperature** beside the zone it is in: heating, cooling, both or neither allowed. **Edit limits** opens the zones, where a limit can be changed.
 - The **demand** of the rooms for cooling and heating, with a mark where the system starts.
 - **See all rooms** lists the rooms by what they need, each with its temperature, mode and − / +. Tap one for its room controller.
@@ -319,9 +320,10 @@ activity_log: true  # optional, false removes the button
 For Loxone's presence block (`PresenceDetector`), as in the Loxone app: whether someone is in the room, and since when.
 
 - **Deactivate until** keeps presence off until a time of your choice, and **Activate until** keeps it on.
-- **End presence** ends it now. The next movement starts it again.
+- **End presence** ends it now. The next movement starts it again. While presence is deactivated, **End deactivation** ends that early.
 - **Stays on after movement** shows Loxone's overrun time; a tap offers other times. This, whether the block is locked and why, and the exact start of the presence need PyLoxone 0.18.0 or newer. Without them the time is that of the last change Home Assistant has seen, which starts again when Home Assistant restarts.
 - **Deactivated until** and **Active until** show when it ends, also with PyLoxone 0.18.0 or newer.
+- The buttons need PyLoxone 0.18.0 or newer. With an older one the card only shows the presence.
 - Presence, occupancy and motion sensors of other integrations work too, without the buttons.
 
 ```yaml

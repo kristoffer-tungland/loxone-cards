@@ -14,13 +14,14 @@ import { GridSnapper } from "../grid";
 import { composeName, type NameConfig } from "../name";
 import { Pager, pagerStyles } from "../pager";
 import { iconStyles } from "../icon-size";
-import { tileTextStyles } from "../tile-text";
+import { narrowTileStyles, tileTextStyles } from "../tile-text";
 import { entityIcon } from "../loxone-icon";
 import { RowSize, TapHold, rowSizeStyles } from "../row-size";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 import {
   LIGHT_CONTROLLER_MODEL,
   buildLightView,
+  moodText,
   findCircuits,
   hasFullPage,
   kelvinToRgb,
@@ -116,7 +117,7 @@ export class LoxoneLightControllerCard extends LitElement {
     card: "ha-card.full",
     body: ".full-body",
     items: ".mood-tile, .mood-all, .edit-tile, .edit-option, .section-head, .section-sub, .circuit-row, .presence, .control-note, .cx-block, .cx-tile, .cx-tiles + .cx-hint",
-    pinned: [".edit-field", ".room", ".light-bar", ".cx-tabs"],
+    pinned: [".edit-field", ".room", ".no-contact", ".light-bar", ".cx-tabs"],
     heading: ".section-head, .section-sub",
   });
 
@@ -263,10 +264,13 @@ export class LoxoneLightControllerCard extends LitElement {
 
   /** Mood, or on / off with the brightness for a circuit. */
   private _status(view: LightView, withBrightness = true): string {
+    // Without contact, "Off" would be a guess.
+    if (!view.available) return this._t("lo_unavailable");
     const brightness = this._drag[view.entityId] ?? view.brightness;
     const pct = withBrightness && view.on && brightness !== null ? `${brightness} %` : null;
     // A controller shows its mood, with the master brightness when on.
-    if (view.mood) return pct ? `${view.mood} · ${pct}` : view.mood;
+    const mood = moodText(view, this._t("lc_manual"));
+    if (mood) return pct ? `${mood} · ${pct}` : mood;
     if (!view.on) return this._t("lc_off");
     return pct ?? this._t("lc_on");
   }
@@ -288,7 +292,7 @@ export class LoxoneLightControllerCard extends LitElement {
       // Row: text, then slider, switch to its right, and the mood button last.
       return html`
         <ha-card
-          class="row ${view.on ? "on" : ""}"
+          class="row ${view.on ? "on" : ""} ${view.available ? "" : "unavailable"}"
           @pointerdown=${() => this._press.down(this._rowSize.isButton ? () => this._openFull(view.entityId, name) : undefined)}
           @pointerup=${this._press.cancel}
           @pointercancel=${this._press.cancel}
@@ -314,7 +318,7 @@ export class LoxoneLightControllerCard extends LitElement {
     // Tile: the mood button next to the mood; at the bottom the slider fills
     // the space left of a right-aligned switch (or the whole width alone).
     return html`
-      <ha-card class="tile ${view.on ? "on" : ""}" @click=${() => this._openFull(view.entityId, name)}>
+      <ha-card class="tile ${view.on ? "on" : ""} ${view.available ? "" : "unavailable"}" @click=${() => this._openFull(view.entityId, name)}>
         <div class="head">${icon}<span class="name">${name}</span></div>
         <div class="mood-line">
           <span class="status">${this._status(view)}</span>
@@ -516,6 +520,7 @@ export class LoxoneLightControllerCard extends LitElement {
         </button>
         ${view.dimmable ? this._renderMaster(view) : nothing} ${this._renderColorOpen(view)}
       </div>
+      ${view.available ? nothing : html`<div class="no-contact" role="status">${this._t("lo_unavailable")}</div>`}
       ${this._renderMoods(view)} ${this._renderCircuits(view)}
       ${this._renderPresence(view)}
       ${this._notes.template()}
@@ -531,12 +536,12 @@ export class LoxoneLightControllerCard extends LitElement {
     const several = (own?.filter((mood) => mood.active).length ?? 0) > 1;
     const moods: Array<{ name: string; active: boolean; mood?: Mood }> = own
       ? (canEdit ? (this._editor.moods ?? own) : own).map((mood) => ({ name: mood.name, active: mood.active, mood }))
-      : view.moods.map((name) => ({ name, active: name === view.mood }));
+      : view.moods.map((name) => ({ name, active: view.active.includes(name) }));
     const tiles = (this._allMoods ? moods : fewMoods(moods, ({ active }) => active)).map(({ name, active, mood }) =>
       this._renderMood(view, name, active, mood, several),
     );
     return html`<div class="section-head">
-        <span class="section-title">${this._t("lc_moods")}</span>
+        <span class="section-title">${this._t("lc_moods")}${view.manual ? ` · ${this._t("lc_manual")}` : nothing}</span>
         ${saved ? this._renderSaved(saved) : nothing}
         ${canEdit
           ? html`<button class="more" aria-label=${this._t("le_edit")} @click=${() => this._leave("edit")}>
@@ -631,14 +636,14 @@ export class LoxoneLightControllerCard extends LitElement {
         ${this.back ? this._back(this.back) : nothing}
         <div class="page-text">
           <span class="page-title">${name}</span>
-          <span class="page-value">${!on ? this._t("lc_off") : value !== null ? `${value} %` : this._t("lc_on")}</span>
+          <span class="page-value">${!view.available ? this._t("lo_unavailable") : !on ? this._t("lc_off") : value !== null ? `${value} %` : this._t("lc_on")}</span>
         </div>
         ${view.dimmable ? this._renderMasterSlider(view) : nothing}
         ${this.log.button(name)}
       </div>
       ${this._renderCircuits(
         view,
-        view.mood ? html`<div class="section-sub">${localize(this.hass, "lc_circuits_mood", { mood: view.mood })}</div>` : nothing,
+        view.active.length ? html`<div class="section-sub">${localize(this.hass, "lc_circuits_mood", { mood: view.active.join(" + ") })}</div>` : nothing,
         save,
       )}
     `;
@@ -693,7 +698,7 @@ export class LoxoneLightControllerCard extends LitElement {
       ${sun(-1)}
       <div class="master-value">
         ${this._renderMasterSlider(view)}
-        <span>${on && value !== null ? `${value} %` : this._t("lc_off")}</span>
+        <span>${!view.available ? "–" : on && value !== null ? `${value} %` : this._t("lc_off")}</span>
       </div>
       ${sun(1)}
     </div>`;
@@ -793,7 +798,7 @@ export class LoxoneLightControllerCard extends LitElement {
 
   private _renderMoodPopover(view: LightView) {
     if (!view.moods.length) return nothing;
-    return renderMoodMenu(this._t("lc_moods"), view.moods, view.mood, (mood) => this._selectMood(view, mood));
+    return renderMoodMenu(this._t("lc_moods"), view.moods, view.active, (mood) => this._selectMood(view, mood));
   }
 
   static styles = [
@@ -857,6 +862,17 @@ export class LoxoneLightControllerCard extends LitElement {
       overflow: hidden;
       text-overflow: ellipsis;
       min-width: 0;
+    }
+
+    .unavailable .icon,
+    .unavailable .status {
+      opacity: 0.5;
+    }
+    .no-contact {
+      margin-top: 12px;
+      text-align: center;
+      font-weight: 600;
+      color: var(--secondary-text-color);
     }
 
     /* Tile: 6 columns x 2 rows. */
@@ -1448,6 +1464,7 @@ export class LoxoneLightControllerCard extends LitElement {
         display: none;
       }
     `,
+    narrowTileStyles,
     noTapZoom,
   ];
 }

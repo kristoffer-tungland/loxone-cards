@@ -709,6 +709,9 @@ export const PLAYGROUNDS: Playground[] = [
       { label: "Too warm to heat", run: (house) => house.setHvac({ outdoor_temperature: 19.5 }) },
       { label: "Timer mode", run: (house) => house.setHvac({ mode_timer_until: new Date(Date.now() + 7_200_000).toISOString() }) },
       { label: "No timer", run: (house) => house.setHvac({ mode_timer_until: null }) },
+      { label: "Fan and emergency heating", run: (house) => house.setHvac({ fan: true, fan_timer_until: new Date(Date.now() + 3_600_000).toISOString(), emergency_heating: true, emergency_heating_timer_until: "unlimited" }) },
+      { label: "Service mode", run: (house) => house.setHvac({ service_mode: "standby" }) },
+      { label: "All automatic", run: (house) => house.setHvac({ fan: false, fan_timer_until: null, emergency_heating: false, emergency_heating_timer_until: null, service_mode: "off" }) },
     ],
   },
 ];

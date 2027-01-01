@@ -70,6 +70,9 @@ export interface HvacDemand {
   blocked: boolean;
 }
 
+/** When something that was started for some time ends; "unlimited" until it is turned off. */
+export type HvacEnd = Date | "unlimited" | null;
+
 export interface HvacView {
   available: boolean;
   /** Null until the Miniserver has told. */
@@ -89,7 +92,10 @@ export interface HvacView {
   cooling: HvacDemand;
   threshold: number | null;
   /** A mode set for some time: until then, or without an end. */
-  timer: Date | "unlimited" | null;
+  timer: HvacEnd;
+  /** The fan and the emergency heating while they run, with an end when they were started for some time. */
+  fan: { until: HvacEnd } | null;
+  emergency: { until: HvacEnd } | null;
   rooms: number;
   byLogic: { mode: boolean; limits: Record<HvacLimit, boolean> };
   canSetMode: boolean;
@@ -132,9 +138,7 @@ export function hvacView(hass: HomeAssistant, stateObj: HassEntityState): HvacVi
     mode: logic.includes("operating_mode"),
     limits: { maximum_heating: logic.includes(LIMITS.maximum_heating), minimum_cooling: logic.includes(LIMITS.minimum_cooling) },
   };
-  const until = a.mode_timer_until;
-  const end = typeof until === "string" ? Date.parse(until) : Number.NaN;
-  const timer = until === "unlimited" ? until : Number.isFinite(end) ? new Date(end) : null;
+  const timer = endOf(a.mode_timer_until);
   const services = available ? hass.services?.loxone : undefined;
   const canSetLimit = (field: HvacLimit, value: number | null) =>
     Boolean(services?.set_outdoor_temperature_limits) && value !== null && !byLogic.limits[field];
@@ -146,7 +150,10 @@ export function hvacView(hass: HomeAssistant, stateObj: HassEntityState): HvacVi
     modes: MODES.filter(({ needs }) => !needs || can(needs)).map((item) => item.mode),
     isHeating,
     isCooling,
-    hint: hint({ mode, isHeating, isCooling, tooWarm, tooCold, noHeatDemand, noCoolDemand }),
+    hint:
+      serviceHint(a.service_mode) ??
+      switchHint(mode, isHeating, isCooling, has) ??
+      hint({ mode, isHeating, isCooling, tooWarm, tooCold, noHeatDemand, noCoolDemand }),
     outdoor,
     outdoorMode:
       modeOutdoor === "average_past_48h" || modeOutdoor === "expected_average_48h" || modeOutdoor === "current" ? modeOutdoor : null,
@@ -172,12 +179,57 @@ export function hvacView(hass: HomeAssistant, stateObj: HassEntityState): HvacVi
     },
     threshold: can(CAN.threshold) ? threshold : null,
     timer,
+    fan: running(a.fan, a.fan_timer_until),
+    emergency: running(a.emergency_heating, a.emergency_heating_timer_until),
     rooms: Array.isArray(a.room_controllers) ? a.room_controllers.length : 0,
     byLogic,
     // A timer can only be ended in the Loxone app: PyLoxone has no action for it.
     canSetMode: Boolean(services?.set_climate_controller_mode) && mode !== null && !timer && !byLogic.mode,
     canSetLimit: { maximum_heating: canSetLimit("maximum_heating", maximum), minimum_cooling: canSetLimit("minimum_cooling", minimum) },
   };
+}
+
+function endOf(until: unknown): HvacEnd {
+  const end = typeof until === "string" ? Date.parse(until) : Number.NaN;
+  return until === "unlimited" ? until : Number.isFinite(end) ? new Date(end) : null;
+}
+
+function running(on: unknown, timer: unknown): { until: HvacEnd } | null {
+  const until = endOf(timer);
+  return on === true || until ? { until } : null;
+}
+
+const SERVICE: Record<string, StringKey> = {
+  standby: "hv_service_standby",
+  heating: "hv_service_heating",
+  cooling: "hv_service_cooling",
+  fan: "hv_service_fan",
+};
+
+/** In service mode nothing else decides. */
+function serviceHint(mode: unknown): HvacView["hint"] {
+  const what = typeof mode === "string" && Object.hasOwn(SERVICE, mode) ? SERVICE[mode] : undefined;
+  return what ? { what: [what] } : null;
+}
+
+/** On its way from heating to cooling or back, and what it waits for. */
+function switchHint(mode: HvacMode | null, isHeating: boolean, isCooling: boolean, has: (...names: string[]) => boolean): HvacView["hint"] {
+  if (!mode || mode === "off") return null;
+  const why: StringKey | undefined = has("reversing_valve_delay")
+    ? "hv_wait_valve"
+    : has("fan_overrun_delay")
+      ? "hv_wait_fan"
+      : has("minimum_off_time_delay")
+        ? "hv_wait_off"
+        : undefined;
+  const to: StringKey | undefined = has("switching_to_cooling") ? "hv_to_cooling" : has("switching_to_heating") ? "hv_to_heating" : undefined;
+  if (!why && !to) return null;
+  const what: StringKey[] = [];
+  if (isHeating) what.push("hv_heating_active");
+  if (isCooling) what.push("hv_cooling_active");
+  if (to) what.push(to);
+  if (!what.length) what.push("hv_switching");
+  return { what, ...(why ? { why } : {}) };
 }
 
 function zonesOf(outdoor: number | null, maximum: number | null, minimum: number | null): HvacZone[] {

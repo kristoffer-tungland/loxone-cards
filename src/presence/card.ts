@@ -11,7 +11,7 @@ import { composeName, type NameConfig } from "../name";
 import { Pager, pagerStyles } from "../pager";
 import { defaultEnd, toLocalInput, tomorrowAt } from "../room-controller/model";
 import { iconStyles } from "../icon-size";
-import { tileTextStyles } from "../tile-text";
+import { narrowTileStyles, tileTextStyles } from "../tile-text";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import { presenceIconStyles, renderPresenceIcon } from "./icon";
@@ -143,7 +143,7 @@ export class LoxonePresenceCard extends LitElement {
   private _send(id: string): void {
     const draft = this._draft!;
     // An emptied field has no valid date.
-    const call = holdCall(this.hass!, id, draft.hold, new Date(draft.end));
+    const call = holdCall(id, draft.hold, new Date(draft.end));
     this._draft = call ? null : { ...draft, invalid: true };
     if (call) this._call(call);
   }
@@ -255,9 +255,9 @@ export class LoxonePresenceCard extends LitElement {
   private _renderControls(id: string, view: PresenceView) {
     return html`
       ${view.active ? nothing : this._renderUntil(id, "on")} ${this._renderUntil(id, "off")}
-      ${view.active
-        ? html`<button class="button" @click=${() => this._call(endCall(this.hass!, id))}>
-            <span class="caption">${this._t("pr_end")}</span>
+      ${view.active || view.lockedUntil
+        ? html`<button class="button" @click=${() => this._call(endCall(id))}>
+            <span class="caption">${this._t(view.active ? "pr_end" : "pr_end_deactivation")}</span>
           </button>`
         : nothing}
     `;
@@ -630,6 +630,7 @@ export class LoxonePresenceCard extends LitElement {
     notesStyles,
     activityLogStyles,
     fullCardStyles,
+    narrowTileStyles,
     noTapZoom,
   ];
 }

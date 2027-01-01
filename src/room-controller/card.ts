@@ -101,6 +101,19 @@ const REASON_KEYS: Record<string, StringKey> = {
   [OVERRIDE_REASON.heatingForbidden]: "reason_heating_forbidden",
   [OVERRIDE_REASON.noCooling]: "reason_no_cooling",
   [OVERRIDE_REASON.noHeating]: "reason_no_heating",
+  [OVERRIDE_REASON.locked]: "bl_locked",
+  [OVERRIDE_REASON.lowRequest]: "hv_little_demand",
+  [OVERRIDE_REASON.otherMode]: "reason_other_mode",
+  [OVERRIDE_REASON.offline]: "reason_offline",
+  [OVERRIDE_REASON.otherThanCentral]: "reason_other_than_central",
+  [OVERRIDE_REASON.airInactive]: "reason_air_inactive",
+  [OVERRIDE_REASON.acCentral]: "reason_ac_central",
+  [OVERRIDE_REASON.acUnit]: "reason_ac_unit",
+  [OVERRIDE_REASON.tooWarm]: "hv_too_warm",
+  [OVERRIDE_REASON.tooCold]: "hv_too_cold",
+  [OVERRIDE_REASON.heatingDisabled]: "hv_heating_disabled",
+  [OVERRIDE_REASON.coolingDisabled]: "hv_cooling_disabled",
+  [OVERRIDE_REASON.acSilent]: "reason_ac_silent",
 };
 
 /** Colour of a timer mode on the day bar, by its position in the controller's list. */
@@ -530,6 +543,7 @@ export class LoxoneRoomControllerCard extends LitElement {
 
   /** Timer modes, then off: the choices of the small layouts' mode menu. */
   private _modeChoices(view: RoomView): string[] {
+    if (!view.available) return [];
     const modes = view.presetModes.filter((m) => m !== "paused_door_window");
     if (view.hvacModes.includes("off")) modes.push("off");
     return modes;
@@ -876,6 +890,8 @@ export class LoxoneRoomControllerCard extends LitElement {
 
   /** Mode line of the small layouts: icon, tone and text. */
   private _smallStatus(view: RoomView): { icon: string; tone: string; text: string } {
+    // Nothing is known of the mode then; without a name it would pass for a fixed setpoint.
+    if (!view.available) return { icon: "mdi:cloud-off-outline", tone: "unavailable", text: this._t("lo_unavailable") };
     const mode = view.hvacMode === "off" ? "off" : view.presetMode;
     const target = this._pending ?? view.target;
     return view.loadShedding
@@ -975,9 +991,9 @@ export class LoxoneRoomControllerCard extends LitElement {
         <div class="full-body">
           <div class="room" @click=${() => this._moreInfo(view.entityId)}>${name}${this.log.button(name)}</div>
           <div class="hero ${view.activity}" @click=${() => this._moreInfo(view.entityId)}>${this._bigTemp(view.current, "temp-hero")}</div>
-          ${this._renderPills(view)}
-          ${this._renderControl(view)}
-          ${this._config!.show_insights ? this._renderConditions(view) : nothing}
+          ${view.available
+            ? html`${this._renderPills(view)} ${this._renderControl(view)} ${this._config!.show_insights ? this._renderConditions(view) : nothing}`
+            : html`<div class="reason" role="status" @click=${() => this._moreInfo(view.entityId)}>${this._t("lo_unavailable")}</div>`}
           ${this._notes.template()}
         </div>
         ${this._pager.template()}
@@ -1359,7 +1375,26 @@ export class LoxoneRoomControllerCard extends LitElement {
     :host([paged]) .full-body .room {
       margin-bottom: 6px;
     }
-    /* On pages: room for the setpoint under it. */
+    /* On pages: the mode beside the temperature, and room for the setpoint under them. */
+    :host([paged]) .full-body > .hero {
+      float: left;
+      margin: 0 14px 0 0;
+    }
+    :host([paged]) .full-body > .pills {
+      min-height: 62px;
+      align-content: center;
+      gap: 6px;
+    }
+    :host([paged]) .full-body > .control {
+      margin-top: 4px;
+      padding: 6px 10px;
+    }
+    :host([paged]) .full-body > .pills .pill {
+      padding-block: 4px;
+    }
+    :host([paged]) .full-body > :not(.room, .hero, .pills) {
+      clear: both;
+    }
     :host([paged]) .temp-hero .whole {
       font-size: 60px;
     }
@@ -1843,6 +1878,9 @@ export class LoxoneRoomControllerCard extends LitElement {
     .compact-status.protect ha-icon {
       color: var(--lx-protect);
     }
+    .compact-status.unavailable span {
+      opacity: 0.5;
+    }
     .compact-status.critical,
     .compact-status.critical ha-icon {
       color: var(--lx-critical);
@@ -1935,6 +1973,32 @@ export class LoxoneRoomControllerCard extends LitElement {
     :host([row-size="xs"]) .row-steps,
     :host([row-size="xs"]) .row-card .mode-button {
       display: none;
+    }
+    /* A tile made narrower: the temperature, the room and the mode; the steps are in the full card. */
+    :host([tile-size]) .compact {
+      padding: 8px 10px;
+    }
+    :host([tile-size]) .compact-head {
+      flex-direction: column;
+      gap: 4px;
+    }
+    :host([tile-size]) .compact-name {
+      max-width: 100%;
+    }
+    :host([tile-size]) .compact-steps,
+    :host([tile-size]) .compact .mode-button ha-icon {
+      display: none;
+    }
+    :host([tile-size]) .compact-status span {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      white-space: normal;
+      font-size: 0.95em;
+      line-height: 1.2;
+    }
+    :host([tile-size="xs"]) .compact-status span {
+      font-size: 0.8em;
     }
     :host([row-size="xs"]) .row-card {
       flex-direction: column;

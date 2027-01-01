@@ -67,6 +67,8 @@ export function circuitView(hass: HomeAssistant, controller: string, id: string)
     available: stateObj.state !== "unavailable" && stateObj.state !== "unknown",
     on,
     mood: null,
+    active: [],
+    manual: false,
     moods: [],
     brightness: dimmable && on ? brightnessPct(position) : null,
     dimmable,
