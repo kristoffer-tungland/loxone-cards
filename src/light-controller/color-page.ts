@@ -1,21 +1,26 @@
 /**
  * The page for the colour of one light circuit, or of all of them, as in the
- * Loxone app: white, colours, a sequence of colours, and the daylight.
+ * Loxone app: white, colours, a sequence of colours, and the daylight. The
+ * light follows at once; the cross puts back what it had.
  */
 
 import { css, html, nothing, svg, type ReactiveController } from "lit";
+import { live } from "lit/directives/live.js";
 
 import type { ServiceCall } from "../control/model";
 import type { DialogHost } from "../dialog/dialog";
 import { localize, type StringKey } from "../localize";
 import type { HassEntityState } from "../types";
 import {
+  COLD,
   COLORS,
+  KELVIN_STEP,
   LAST_INTERVAL,
   MASTER,
   MAX_SEQUENCE,
   MIN_SEQUENCE,
   SEQUENCES,
+  WARM,
   WHITES,
   clock,
   colorName,
@@ -29,11 +34,14 @@ import {
   hexToHsv,
   intervalAt,
   intervalIndex,
+  kelvinCall,
   parseColor,
+  restoreCalls,
   running,
   savedSequences,
   sequenceCall,
   sequenceKey,
+  setsKelvin,
   startDaylightCall,
   storeFavourites,
   storeSequences,
@@ -41,6 +49,7 @@ import {
   toHex,
   toMinutes,
   withBrightness,
+  withKelvin,
   type Daylight,
   type LoxoneColor,
   type Sequence,
@@ -90,6 +99,10 @@ export interface ColorPageOptions {
   call: (call: ServiceCall) => void;
   /** A sequence or the daylight was started on that light. */
   started: () => void;
+  /** Leaves the page. */
+  close: () => void;
+  /** It shows another page: the daylight of the room, or the colour again. */
+  turned: () => void;
 }
 
 export class ColorPage implements ReactiveController {
@@ -105,6 +118,12 @@ export class ColorPage implements ReactiveController {
   private at = 0;
   /** What was saved can be removed. */
   private removing = false;
+  /** What was sent last from here; the light tells it a little later. */
+  private sent: "color" | "sequence" | "daylight" | null = null;
+  /** Puts the light back to how it was when the page was opened. */
+  private undo: (() => void) | null = null;
+  /** The page for the daylight of the whole room is open. */
+  private room = false;
   /** Times of day chosen here, until the controller reports them. */
   private daylight: (Daylight & { over: unknown }) | null = null;
 
@@ -128,9 +147,73 @@ export class ColorPage implements ReactiveController {
   open(id: string | null): void {
     window.clearTimeout(this.timer);
     this.id = id;
-    this.tab = this.color = this.level = this.draft = this.daylight = null;
+    this.tab = this.color = this.level = this.draft = this.daylight = this.sent = null;
     this.at = 0;
-    this.removing = false;
+    this.removing = this.room = false;
+    this.undo = id ? this.restore(id) : null;
+  }
+
+  private restore(id: string): (() => void) | null {
+    const { hass } = this.host;
+    const view = this.options.view(id);
+    if (!hass || !view) return null;
+    const calls = restoreCalls(hass, this.options.entity(), id);
+    if (calls.length) return () => calls.forEach((call) => this.options.call(call));
+    if (id === MASTER) return null;
+    const color = colorOf(view);
+    const brightness_pct = view.on ? (view.brightness ?? 100) : 0;
+    return () =>
+      this.options.set(id, {
+        brightness_pct,
+        ...(!brightness_pct || !color ? {} : color.mode === "white" ? { color_temp_kelvin: color.kelvin } : { hs_color: [color.hue, color.saturation] }),
+      });
+  }
+
+  // --- The buttons at the top ---------------------------------------------------------------
+
+  /** The daylight of the room is shown, which has its own title and the way back. */
+  get inRoom(): boolean {
+    return this.room;
+  }
+
+  /** From the daylight of the room to the colour. */
+  back = (): void => this.turn(false);
+
+  private turn(room: boolean): void {
+    this.room = room;
+    this.options.turned();
+  }
+
+  /** The cross: what was changed here is put back. */
+  cancel = (): void => {
+    if (this.sent) this.undo?.();
+    this.options.close();
+  };
+
+  /** The check mark: what is shown stays, and a sequence that was only looked at starts. */
+  apply = (): void => {
+    const now = this.now();
+    if (now?.view.available && now.tab === "sequence" && !now.active.sequence) this.sendSequence(now.view, this.draft ?? START);
+    if (now?.view.available && now.tab === "daylight" && now.startsDaylight && !now.active.daylight) this.sendDaylight(now.view, now.startsDaylight);
+    this.options.close();
+  };
+
+  private sendSequence(view: LightView, { interval, colors }: Sequence): void {
+    const controller = this.options.entity();
+    const key = sequenceKey(this.host.hass!, controller, view.entityId);
+    if (!key || !view.available) return;
+    this.sent = "sequence";
+    const level = this.level ?? (view.brightness || 100);
+    this.options.call(sequenceCall(controller, key, { interval, colors: colors.map((value) => withBrightness(value, level)) }));
+    this.options.started();
+  }
+
+  private sendDaylight(view: LightView, circuit: string): void {
+    if (!view.available) return;
+    this.sent = "daylight";
+    this.options.call(startDaylightCall(this.options.entity(), circuit, this.level ?? view.brightness));
+    this.options.started();
+    this.settle();
   }
 
   private t(key: StringKey, vars?: Record<string, string | number>): string {
@@ -149,13 +232,14 @@ export class ColorPage implements ReactiveController {
     }, SETTLE_MS);
   }
 
-  template() {
+  /** What the page shows, and what runs on the light. */
+  private now() {
     const { hass } = this.host;
     const { id } = this;
     const view = id ? this.options.view(id) : undefined;
     const controller = this.options.entity();
     const stateObj = hass?.states[controller];
-    if (!hass || !id || !view || !stateObj) return nothing;
+    if (!hass || !id || !view || !stateObj) return null;
     const runs = running(hass, controller, id);
     const config = daylightConfig(hass, stateObj);
     const startsDaylight = daylightKey(hass, controller, id);
@@ -165,8 +249,33 @@ export class ColorPage implements ReactiveController {
       ...(view.color.hs && sequenceKey(hass, controller, id) ? (["sequence"] as const) : []),
       ...(startsDaylight || (id === MASTER && config) ? (["daylight"] as const) : []),
     ];
-    const now: Tab = runs.sequence ? "sequence" : runs.daylight ? "daylight" : view.color.white || !view.color.hs ? "white" : "color";
-    const tab = this.tab && tabs.includes(this.tab) ? this.tab : tabs.includes(now) ? now : tabs[0];
+    const first: Tab = runs.sequence ? "sequence" : runs.daylight ? "daylight" : view.color.white || !view.color.hs ? "white" : "color";
+    const tab = this.tab && tabs.includes(this.tab) ? this.tab : tabs.includes(first) ? first : tabs[0];
+    const active = {
+      sequence: this.sent ? this.sent === "sequence" : !!runs.sequence,
+      daylight: this.sent ? this.sent === "daylight" : runs.daylight,
+    };
+    return { hass, view, stateObj, runs, config, startsDaylight, tabs, tab, active };
+  }
+
+  /** As in the Loxone app the daylight starts when it is chosen. */
+  private choose(tab: Tab): void {
+    const now = this.now();
+    if (now && tab !== now.tab) {
+      this.level = null;
+      this.draft ??= now.runs.sequence;
+    }
+    this.tab = tab;
+    this.removing = false;
+    if (tab === "daylight" && now?.startsDaylight && !now.active.daylight) this.sendDaylight(now.view, now.startsDaylight);
+    this.update();
+  }
+
+  template() {
+    const now = this.now();
+    if (!now) return nothing;
+    const { hass, view, stateObj, runs, config, startsDaylight, tabs, tab, active } = now;
+    if (this.room && config) return this.renderRoom(stateObj, view, config, setsKelvin(hass));
     return html`${tabs.length > 1
         ? html`<div class="cx-tabs" role="tablist" aria-label=${this.t("lc_edit_color")}>
             ${tabs.map(
@@ -174,25 +283,21 @@ export class ColorPage implements ReactiveController {
                 class="cx-tab ${key === tab ? "current" : ""}"
                 role="tab"
                 aria-selected=${key === tab ? "true" : "false"}
-                @click=${() => {
-                  this.tab = key;
-                  this.removing = false;
-                  this.update();
-                }}
+                @click=${() => this.choose(key)}
               >
                 ${this.t(TABS[key])}
               </button>`,
             )}
           </div>`
         : nothing}
-      ${tab === "daylight" && !startsDaylight ? nothing : this.renderLevel(view, tab)}
+      ${tab === "daylight" && !startsDaylight ? nothing : this.renderLevel(view, tab, startsDaylight)}
       ${tab === "white"
         ? this.renderWhite(view)
         : tab === "color"
           ? this.renderColor(view)
           : tab === "sequence"
             ? this.renderSequence(view, this.draft ?? runs.sequence ?? START)
-            : this.renderDaylight(stateObj, view, config, startsDaylight, runs.daylight)}`;
+            : this.renderDaylight(stateObj, config, startsDaylight, active.daylight)}`;
   }
 
   // --- Parts ------------------------------------------------------------------------------
@@ -222,10 +327,9 @@ export class ColorPage implements ReactiveController {
     </div>`;
   }
 
-  /** The brightness: of the light itself, or what the sequence or the daylight starts with. */
-  private renderLevel(view: LightView, tab: Tab) {
+  /** The brightness: of the light itself, or of its sequence or daylight. */
+  private renderLevel(view: LightView, tab: Tab, circuit: string | null) {
     const level = this.level ?? view.brightness ?? 0;
-    const later = tab === "sequence" || tab === "daylight";
     const drag = (value: number) => {
       window.clearTimeout(this.timer);
       this.level = value;
@@ -246,7 +350,9 @@ export class ColorPage implements ReactiveController {
           drag,
           commit: (value) => {
             drag(Math.max(1, value));
-            if (later) return;
+            if (tab === "sequence") return this.sendSequence(view, this.draft ?? this.now()?.runs.sequence ?? START);
+            if (tab === "daylight" && circuit) return this.sendDaylight(view, circuit);
+            this.sent ??= "color";
             this.options.set(view.entityId, { brightness_pct: Math.max(1, value) });
             this.settle();
           },
@@ -267,6 +373,7 @@ export class ColorPage implements ReactiveController {
     window.clearTimeout(this.timer);
     this.color = color;
     if (send) {
+      this.sent = "color";
       this.options.set(
         view.entityId,
         color.mode === "white" ? { color_temp_kelvin: Math.round(color.kelvin) } : { hs_color: [color.hue, color.saturation] },
@@ -485,20 +592,20 @@ export class ColorPage implements ReactiveController {
 
   // --- Sequence -----------------------------------------------------------------------------
 
-  /** Put together here, and sent as a whole. */
+  /** Put together here, and sent as a whole with every change. */
   private renderSequence(view: LightView, sequence: Sequence) {
     const controller = this.options.entity();
     const { colors, interval } = sequence;
     const at = Math.min(this.at, colors.length - 1);
-    const change = (part: Partial<Sequence>, index = at) => {
+    const change = (part: Partial<Sequence>, index = at, send = true) => {
       this.draft = { ...sequence, ...part };
       this.at = index;
+      if (send) this.sendSequence(view, this.draft);
       this.update();
     };
     const take = (next: Sequence) => change({ interval: next.interval, colors: [...next.colors] }, 0);
     const step = intervalIndex(interval);
     const saved = savedSequences(controller);
-    const key = sequenceKey(this.host.hass!, controller, view.entityId)!;
     const sub = (one: Sequence) => this.t("lc_per_color", { time: duration(one.interval) });
     return html`<div class="cx-block">
         ${this.renderNow(stripes(colors), this.t("lc_sequence_of", { count: colors.length }), sub(sequence), true)}
@@ -510,7 +617,7 @@ export class ColorPage implements ReactiveController {
                 style=${`background: ${cssOf(value)}`}
                 aria-pressed=${i === at ? "true" : "false"}
                 aria-label=${this.t("lc_color_of", { number: i + 1, count: colors.length })}
-                @click=${() => change({}, i)}
+                @click=${() => change({}, i, false)}
               >
                 ${i + 1}
               </button>
@@ -554,8 +661,8 @@ export class ColorPage implements ReactiveController {
           colors,
           at,
           true,
-          (index) => change({}, index),
-          ({ hue, saturation }) => change({ colors: colors.map((other, i) => (i === this.at ? colorText({ mode: "color", hue, saturation, brightness: 100 }) : other)) }, this.at),
+          (index) => change({}, index, false),
+          ({ hue, saturation }, done) => change({ colors: colors.map((other, i) => (i === this.at ? colorText({ mode: "color", hue, saturation, brightness: 100 }) : other)) }, this.at, done),
         )}
       </div>
       <div class="cx-block">
@@ -572,25 +679,13 @@ export class ColorPage implements ReactiveController {
             label: this.t("lc_interval"),
             text: duration(interval),
             available: true,
-            drag: (index) => change({ interval: intervalAt(index) }),
+            drag: (index) => change({ interval: intervalAt(index) }, at, false),
             commit: (index) => change({ interval: intervalAt(index) }),
           })}
           <button class="cx-round" aria-label=${this.t("lc_longer")} ?disabled=${step >= LAST_INTERVAL} @click=${() => change({ interval: intervalAt(step + 1) })}>
             <ha-icon icon="mdi:plus"></ha-icon>
           </button>
         </div>
-        <button
-          class="cx-start"
-          ?disabled=${!view.available}
-          @click=${() => {
-            this.draft = sequence;
-            const level = this.level ?? (view.brightness || 100);
-            this.options.call(sequenceCall(controller, key, { interval, colors: colors.map((value) => withBrightness(value, level)) }));
-            this.options.started();
-          }}
-        >
-          <ha-icon icon="mdi:play"></ha-icon>${this.t("lc_start_sequence")}
-        </button>
         ${this.renderSave("lc_save_sequence", () => {
           storeSequences(controller, [...saved, { interval, colors: colors.map((value) => withBrightness(value, 100)) }]);
           this.update();
@@ -614,87 +709,140 @@ export class ColorPage implements ReactiveController {
 
   // --- Daylight -----------------------------------------------------------------------------
 
-  /** The times are for the whole controller; it is started on a circuit. */
-  private renderDaylight(stateObj: HassEntityState, view: LightView, reported: Daylight | null, circuit: string | null, runs: boolean) {
-    // What was chosen here stands until the controller reports a change.
+  /** What was chosen here stands until the controller reports a change. */
+  private chosen(stateObj: HassEntityState, reported: Daylight): Daylight {
     if (this.daylight && this.daylight.over !== stateObj.attributes.daylight_config) this.daylight = null;
-    const now = this.daylight ?? reported;
+    return this.daylight ?? reported;
+  }
+
+  /** It is started on a circuit; when and how white it is belongs to the whole controller. */
+  private renderDaylight(stateObj: HassEntityState, reported: Daylight | null, circuit: string | null, runs: boolean) {
+    const now = reported && this.chosen(stateObj, reported);
     return html`<div class="cx-block">
-      <div class="cx-hint">${this.t("lc_daylight_hint")}</div>
-      ${now ? this.renderTimes(stateObj, view, now) : nothing}
-      ${circuit
-        ? html`${runs ? html`<div class="cx-runs"><ha-icon icon="mdi:check"></ha-icon>${this.t("lc_daylight_on")}</div>` : nothing}
-            ${/* Again only for another brightness. */ runs && this.level === null
-              ? nothing
-              : html`<button
-                  class="cx-start"
-                  ?disabled=${!view.available}
-                  @click=${() => {
-                    this.options.call(startDaylightCall(stateObj.entity_id, circuit, this.level ?? view.brightness));
-                    this.options.started();
-                    this.settle();
-                  }}
-                >
-                  <ha-icon icon="mdi:weather-sunset-up"></ha-icon>${this.t("lc_start_daylight")}
-                </button>`}`
-        : html`<div class="cx-hint">${this.t("lc_daylight_all")}</div>`}
+      ${circuit && runs ? html`<div class="cx-runs"><ha-icon icon="mdi:check"></ha-icon>${this.t("lc_daylight_on")}</div>` : nothing}
+      ${now
+        ? html`${this.renderKelvin(now)} ${this.renderCurve(now)}
+            <div class="cx-marks">
+              ${this.renderMark("rise", now.sun, html`<span class="cx-title">${now.from === null ? "–" : clock(now.from)}</span>`)}
+              ${this.renderMark("peak", now.sun)}
+              ${this.renderMark("set", now.sun, html`<span class="cx-title">${now.until === null ? "–" : clock(now.until)}</span>`)}
+            </div>
+            <button class="cx-save" @click=${() => this.turn(true)}>${this.t("lc_edit_daylight")}</button>`
+        : html`<div class="cx-hint">${this.t("lc_daylight_hint")}</div>`}
+      ${circuit ? nothing : html`<div class="cx-hint">${this.t("lc_daylight_all")}</div>`}
     </div>`;
   }
 
-  private renderTimes(stateObj: HassEntityState, { available }: LightView, now: Daylight) {
-    const { from, until, sun } = now;
-    const change = (part: Partial<Daylight>) => {
-      const next = { ...now, ...part };
+  /** The page for the whole room. Every change is saved at once, as in the Loxone app. */
+  private renderRoom(stateObj: HassEntityState, { available }: LightView, reported: Daylight, setsKelvin: boolean) {
+    const now = this.chosen(stateObj, reported);
+    const show = (next: Daylight) => {
       this.daylight = { ...next, over: stateObj.attributes.daylight_config };
       this.update();
-      const call = daylightCall(stateObj.entity_id, next);
-      if (call) this.options.call(call);
     };
-    const time = (key: "from" | "until", label: StringKey) => html`<label class="cx-line">
-      <span>${this.t(label)}</span>
-      <input
-        type="time"
-        ?disabled=${!available}
-        .value=${now[key] === null ? "" : clock(now[key]!)}
-        @change=${(ev: Event) => {
-          const minutes = toMinutes((ev.target as HTMLInputElement).value);
-          if (minutes !== null) change({ [key]: minutes });
-        }}
-      />
-    </label>`;
-    return html`${from !== null && until !== null && until > from ? this.renderCurve(from, until, sun) : nothing}
-      <div class="cx-line">
-        <span>${this.t("lc_daylight_sun")}</span>
-        ${renderSwitch(sun, available && from !== null && until !== null, this.t("lc_daylight_sun"), () => change({ sun: !sun }))}
-      </div>
-      ${sun ? nothing : html`${time("from", "lc_from")} ${time("until", "lc_until")}`}`;
-  }
-
-  /** A day from midnight to midnight: the higher the curve, the colder the light. */
-  private renderCurve(from: number, until: number, sun: boolean) {
-    const middle = (from + until) / 2;
-    const top = (minute: number) =>
-      minute <= from || minute >= until ? 84 : 84 - 68 * Math.sin((Math.PI * (minute - from)) / (until - from));
-    const points = Array.from({ length: 97 }, (_, i) => i * 15).map((minute) => `${(minute / 14.4).toFixed(2)},${top(minute).toFixed(2)}`);
-    const marks: Array<[number, StringKey, string]> = [
-      [from, sun ? "lc_sunrise" : "lc_from", "#ffb35c"],
-      [middle, "lc_peak", "#9cc0ff"],
-      [until, sun ? "lc_sunset" : "lc_until", "#ffb35c"],
-    ];
-    return html`<div class="cx-curve">
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          ${svg`<defs><linearGradient id="cx-day" gradientUnits="userSpaceOnUse" x1="0" y1="84" x2="0" y2="16">
-              <stop offset="0" stop-color="#ffb35c"></stop><stop offset="1" stop-color="#9cc0ff"></stop>
-            </linearGradient></defs>
-            <polygon points=${`0,100 ${points.join(" ")} 100,100`} fill="url(#cx-day)" opacity="0.22"></polygon>
-            <polyline points=${points.join(" ")} fill="none" stroke="url(#cx-day)" stroke-width="3" vector-effect="non-scaling-stroke"></polyline>`}
-        </svg>
-        ${marks.map(([minute, , color]) => html`<span class="cx-dot small" style=${`left: ${minute / 14.4}%; top: ${top(minute)}%; background: ${color}`}></span>`)}
-      </div>
-      <div class="cx-marks">
-        ${marks.map(([minute, label]) => html`<div class="cx-text"><span class="cx-quiet">${this.t(label)}</span><span class="cx-title">${clock(Math.round(minute))}</span></div>`)}
+    const send = (next: Daylight, call: typeof daylightCall) => {
+      show(next);
+      const sent = call(stateObj.entity_id, next);
+      if (sent) this.options.call(sent);
+    };
+    // A time of one's own ends the times of the sun.
+    const time = (key: "from" | "until", label: StringKey) => html`<input
+      type="time"
+      step="300"
+      aria-label=${this.t(label)}
+      ?disabled=${!available || now.from === null || now.until === null}
+      .value=${live(now[key] === null ? "" : clock(now[key]!))}
+      @change=${(ev: Event) => {
+        const minutes = toMinutes((ev.target as HTMLInputElement).value);
+        const next = { ...now, sun: false, ...(minutes === null ? {} : { [key]: minutes }) };
+        if (minutes !== null && next.from! < next.until!) send(next, daylightCall);
+        else this.update();
+      }}
+    />`;
+    const kelvin = (key: "warm" | "cold", label: StringKey, { min, max }: typeof WARM) => {
+      const value = now[key]!;
+      const to = (kelvin: number) => withKelvin(now, key === "warm" ? { warm: kelvin } : { cold: kelvin });
+      const at = (part: number) => cssOf(`temp(100,${min + part * (max - min)})`);
+      return html`<div class="cx-line"><span>${this.t(label)}</span><span class="cx-title">${value} K</span></div>
+        ${this.range({
+          value,
+          min,
+          max,
+          step: KELVIN_STEP,
+          label: this.t(label),
+          text: `${value} K`,
+          available,
+          track: `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map(at).join(", ")})`,
+          knob: cssOf(`temp(100,${value})`),
+          drag: (kelvin) => show(to(kelvin)),
+          commit: (kelvin) => send(to(kelvin), kelvinCall),
+        })}`;
+    };
+    const known = now.warm !== null && now.cold !== null;
+    return html`<div class="cx-block"><div class="cx-hint">${this.t("lc_daylight_hint")} ${this.t("lc_daylight_room")}</div></div>
+      ${known && setsKelvin
+        ? html`<div class="cx-block">${kelvin("warm", "lc_warm", WARM)} ${kelvin("cold", "lc_peak", COLD)}</div>`
+        : nothing}
+      <div class="cx-block">
+        ${known && !setsKelvin ? this.renderKelvin(now) : nothing} ${this.renderCurve(now)}
+        <div class="cx-marks">
+          ${this.renderMark("rise", now.sun, time("from", now.sun ? "lc_sunrise" : "lc_from"))}
+          ${this.renderMark("peak", now.sun)}
+          ${this.renderMark("set", now.sun, time("until", now.sun ? "lc_sunset" : "lc_until"))}
+        </div>
+        <div class="cx-line">
+          <span>${this.t("lc_daylight_sun")}</span>
+          ${renderSwitch(now.sun, available && now.from !== null && now.until !== null, this.t("lc_daylight_sun"), () =>
+            send({ ...now, sun: !now.sun }, daylightCall),
+          )}
+        </div>
       </div>`;
   }
+
+  private renderKelvin({ warm, cold }: Daylight) {
+    if (warm === null || cold === null) return nothing;
+    const one = (label: StringKey, value: number) => html`<div class="cx-text">
+      <span class="cx-quiet">${this.t(label)}</span><span class="cx-kelvin">${value}<small> K</small></span>
+    </div>`;
+    return html`<div class="cx-pair">${one("lc_warm", warm)} ${one("lc_peak", cold)}</div>`;
+  }
+
+  private renderMark(what: "rise" | "peak" | "set", sun: boolean, time: unknown = nothing) {
+    const label: StringKey = what === "peak" ? "lc_peak" : what === "rise" ? (sun ? "lc_sunrise" : "lc_from") : sun ? "lc_sunset" : "lc_until";
+    const icon = { rise: "mdi:weather-sunset-up", peak: "mdi:white-balance-sunny", set: "mdi:weather-sunset-down" }[what];
+    return html`<div class="cx-mark ${what}"><ha-icon icon=${icon}></ha-icon><span class="cx-quiet">${this.t(label)}</span>${time}</div>`;
+  }
+
+  /** The higher the curve, the colder the light. It is a drawing, not to scale with the day, so that the marks stand under it. */
+  private renderCurve({ warm, cold }: Daylight) {
+    const points = daylightCurve(warm ?? 2700, cold ?? 6500).map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`);
+    return html`<div class="cx-curve">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        ${svg`<defs><linearGradient id="cx-day" gradientUnits="userSpaceOnUse" x1="0" y1=${kelvinTop(warm ?? 2700)} x2="0" y2=${kelvinTop(cold ?? 6500)}>
+            <stop offset="0" stop-color="#ffb35c"></stop><stop offset="1" stop-color="#9cc0ff"></stop>
+          </linearGradient></defs>
+          ${[RISE, 50, 100 - RISE].map((x) => svg`<line x1=${x} y1="0" x2=${x} y2="100" stroke="currentColor" opacity="0.15" vector-effect="non-scaling-stroke"></line>`)}
+          <polygon points=${`0,100 ${points.join(" ")} 100,100`} fill="url(#cx-day)" opacity="0.25"></polygon>
+          <polyline points=${points.join(" ")} fill="none" stroke="url(#cx-day)" stroke-width="3" vector-effect="non-scaling-stroke"></polyline>`}
+      </svg>
+    </div>`;
+  }
+}
+
+/** Where the day begins in the drawing, in percent of its width; it ends as far from the other side. */
+const RISE = 100 / 6;
+/** To each side of that the light goes from warm to cold. */
+const SLOPE = 10;
+
+/** In percent from the top, on a scale that holds every temperature the Miniserver takes. */
+const kelvinTop = (kelvin: number): number => 94 - (84 * (kelvin - WARM.min)) / (COLD.max - WARM.min);
+
+/** Warm, softly up to cold, and back. */
+export function daylightCurve(warm: number, cold: number): Array<[number, number]> {
+  return Array.from({ length: 101 }, (_, x) => {
+    const part = Math.min(1, Math.max(0, (Math.min(x, 100 - x) - RISE + SLOPE) / (2 * SLOPE)));
+    return [x, kelvinTop(warm + part * part * (3 - 2 * part) * (cold - warm))];
+  });
 }
 
 export const colorPageStyles = css`
@@ -706,7 +854,6 @@ export const colorPageStyles = css`
   }
   .cx-tab,
   .cx-save,
-  .cx-start,
   .cx-pick,
   .cx-remove,
   .cx-number,
@@ -891,15 +1038,7 @@ export const colorPageStyles = css`
     height: 34px;
     margin: -17px 0 0 -17px;
   }
-  .cx-dot.small {
-    width: 14px;
-    height: 14px;
-    margin: -7px 0 0 -7px;
-    border-width: 2px;
-  }
-
-  .cx-save,
-  .cx-start {
+  .cx-save {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -911,10 +1050,6 @@ export const colorPageStyles = css`
     font-weight: 600;
     --mdc-icon-size: 20px;
   }
-  .cx-start {
-    background: color-mix(in srgb, var(--lx-green, #69c350) 30%, transparent);
-  }
-
   .cx-tiles {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
@@ -1003,9 +1138,23 @@ export const colorPageStyles = css`
     border-radius: 50%;
   }
 
+  .cx-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: end;
+    gap: 12px;
+  }
+  .cx-kelvin {
+    font-size: 1.7em;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .cx-kelvin small {
+    font-size: 0.55em;
+    color: var(--secondary-text-color);
+  }
   .cx-curve {
-    position: relative;
-    height: 110px;
+    height: 130px;
   }
   .cx-curve svg {
     display: block;
@@ -1014,10 +1163,24 @@ export const colorPageStyles = css`
     border-radius: 10px;
     background: var(--lx-control-bg);
   }
+  /* Each under its line in the curve: at a sixth, in the middle and at five sixths. */
   .cx-marks {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .cx-mark {
     display: flex;
-    justify-content: space-between;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
     text-align: center;
+    --mdc-icon-size: 22px;
+  }
+  .cx-mark ha-icon {
+    color: #e8893a;
+  }
+  .cx-mark.peak ha-icon {
+    color: #5c98e0;
   }
   .cx-runs {
     display: flex;
@@ -1025,9 +1188,11 @@ export const colorPageStyles = css`
     gap: 8px;
     --mdc-icon-size: 20px;
   }
-  .cx-line input[type="time"] {
+  .cx-mark input[type="time"] {
+    position: relative;
     box-sizing: border-box;
-    min-width: 88px;
+    max-width: 100%;
+    min-height: 40px;
     padding: 7px 8px;
     border-radius: 8px;
     border: 1px solid var(--divider-color);
@@ -1036,7 +1201,17 @@ export const colorPageStyles = css`
     font: inherit;
     color-scheme: dark;
   }
-  :host([light-theme]) .cx-line input[type="time"] {
+  /* The whole field opens the clock: with its own icon there, "09:05 AM" is cut off. */
+  .cx-mark input[type="time"]::-webkit-calendar-picker-indicator {
+    position: absolute;
+    inset: 0;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    opacity: 0;
+  }
+  :host([light-theme]) .cx-mark input[type="time"] {
     color-scheme: light;
   }
 
