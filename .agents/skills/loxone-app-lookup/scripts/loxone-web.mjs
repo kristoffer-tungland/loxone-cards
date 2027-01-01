@@ -14,8 +14,8 @@ import { dirname, join, resolve, sep } from "node:path";
 
 const DIR = join(tmpdir(), "loxone-web");
 const MARK = join(DIR, ".loxone-web");
-/** The languages of the cards, as the app names them. */
-const LANGUAGES = ["en", "de", "cs", "nb"];
+/** The languages of the cards, as the app names them, and those asked for in LOXONE_LANGUAGES ("sv,da"). */
+const LANGUAGES = [...new Set(["en", "de", "cs", "nb", ...(process.env.LOXONE_LANGUAGES ?? "").split(",").map((code) => code.trim()).filter((code) => /^[\w-]+$/.test(code))])];
 const TEXTS = "resources/translations/js";
 const ICONS = "resources/Images/new/aurora";
 const MAX_FILES = 800;
@@ -146,7 +146,7 @@ function texts(args) {
   if (!args[0]) fail("Give a key or a word to search for.");
   scripts();
   const pattern = new RegExp(args[0], "i");
-  const all = LANGUAGES.filter((language) => existsSync(join(DIR, TEXTS, `${language}.json`))).map((language) => [language, flatten(JSON.parse(readFileSync(join(DIR, TEXTS, `${language}.json`), "utf8")))]);
+  const all = readdirSync(join(DIR, TEXTS)).map((file) => file.replace(/\.json$/, "")).map((language) => [language, flatten(JSON.parse(readFileSync(join(DIR, TEXTS, `${language}.json`), "utf8")))]);
   const keys = [...new Set(all.flatMap(([, byKey]) => Object.keys(byKey).filter((key) => pattern.test(key) || pattern.test(byKey[key]))))];
   for (const key of keys.slice(0, max)) console.log(`${key}\n${all.map(([language, byKey]) => `  ${language}  ${byKey[key] ?? "(missing)"}`).join("\n")}`);
   console.log(`${keys.length} texts${keys.length > max ? `, ${max} shown` : ""}`);

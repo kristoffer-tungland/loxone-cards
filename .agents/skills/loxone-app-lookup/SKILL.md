@@ -63,6 +63,17 @@ Searching the scripts for words in German or Norwegian leads nowhere: the script
 
 **Look for what surrounds a command.** It is often worth more than its name: the allowed range and steps, the firmware it needs, what must be there before the app shows it, and how a value is interpreted.
 
+## A new language
+
+The cards have their own texts, one file per language in `src/translations`. The app's texts are for finding the word a Loxone user knows, not for copying.
+
+1. Fetch the language beside the others, by its code: `LOXONE_LANGUAGES=sv,da node scripts/loxone-web.mjs fetch`. "No texts in …" means that the app does not have it under that code. Known from 17.3.4: `en`, `de`, `cs` and `nb` are there, `no`, `nn` and `de-DE` are not.
+2. For each Loxone term in `src/translations/en.ts` (modes, states, buttons, names of blocks), look up the English word with `text`, and take the term that the app uses for the same thing. Check the key, as one English word can have several translations.
+3. Translate the rest yourself with the same terms. Keep the texts short, as in the other languages: they stand on small buttons.
+4. Add the file and the language in `src/localize.ts`, with its formats for numbers and dates. The type check and `test/language.test.ts` tell what is missing. Update the languages named in the README, `AGENTS.md` and `docs/DESIGN.md`.
+5. Look at the cards in the demo with `?lang=<code>`, also at phone size, for texts that are cut off.
+6. Ask for someone who speaks the language to read the texts.
+
 ## For a block the person does not have
 
 - The structure file and statistics need a login, and have only the house's own blocks. Take the shape of the block from Loxone's Structure File document, and make up the values.
