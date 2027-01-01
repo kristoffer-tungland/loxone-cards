@@ -95,12 +95,12 @@ for (const [type, name, description] of cards) {
       return localize(currentHass(), description);
     },
     preview: true,
-    documentationURL: "https://github.com/kristoffer-tungland/loxone-cards",
+    documentationURL: "https://github.com/kristoffer-tungland/pyloxone-cards",
   });
 }
 
 console.info(
-  `%c LOXONE-CARDS %c ${__VERSION__} `,
+  `%c PYLOXONE-CARDS %c ${__VERSION__} `,
   "color: #fff; background: #69c350; font-weight: 700;",
   "color: #69c350; background: transparent;",
 );

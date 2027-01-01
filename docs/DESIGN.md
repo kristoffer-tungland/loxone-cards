@@ -1,6 +1,6 @@
 # Design guide
 
-How the loxone-cards are built and why. Read this before adding a card: every new card should feel like the same family — a Loxone control as the Loxone app shows it, but a good citizen of Home Assistant.
+How the pyloxone-cards are built and why. The rules for working with PyLoxone are in [AGENTS.md](../AGENTS.md) and come first. Read this before adding a card: every new card should feel like the same family — a Loxone control as the Loxone app shows it, but a good citizen of Home Assistant.
 
 ## 1. Principles
 
@@ -128,11 +128,11 @@ HA's sections grid: 12 columns per section, rows of `--row-height` (56 px) with 
 ## 6. Data from PyLoxone
 
 - Find entities **by device and by attributes, never by entity id or name** (names change with mode and language).
-  - Energy flow: PyLoxone does not expose the Energy Flow Monitor (EFM), so the card takes power sensors from the config (Loxone meters or any other), in W, kW or MW. A consumer's default name is its device's, without the prefix its siblings share. Reading the EFM's own tree would need PyLoxone support.
+  - Energy flow: the card does not use Loxone's Energy Flow Monitor (EFM) yet, which PyLoxone 0.18.0 has as a `sensor` with the action `loxone.get_energy_flow`. It takes power sensors from the config (Loxone meters or any other), in W, kW or MW. A consumer's default name is its device's, without the prefix its siblings share.
   - Load manager: every entity has `device_type: "LoadManager"` and `state_key` (`currentPower`, `lockedLoads` …); per-load entities also `load_id`, `load_name`, `load_power`, `load_analog`. `state_key` was added to PyLoxone for this (JoDehli/PyLoxone#580).
   - Blinds: `device_type` (`Jalousie`, `Window`) and `device_class` give the kind; `auto_state` exists only with the sun automation, and `automatic_text` is its text; `locked` and `locked_reason` exist for windows only. Steps use `loxone.step_cover` (PyLoxone 0.16.0); the card checks `hass.services.loxone` for every action.
-  - Gate: `device_type: "Gate"`, and `device_class` from Loxone's animation (garage, gate, door). It takes open, close and stop only, and `current_position` is the open share. The reasons Loxone has for not opening or closing are not in PyLoxone.
-  - Presence: `device_type: "presence"` with a `state_uuid` is the block; the presence of a ventilation unit has the same type without it, and takes no commands. Attributes `active_since`, `active_until`, `locked`, `locked_until`, `locked_reason` and `overrun_time` (seconds), and the actions `activate_presence`, `deactivate_presence` and `set_presence_overrun_time`, come with a PyLoxone after 0.17.0; an older one gets Loxone's `presence/{duration}` and `deactivate/{duration}` with `loxone.event_websocket_command`.
+  - Gate: `device_type: "Gate"`, and `device_class` from Loxone's animation (garage, gate, door). The card uses open, close and stop only, and `current_position` is the open share. PyLoxone 0.17.0 also has partial opening (`loxone.gate_partially_open`) and the blocked directions, which the card does not use yet.
+  - Presence: `device_type: "presence"` with a `state_uuid` is the block; the presence of a ventilation unit has the same type without it, and takes no commands. Attributes `active_since`, `active_until`, `locked`, `locked_until`, `locked_reason` and `overrun_time` (seconds), and the actions `activate_presence`, `deactivate_presence` and `set_presence_overrun_time`, come with PyLoxone 0.18.0; an older one gets Loxone's `presence/{duration}` and `deactivate/{duration}` with `loxone.event_websocket_command`.
   - Schedule block: a `sensor` with `device_type: "Daytimer"` (JoDehli/PyLoxone#561), `on` / `off` or a number, with `schedule` in the shape of the room controller's but a `value` (analog only) for the temperature. There is no action for the operating modes, so the card sends Loxone's documented `modeslist/{ids},3,…,9` with `loxone.event_websocket_command` and waits until the attribute shows it (works on a Miniserver; a mode that goes takes its periods along). While a timer runs, `active_mode` is one that does not apply. `daytimer_set_schedule` refuses a mode the block does not use, so a new one is added first.
   - Blinds overview: PyLoxone has no entity for `CentralJalousie`, so it takes a cover group or a list, and the Loxone actions go to the members (a group is not a Loxone entity).
   - Light controller: `moods` (`id`, `name`, `static`), `active_moods` and `favorite_moods` hold ids; 778 (and 0) is "Off". The app's eye, which hides a mood, is not `favorite_moods` (what "next mood" steps through): a room with 5 favourites showed 8 moods in the app. PyLoxone does not tell which moods are hidden, so the card shows all. `move_mood` counts in Loxone's own list, with "Off" (`listPosition`). `save_mood` sends the name PyLoxone knows, so it goes before a rename.
@@ -141,7 +141,7 @@ HA's sections grid: 12 columns per section, rows of `--row-height` (56 px) with 
   - Stored temperatures: the climate attributes `comfort_temperature(_cool)`, `absent_min_offset` / `absent_max_offset` (eco, relative to comfort) and `frost_` / `heat_protect_temperature`; changed with `loxone.set_temperature_setting` (PyLoxone 0.15.0), which refuses an eco offset under 0.5.
   - Activity log: `loxone.get_control_history` (PyLoxone 0.15.0) with `device`, answering `entries` of `ts` (Unix seconds), `what`, `trigger` and `impacts`, the oldest first. For an entity with several aspects, such as the load manager's, PyLoxone gives the log of the whole control.
 - Only take siblings from the same platform as the main entity (`loxone`): users attach template helpers to Loxone devices (e.g. a floor temperature), and a device can keep an old `unavailable` copy of a sensor — prefer the live one.
-- When a needed value is missing in PyLoxone, prefer adding a small, generic attribute to PyLoxone (like `state_key`) over guessing in the card.
+- When a needed value is missing in PyLoxone, do not guess in the card and do not send raw commands: open an issue in PyLoxone first, asking for an attribute (a value, like `state_key`) or an action (a function).
 - Allow explicit entity overrides in config (e.g. `entities:` on the load manager) so cards also work with MQTT/template sensors.
 
 ## 7. History-based insights
@@ -178,7 +178,7 @@ demo/                 the demo page: house.ts (entities and services), examples.
 test/<card>.test.ts   vitest on the model, with entities shaped like the real PyLoxone ones
 ```
 
-- Lit without decorators (`static properties`), TypeScript strict, one bundled ES module (`dist/loxone-cards.js`) built by Vite.
+- Lit without decorators (`static properties`), TypeScript strict, one bundled ES module (`dist/pyloxone-cards.js`) built by Vite.
 - `npm run check` = typecheck + tests + build; CI also runs HACS validation. Release = GitHub release `vX.Y.Z`; the workflow attaches the built file.
 - **English is the base language** of code, comments, docs, tests and default strings. Translations live only in `localize.ts` (currently Norwegian bokmål, `nb`); numbers and times follow the user's locale.
 - **Check in the real thing:** install the build in the WSL test HA (`/root/ha-dev`, connected to the Miniserver), put the card on the `loxone-cards` dashboard, and screenshot it with Playwright in dark and light (English; check `nb` too), plus next to the built-in cards for size. Compare with the Loxone web interface side by side.
@@ -193,7 +193,7 @@ Never give a lock, an alarm or a moving part a control or a tap that nobody conf
 ## 10. Checklist for a new card
 
 - [ ] Screenshots of the control in the Loxone app (full view, tile/favourite, room list row).
-- [ ] PyLoxone exposes everything needed, found by device + attributes (add attributes upstream if not).
+- [ ] PyLoxone exposes everything needed, found by device + attributes (if not, an issue in PyLoxone first, see [AGENTS.md](../AGENTS.md)).
 - [ ] `model.ts` with tests, using entity shapes copied from the test HA.
 - [ ] `full`, `tile` and `row` layouts where they make sense, sized as in §3 and measured.
 - [ ] Theme colours, Loxone colour meanings (§2), dark and light checked.

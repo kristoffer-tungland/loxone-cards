@@ -13,7 +13,7 @@ export default defineConfig({
     lib: {
       entry: "src/index.ts",
       formats: ["es"],
-      fileName: () => "loxone-cards.js",
+      fileName: () => "pyloxone-cards.js",
     },
     outDir: "dist",
     emptyOutDir: true,

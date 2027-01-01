@@ -1,6 +1,6 @@
-# Loxone cards for Home Assistant
+# PyLoxone Cards for Home Assistant
 
-## [▶ Try the live demo](https://kristoffer-tungland.github.io/loxone-cards/)
+## [▶ Try the live demo](https://kristoffer-tungland.github.io/pyloxone-cards/)
 
 All the cards in your browser, with a simulated house: press the buttons, change the options and the size, and copy the YAML. Nothing to install.
 
@@ -16,18 +16,18 @@ The cards read the entities of the [PyLoxone](https://github.com/JoDehli/PyLoxon
 
 | | Card | For | Demo |
 |---|---|---|---|
-| **Light** | [Light Controller](#light-controller-loxone-light-controller-card) | A light or a whole room: moods, dimming, colours and every light circuit | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#lights) |
-|  | [Light Overview](#light-overview-loxone-light-overview-card) | A light group: all on, all off and a row per room | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#overview) |
-| **Heating** | [Room Controller](#room-controller-loxone-room-controller-card) | Room temperature, target, operating mode and schedule | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#room) |
-| **Shading** | [Blinds](#blinds-loxone-blinds-card) | Blinds, shutters, curtains, awnings and windows | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#blinds) |
-|  | [Blinds Overview](#blinds-overview-loxone-blinds-overview-card) | All the blinds together | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#blinds-overview) |
-| **Gates** | [Gate](#gate-loxone-gate-card) | Garage doors and gates | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#gate) |
-| **Presence** | [Presence](#presence-loxone-presence-card) | Whether someone is in the room, and since when | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#presence) |
-| **Schedules** | [Schedule](#schedule-loxone-schedule-card) | What a schedule block does today, a timer and its periods | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#schedule) |
-| **Media** | [Media Player](#media-player-loxone-media-player-card) | What plays, the volume and the music library | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#media) |
-| **Energy** | [Energy Flow](#energy-flow-loxone-energy-flow-card) | Grid, solar, battery and consumers, live | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#energy) |
-|  | [Load Manager](#load-manager-loxone-load-manager-card) | Power used against the maximum, and which loads are locked | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#loads) |
-| **Everything else** | [Control](#control-loxone-control-card) | Any other entity: switches, buttons, scenes, dropdowns | [Try it](https://kristoffer-tungland.github.io/loxone-cards/#control) |
+| **Light** | [Light Controller](#light-controller-loxone-light-controller-card) | A light or a whole room: moods, dimming, colours and every light circuit | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#lights) |
+|  | [Light Overview](#light-overview-loxone-light-overview-card) | A light group: all on, all off and a row per room | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#overview) |
+| **Heating** | [Room Controller](#room-controller-loxone-room-controller-card) | Room temperature, target, operating mode and schedule | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#room) |
+| **Shading** | [Blinds](#blinds-loxone-blinds-card) | Blinds, shutters, curtains, awnings and windows | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#blinds) |
+|  | [Blinds Overview](#blinds-overview-loxone-blinds-overview-card) | All the blinds together | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#blinds-overview) |
+| **Gates** | [Gate](#gate-loxone-gate-card) | Garage doors and gates | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#gate) |
+| **Presence** | [Presence](#presence-loxone-presence-card) | Whether someone is in the room, and since when | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#presence) |
+| **Schedules** | [Schedule](#schedule-loxone-schedule-card) | What a schedule block does today, a timer and its periods | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#schedule) |
+| **Media** | [Media Player](#media-player-loxone-media-player-card) | What plays, the volume and the music library | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#media) |
+| **Energy** | [Energy Flow](#energy-flow-loxone-energy-flow-card) | Grid, solar, battery and consumers, live | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#energy) |
+|  | [Load Manager](#load-manager-loxone-load-manager-card) | Power used against the maximum, and which loads are locked | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#loads) |
+| **Everything else** | [Control](#control-loxone-control-card) | Any other entity: switches, buttons, scenes, dropdowns | [Try it](https://kristoffer-tungland.github.io/pyloxone-cards/#control) |
 
 For all cards: [icons](#icons) · [the full card in a dialog](#tapping-a-small-card) · [activity log](#activity-log) · [language](#language) · [sizes](#sizes-in-the-sections-grid)
 
@@ -35,21 +35,29 @@ For all cards: [icons](#icons) · [the full card in a dialog](#tapping-a-small-c
 
 ### HACS
 
-1. HACS → ⋮ → **Custom repositories** → add `https://github.com/kristoffer-tungland/loxone-cards` with type **Dashboard**.
-2. Install **Loxone cards** and reload the browser.
+1. HACS → ⋮ → **Custom repositories** → add `https://github.com/kristoffer-tungland/pyloxone-cards` with type **Dashboard**.
+2. Install **PyLoxone Cards** and reload the browser.
 
 ### Manual
 
-1. Download `loxone-cards.js` from the [latest release](https://github.com/kristoffer-tungland/loxone-cards/releases/latest) into `config/www/`.
-2. **Settings → Dashboards → ⋮ → Resources → Add resource**: URL `/local/loxone-cards.js`, type **JavaScript module**.
+1. Download `pyloxone-cards.js` from the [latest release](https://github.com/kristoffer-tungland/pyloxone-cards/releases/latest) into `config/www/`.
+2. **Settings → Dashboards → ⋮ → Resources → Add resource**: URL `/local/pyloxone-cards.js`, type **JavaScript module**.
 
 Then add a card from the card picker. Every card has a visual editor; the YAML options are listed under each card below.
+
+### If you used Loxone Cards
+
+The project was called Loxone Cards until version 0.19.0. Your dashboards stay as they are: the card types keep their names.
+
+1. Update in HACS, or download the new file.
+2. **Settings → Dashboards → ⋮ → Resources**: delete the old resource, whose address ends in `loxone-cards/loxone-cards.js` or `/local/loxone-cards.js`, and check that one with `pyloxone-cards.js` is there. With both, the old version may be the one that loads.
+3. Reload the browser.
 
 ## Light
 
 ### Light Controller (`loxone-light-controller-card`)
 
-[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#lights)
+[Try it in the demo](https://kristoffer-tungland.github.io/pyloxone-cards/#lights)
 
 ![Light Controller tiles and rows next to the built-in tile card, dark theme](docs/images/light-controller-dark.png)
 
@@ -91,7 +99,7 @@ scenes: [scene.evening, scene.cinema]   # optional, with mood_source: scenes; de
 
 ### Light Overview (`loxone-light-overview-card`)
 
-[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#overview)
+[Try it in the demo](https://kristoffer-tungland.github.io/pyloxone-cards/#overview)
 
 | Overview, tile and row | A room opened from its row |
 |---|---|
@@ -127,7 +135,7 @@ name: Lights              # optional, default: the group's name
 
 ### Room Controller (`loxone-room-controller-card`)
 
-[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#room)
+[Try it in the demo](https://kristoffer-tungland.github.io/pyloxone-cards/#room)
 
 ![Room Controller cards: two full cards, tiles and rows, dark theme](docs/images/room-controller-view-dark.png)
 
@@ -182,7 +190,7 @@ name:
 
 ### Blinds (`loxone-blinds-card`)
 
-[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#blinds)
+[Try it in the demo](https://kristoffer-tungland.github.io/pyloxone-cards/#blinds)
 
 | Full cards | The overview, a roller blind, tiles and rows |
 |---|---|
@@ -210,7 +218,7 @@ favorite_position: 50    # optional, for extra_button: position; percent as Loxo
 
 ### Blinds Overview (`loxone-blinds-overview-card`)
 
-[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#blinds-overview)
+[Try it in the demo](https://kristoffer-tungland.github.io/pyloxone-cards/#blinds-overview)
 
 All the blinds together, as Loxone's central shading. PyLoxone does not expose the central block itself, so the card works on a Home Assistant **cover group** or a list of covers, and sends each command to the members.
 
@@ -232,7 +240,7 @@ extra_button: shade        # optional, tile and row: shade, sun, stop or none
 
 ### Gate (`loxone-gate-card`)
 
-[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#gate)
+[Try it in the demo](https://kristoffer-tungland.github.io/pyloxone-cards/#gate)
 
 ![Gate cards: a closed garage door, an open gate and a folding door that is partly open, dark theme](docs/images/gate-dark.png)
 
@@ -254,7 +262,7 @@ activity_log: true  # optional, false removes the button
 
 ### Presence (`loxone-presence-card`)
 
-[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#presence)
+[Try it in the demo](https://kristoffer-tungland.github.io/pyloxone-cards/#presence)
 
 ![Presence cards: active and not active, as a full card, tile and row, dark theme](docs/images/presence-dark.png)
 
@@ -262,8 +270,8 @@ For Loxone's presence block (`PresenceDetector`), as in the Loxone app: whether 
 
 - **Deactivate until** keeps presence off until a time of your choice, and **Activate until** keeps it on.
 - **End presence** ends it now. The next movement starts it again.
-- **Stays on after movement** shows Loxone's overrun time; a tap offers other times. This, whether the block is locked and why, and the exact start of the presence need a PyLoxone with the presence attributes and actions. Without them the time is that of the last change Home Assistant has seen, which starts again when Home Assistant restarts.
-- **Deactivated until** and **Active until** show when it ends, with the same PyLoxone.
+- **Stays on after movement** shows Loxone's overrun time; a tap offers other times. This, whether the block is locked and why, and the exact start of the presence need PyLoxone 0.18.0 or newer. Without them the time is that of the last change Home Assistant has seen, which starts again when Home Assistant restarts.
+- **Deactivated until** and **Active until** show when it ends, also with PyLoxone 0.18.0 or newer.
 - Presence, occupancy and motion sensors of other integrations work too, without the buttons and the activity log.
 
 ```yaml
@@ -280,7 +288,7 @@ opens: full         # optional, tile and row: full | more-info
 
 ### Schedule (`loxone-schedule-card`)
 
-[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#schedule)
+[Try it in the demo](https://kristoffer-tungland.github.io/pyloxone-cards/#schedule)
 
 ![Schedule cards: activated, activation required, the calendar and the list, dark theme](docs/images/schedule-dark.png)
 
@@ -291,7 +299,7 @@ For Loxone's schedule block (`Daytimer`), as in the Loxone app: what it does now
 - **Periods** opens a calendar with a column for every operating mode and weekday. The three lines in the header show the same as a list, one day or mode at a time, with a bin that puts a red minus on every period, to delete them one by one or all at once. A tap on the day bar opens the calendar too.
 - Tap a period to change or delete it, a gap or the **+** for a new one. Hold a period in the calendar to drag it to another time or day, or drag one of its ends, and press **Save**. The cogwheel has the operating modes in use and their priority.
 
-Needs a PyLoxone with the schedule block ([JoDehli/PyLoxone#561](https://github.com/JoDehli/PyLoxone/pull/561), not in 0.17.0). To change periods, the Loxone user may need the right to change operating times.
+Needs PyLoxone 0.18.0 or newer, which has the schedule block. To change periods, the Loxone user may need the right to change operating times.
 
 ```yaml
 type: custom:loxone-schedule-card
@@ -307,7 +315,7 @@ opens: full         # optional, tile and row: full | more-info
 
 ### Media Player (`loxone-media-player-card`)
 
-[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#media)
+[Try it in the demo](https://kristoffer-tungland.github.io/pyloxone-cards/#media)
 
 | Wide, tile and row | Full, with the library |
 |---|---|
@@ -334,7 +342,7 @@ layout: wide                            # optional: wide, full, tile or row
 
 ### Energy Flow (`loxone-energy-flow-card`)
 
-[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#energy)
+[Try it in the demo](https://kristoffer-tungland.github.io/pyloxone-cards/#energy)
 
 | Dark theme | Light theme, a group opened |
 |---|---|
@@ -348,7 +356,7 @@ As Loxone's Energy Flow Monitor draws it:
 - Tile and row layouts as Loxone's favourite: the grid's power with an arrow for import or export, then the home, solar and battery.
 - Tap a circle for Home Assistant's history dialog.
 
-PyLoxone doesn't expose the Energy Flow Monitor itself, so the card is built from power sensors: Loxone meters, or any other sensor in W or kW. Consumers are named after their device ("Meter TV" → "TV", without the prefix they share).
+The card does not read Loxone's Energy Flow Monitor yet, which PyLoxone has since 0.18.0. It is built from power sensors: Loxone meters, or any other sensor in W or kW. Consumers are named after their device ("Meter TV" → "TV", without the prefix they share).
 
 ```yaml
 type: custom:loxone-energy-flow-card
@@ -376,7 +384,7 @@ The visual editor edits the consumers as a tree: add consumers and groups, give 
 
 ### Load Manager (`loxone-load-manager-card`)
 
-[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#loads)
+[Try it in the demo](https://kristoffer-tungland.github.io/pyloxone-cards/#loads)
 
 | Wide card, dark theme | Narrow card, light theme |
 |---|---|
@@ -422,7 +430,7 @@ Keys: `currentPower`, `peakOverloadPower`, `availablePower`, `maxPower`, `locked
 
 ### Control (`loxone-control-card`)
 
-[Try it in the demo](https://kristoffer-tungland.github.io/loxone-cards/#control)
+[Try it in the demo](https://kristoffer-tungland.github.io/pyloxone-cards/#control)
 
 | Tiles and buttons | Rows |
 |---|---|
@@ -493,7 +501,7 @@ The second needs a PyLoxone that passes the icons on (the attribute `loxone_icon
 
 ## Tapping a small card
 
-A tap on a tile, a row or the wide media player opens the **full card** in a dialog, in place of Home Assistant's own. It looks and works as Home Assistant's: on a phone it comes up from the bottom, and a swipe down closes it. The ⓘ button at its top right goes on to Home Assistant's dialog, with the history and settings. In [the demo](https://kristoffer-tungland.github.io/loxone-cards/) every card has a button that opens it this way.
+A tap on a tile, a row or the wide media player opens the **full card** in a dialog, in place of Home Assistant's own. It looks and works as Home Assistant's: on a phone it comes up from the bottom, and a swipe down closes it. The ⓘ button at its top right goes on to Home Assistant's dialog, with the history and settings. In [the demo](https://kristoffer-tungland.github.io/pyloxone-cards/) every card has a button that opens it this way.
 
 ![The full light controller in a dialog, with the buttons for the activity log and Home Assistant's own dialog at the top right, dark theme](docs/images/full-card-dialog.png)
 
@@ -535,18 +543,18 @@ The cards take the same cells as the built-in cards: the room controller **tile*
 
 ## Development
 
-See [docs/DESIGN.md](docs/DESIGN.md) for the design rules every card follows (Loxone look, Home Assistant behaviour, grid sizes, data from PyLoxone, testing).
+See [docs/DESIGN.md](docs/DESIGN.md) for the design rules every card follows (Loxone look, Home Assistant behaviour, grid sizes, data from PyLoxone, testing), and [AGENTS.md](AGENTS.md) for the rules on working with PyLoxone, for people and AI agents alike.
 
 ```bash
 npm install
 npm run check   # typecheck, unit tests and build
-npm run watch   # rebuild dist/loxone-cards.js on change
+npm run watch   # rebuild dist/pyloxone-cards.js on change
 npm run demo    # the demo page (demo/), with a simulated house
 ```
 
 The **Demo page** workflow publishes the demo on GitHub Pages for every release, or when you run it by hand. It needs **Settings → Pages → Source: GitHub Actions** once. `npm run demo:build` writes the same static files to `site/`.
 
-Copy `dist/loxone-cards.js` to `config/www/` of a test instance and add it as a resource (with `?v=<n>` to bypass the browser cache).
+Copy `dist/pyloxone-cards.js` to `config/www/` of a test instance and add it as a resource (with `?v=<n>` to bypass the browser cache).
 
 ## License
 

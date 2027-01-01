@@ -1,6 +1,5 @@
 {
-  "name": "Loxone cards",
-  "filename": "loxone-cards.js",
+  "name": "PyLoxone Cards",
   "render_readme": true,
   "homeassistant": "2025.1.0"
 }
