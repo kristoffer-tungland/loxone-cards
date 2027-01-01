@@ -530,6 +530,7 @@ export class LoxoneRoomControllerCard extends LitElement {
 
   /** Timer modes, then off: the choices of the small layouts' mode menu. */
   private _modeChoices(view: RoomView): string[] {
+    if (!view.available) return [];
     const modes = view.presetModes.filter((m) => m !== "paused_door_window");
     if (view.hvacModes.includes("off")) modes.push("off");
     return modes;
@@ -876,6 +877,8 @@ export class LoxoneRoomControllerCard extends LitElement {
 
   /** Mode line of the small layouts: icon, tone and text. */
   private _smallStatus(view: RoomView): { icon: string; tone: string; text: string } {
+    // Nothing is known of the mode then; without a name it would pass for a fixed setpoint.
+    if (!view.available) return { icon: "mdi:cloud-off-outline", tone: "unavailable", text: this._t("lo_unavailable") };
     const mode = view.hvacMode === "off" ? "off" : view.presetMode;
     const target = this._pending ?? view.target;
     return view.loadShedding
@@ -975,9 +978,9 @@ export class LoxoneRoomControllerCard extends LitElement {
         <div class="full-body">
           <div class="room" @click=${() => this._moreInfo(view.entityId)}>${name}${this.log.button(name)}</div>
           <div class="hero ${view.activity}" @click=${() => this._moreInfo(view.entityId)}>${this._bigTemp(view.current, "temp-hero")}</div>
-          ${this._renderPills(view)}
-          ${this._renderControl(view)}
-          ${this._config!.show_insights ? this._renderConditions(view) : nothing}
+          ${view.available
+            ? html`${this._renderPills(view)} ${this._renderControl(view)} ${this._config!.show_insights ? this._renderConditions(view) : nothing}`
+            : html`<div class="reason" role="status" @click=${() => this._moreInfo(view.entityId)}>${this._t("lo_unavailable")}</div>`}
           ${this._notes.template()}
         </div>
         ${this._pager.template()}
@@ -1842,6 +1845,9 @@ export class LoxoneRoomControllerCard extends LitElement {
     }
     .compact-status.protect ha-icon {
       color: var(--lx-protect);
+    }
+    .compact-status.unavailable span {
+      opacity: 0.5;
     }
     .compact-status.critical,
     .compact-status.critical ha-icon {
