@@ -3,12 +3,13 @@
  * solar and battery, if any) feeding the home, and the home split into
  * consumers and groups of consumers.
  *
- * The Energy Flow Monitor of PyLoxone 0.18.0 is not used yet: the card is built
- * from power sensors (Loxone meters or any other). Kept free of Lit and the DOM
- * so it can be unit tested.
+ * From Loxone's own Energy Flow Monitor (PyLoxone 0.18.0, see `monitor.ts`), or
+ * from power sensors chosen in the options (Loxone meters or any other), which
+ * is what this file does. Kept free of Lit and the DOM so it can be unit tested.
  */
 
 import { stripCommonPrefix } from "../load-manager/names";
+import { isMonitor } from "./monitor";
 import type { HassEntityState, HomeAssistant } from "../types";
 
 /** A consumer, or a group of consumers when it has `nodes`. */
@@ -23,6 +24,8 @@ export interface FlowNodeConfig {
 export type FlowNodeEntry = string | FlowNodeConfig;
 
 export interface EnergyFlowConfig {
+  /** Loxone's Energy Flow Monitor; the power sensors below are then not used. */
+  entity?: string;
   /** Power from the grid: + import, − export. Several are added up. */
   grid?: string | string[];
   /** Solar power. */
@@ -52,12 +55,20 @@ export interface FlowNode {
   children: FlowNode[];
   /** The rest of the total, not a consumer of its own. */
   other?: boolean;
+  /** Its name in Loxone's Energy Flow Monitor. */
+  uuid?: string;
+  /** The energy in the other direction in a period. */
+  back?: number | null;
+  /** The level of a battery in %. */
+  level?: number;
 }
 
 export interface EnergyFlowView {
   grid: number | null;
   gridEntities: string[];
+  hasProduction: boolean;
   production: number | null;
+  hasStorage: boolean;
   storage: number | null;
   soc: number | null;
   home: number | null;
@@ -171,7 +182,9 @@ export function buildEnergyFlowView(hass: HomeAssistant, config: EnergyFlowConfi
   return {
     grid,
     gridEntities,
+    hasProduction: Boolean(config.production),
     production,
+    hasStorage: Boolean(config.storage),
     storage,
     soc: Number.isFinite(socValue) ? socValue : null,
     home,
@@ -193,6 +206,7 @@ export function findNode(nodes: FlowNode[], id: string): FlowNode | undefined {
 
 /** Every entity the view depends on, to re-render only when one changes. */
 export function flowEntities(config: EnergyFlowConfig): string[] {
+  if (config.entity) return [config.entity];
   const ids = [...asList(config.grid), config.production, config.storage, config.storage_soc, config.home];
   const walk = (entries: FlowNodeEntry[] = []) =>
     entries.map(asNode).forEach((node) => {
@@ -203,8 +217,10 @@ export function flowEntities(config: EnergyFlowConfig): string[] {
   return ids.filter((id): id is string => Boolean(id));
 }
 
-/** Power sensors of Loxone, for a card picked in the dashboard: one for the grid, a few consumers. */
-export function stubFlow(hass: HomeAssistant): Pick<EnergyFlowConfig, "grid" | "nodes"> {
+/** For a card picked in the dashboard: Loxone's monitor, else power sensors of Loxone, one for the grid and a few consumers. */
+export function stubFlow(hass: HomeAssistant): Pick<EnergyFlowConfig, "entity" | "grid" | "nodes"> {
+  const monitor = Object.values(hass.states).find(isMonitor);
+  if (monitor) return { entity: monitor.entity_id };
   const power = Object.values(hass.states)
     .filter(
       (state) =>

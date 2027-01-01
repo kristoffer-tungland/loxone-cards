@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { noTapZoom } from "../no-tap-zoom";
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
+import { ControlNotes, notesStyles } from "../notes/notes";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { formatKw, formatNumber, localize } from "../localize";
 import { GridSnapper } from "../grid";
@@ -61,13 +62,14 @@ export class LoxoneLoadManagerCard extends LitElement {
   layout?: string;
   private _config?: LoadManagerCardConfig;
   readonly log = new ActivityLog(this, () => this._logEntity());
+  private _notes = new ControlNotes(this, () => (this._config?.layout === "full" ? this._controlEntity() : undefined));
   private _full = new FullCard(this);
   private _grid = new GridSnapper(this);
 
   private _pager = new Pager(this, {
     card: "ha-card.lm",
     body: ".lm-body",
-    items: ".load, .load-chip",
+    items: ".load, .load-chip, .control-note",
     // The header stays on every page, so it never stands apart from the gauge.
     pinned: [".meter"],
   });
@@ -156,7 +158,11 @@ export class LoxoneLoadManagerCard extends LitElement {
 
   /** The log is the load manager's, whichever of its values is asked. */
   private _logEntity(): string | undefined {
-    if (this._config?.activity_log === false) return undefined;
+    return this._config?.activity_log === false ? undefined : this._controlEntity();
+  }
+
+  /** Any entity of the load manager stands for the block. */
+  private _controlEntity(): string | undefined {
     return Object.values(this._view()?.entities ?? {}).find((id) => id && this.hass!.states[id]);
   }
 
@@ -258,6 +264,7 @@ export class LoxoneLoadManagerCard extends LitElement {
             ? this._renderChips(view.loads)
             : html`<div class="loads">${this._renderLoads(view.loads)}</div>`
           : nothing}
+        ${this._notes.template()}
         </div>
         ${this._pager.template()}
       </ha-card>
@@ -352,6 +359,7 @@ export class LoxoneLoadManagerCard extends LitElement {
 
   static styles = [
     pagerStyles,
+    notesStyles,
     activityLogStyles,
     fullCardStyles,
     css`

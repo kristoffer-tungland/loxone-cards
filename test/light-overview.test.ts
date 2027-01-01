@@ -109,4 +109,26 @@ describe("light overview", () => {
   it("finds the light groups", () => {
     expect(findLightGroups(hass("l"))).toEqual(["light.all", "light.inner"]);
   });
+
+  it("shows Loxone's central lighting as its members", () => {
+    const h = hass("l");
+    const st = (entity_id: string, state: string, attributes: Record<string, unknown>) => ({ entity_id, state, attributes, last_changed: "", last_updated: "" });
+    const states = [
+      st("light.central", "on", {
+        device_type: "CentralLightController", supported_color_modes: ["onoff"],
+        members: [{ uuid: "k", name: "Kitchen", on: true }, { uuid: "c", name: "Cellar", on: true }, { uuid: "b", name: "Bath", on: null }],
+      }),
+      st("light.k", "on", { uuid: "k", friendly_name: "Kitchen", effect_list: ["Day", "Off"], supported_color_modes: ["brightness"], brightness: 255 }),
+    ];
+    const central: HomeAssistant = { ...h, states: Object.fromEntries(states.map((s) => [s.entity_id, s])) };
+    expect(findLightGroups(central)).toEqual(["light.central"]);
+    const view = buildOverview(central, { entity: "light.central" })!;
+    expect(view.members.map(({ name, opens, view: { on, available } }) => [name, opens, on, available])).toEqual([
+      ["Bath", "nothing", false, false],
+      ["Cellar", "nothing", true, true],
+      ["Kitchen", "controller", true, true],
+    ]);
+    // It switches all itself, but can not dim.
+    expect([view.targets, view.dimTargets, view.onCount]).toEqual([["light.central"], ["light.k"], 2]);
+  });
 });

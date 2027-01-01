@@ -94,24 +94,6 @@ export function buildLightView(hass: HomeAssistant, entityId: string): LightView
   };
 }
 
-/**
- * A point on a colour wheel of radius `radius` (centre at 0,0, y down) to
- * [hue, saturation]: hue from the angle (0 = right, clockwise), saturation from
- * the distance to the centre, clamped to the wheel.
- */
-export function hsFromPoint(x: number, y: number, radius: number): [number, number] {
-  const hue = ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
-  const sat = Math.min(1, Math.hypot(x, y) / radius) * 100;
-  return [Math.round(hue), Math.round(sat)];
-}
-
-/** Where [hue, saturation] sits on a wheel of radius `radius` (centre at 0,0, y down). */
-export function pointFromHs(hue: number, sat: number, radius: number): [number, number] {
-  const angle = (hue * Math.PI) / 180;
-  const r = (Math.min(100, Math.max(0, sat)) / 100) * radius;
-  return [Math.cos(angle) * r, Math.sin(angle) * r];
-}
-
 /** An approximate RGB colour for a white temperature, for swatches. */
 export function kelvinToRgb(kelvin: number): [number, number, number] {
   const t = kelvin / 100;
@@ -177,19 +159,4 @@ export function circuitNames(hass: HomeAssistant, ids: string[]): string[] {
     (id) => hass.entities[id]?.name || String(hass.states[id]?.attributes.friendly_name ?? id),
   );
   return stripCommonPrefix(names);
-}
-
-/**
- * The white circle runs from cold at the top to warm at the bottom, as in the
- * Loxone app: a height `y` (0 at the top) in a circle of `height` to kelvin.
- */
-export function kelvinFromY(y: number, height: number, minKelvin: number, maxKelvin: number): number {
-  const t = Math.min(1, Math.max(0, y / height));
-  return Math.round((maxKelvin - t * (maxKelvin - minKelvin)) / 50) * 50;
-}
-
-/** Where a white temperature sits in the white circle, 0 (top) .. 1 (bottom). */
-export function yFromKelvin(kelvin: number, minKelvin: number, maxKelvin: number): number {
-  if (maxKelvin <= minKelvin) return 0.5;
-  return Math.min(1, Math.max(0, (maxKelvin - kelvin) / (maxKelvin - minKelvin)));
 }

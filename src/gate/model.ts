@@ -5,12 +5,14 @@
  * Kept free of Lit and the DOM so it can be unit tested.
  */
 
-import { isAvailable } from "../control/model";
+import { isAvailable, type ServiceCall } from "../control/model";
 import type { StringKey } from "../localize";
-import type { HassEntityState } from "../types";
+import type { HassEntityState, HomeAssistant } from "../types";
 
 /** Home Assistant's `CoverEntityFeature`, the ones used here. */
 const FEATURE = { open: 1, close: 2, stop: 8 } as const;
+/** PyLoxone's own bit in them: the Miniserver can open this gate partially (0.17.0). */
+const PARTIAL = 8192;
 
 /** What is drawn: a door that rolls up, a gate that slides aside, or a door that folds to both sides. */
 export type GateKind = "garage" | "gate" | "door";
@@ -31,6 +33,9 @@ export interface GateView {
   open: { shown: boolean; enabled: boolean };
   close: { shown: boolean; enabled: boolean };
   stop: { shown: boolean; enabled: boolean };
+  partial: { shown: boolean; enabled: boolean };
+  /** The Miniserver holds back a direction, for example while a car stands under the door. */
+  prevented: { open: boolean; close: boolean };
 }
 
 export function gateView(stateObj: HassEntityState): GateView {
@@ -45,17 +50,27 @@ export function gateView(stateObj: HassEntityState): GateView {
     shown: (features & feature) !== 0,
     enabled: available && !there,
   });
+  const prevented = { open: available && a.prevent_open === true, close: available && a.prevent_close === true };
   return {
     kind: CLASSES.includes(a.device_class) ? (a.device_class as GateKind) : "gate",
     available,
     position,
     moving,
-    open: button(FEATURE.open, !moving && position === 100),
-    close: button(FEATURE.close, !moving && position === 0),
+    open: button(FEATURE.open, prevented.open || (!moving && position === 100)),
+    close: button(FEATURE.close, prevented.close || (!moving && position === 0)),
     // Always there to press: the movement is reported a moment after it starts.
     stop: button(FEATURE.stop),
+    // Either way can lead there, so a blocked direction holds it back, as in the app.
+    partial: button(PARTIAL, prevented.open || prevented.close),
+    prevented,
   };
 }
+
+/** The gate can, and the installed PyLoxone has the action. */
+export const canOpenPartially = (hass: HomeAssistant, view: GateView): boolean =>
+  view.partial.shown && Boolean(hass.services?.loxone?.gate_partially_open);
+
+export const partialCall = (entity_id: string): ServiceCall => ({ domain: "loxone", service: "gate_partially_open", data: { entity_id } });
 
 /** The status, as a string and the percent in it. Null when the position is not known. */
 export function gateStatus({ position: value, moving }: GateView): { key: StringKey; value: number } | null {

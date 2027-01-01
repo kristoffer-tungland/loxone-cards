@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { noTapZoom } from "../no-tap-zoom";
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
+import { ControlNotes, notesStyles } from "../notes/notes";
 import { Dialog, dialogButton, dialogPageChanged, type DialogPage } from "../dialog/dialog";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import {
@@ -166,10 +167,11 @@ export class LoxoneRoomControllerCard extends LitElement {
   private _full = new FullCard(this);
 
   readonly log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
+  private _notes = new ControlNotes(this, () => (this._config?.layout === "full" ? this._config.entity : undefined));
   private _pager = new Pager(this, {
     card: "ha-card.full",
     body: ".full-body",
-    items: ".hero, .pills, .alert, .reason, .control, .section-title, .tile",
+    items: ".hero, .pills, .alert, .reason, .control, .section-title, .tile, .control-note",
     pinned: [".room"],
     heading: ".section-title",
   });
@@ -976,6 +978,7 @@ export class LoxoneRoomControllerCard extends LitElement {
           ${this._renderPills(view)}
           ${this._renderControl(view)}
           ${this._config!.show_insights ? this._renderConditions(view) : nothing}
+          ${this._notes.template()}
         </div>
         ${this._pager.template()}
       </ha-card>
@@ -1285,6 +1288,7 @@ export class LoxoneRoomControllerCard extends LitElement {
 
   static styles = [
     pagerStyles,
+    notesStyles,
     activityLogStyles,
     fullCardStyles,
     css`

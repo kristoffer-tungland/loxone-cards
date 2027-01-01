@@ -2,13 +2,16 @@ import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { noTapZoom } from "../no-tap-zoom";
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
+import type { ServiceCall } from "../control/model";
+import { ColorPage, colorOf, colorPageStyles } from "./color-page";
+import { MASTER, masterCall, masterColor, masterView, running, stripes } from "./colors";
+import { ControlNotes, notesStyles } from "../notes/notes";
 import { dialogPageChanged, type DialogPage } from "../dialog/dialog";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { localize, type StringKey } from "../localize";
 import { GridSnapper } from "../grid";
 import { composeName, type NameConfig } from "../name";
 import { Pager, pagerStyles } from "../pager";
-import { closedByButton, showFrom } from "../popover";
 import { iconStyles } from "../icon-size";
 import { RowSize, TapHold, rowSizeStyles } from "../row-size";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
@@ -18,12 +21,8 @@ import {
   circuitNames,
   findCircuits,
   hasFullPage,
-  hsFromPoint,
-  kelvinFromY,
   kelvinToRgb,
-  pointFromHs,
   stepBrightness,
-  yFromKelvin,
   type LightView,
 } from "./model";
 import { FEW_MOODS, fewMoods, loxoneMoods, type Mood } from "./mood-edit";
@@ -74,10 +73,6 @@ export class LoxoneLightControllerCard extends LitElement {
     _drag: { state: true },
     _page: { state: true },
     _allMoods: { state: true },
-    _colorFor: { state: true },
-    _wheel: { state: true },
-    _pickerMode: { state: true },
-    _kelvin: { state: true },
   };
 
   hass?: HomeAssistant;
@@ -88,8 +83,17 @@ export class LoxoneLightControllerCard extends LitElement {
   private _config?: LightControllerCardConfig;
   /** Brightness per light while its slider is dragged, before the light reports back. */
   private _drag: Record<string, number> = {};
-  /** The full layout's page: the light, all moods to edit, or one of them (or a new one). */
-  private _page: "main" | "edit" | "mood" = "main";
+  /** The full layout's page: the light, all moods to edit, one of them (or a new one), or the colour of a light. */
+  private _page: "main" | "edit" | "mood" | "colors" = "main";
+  private _colors = new ColorPage(this, {
+    entity: () => this._config!.entity!,
+    view: (id) => this._colorView(id),
+    set: (id, data) => this._callCircuit("turn_on", data, id),
+    call: (call) => this._send(call),
+    started: () => this._touched(),
+  });
+  /** Where the page for a colour was opened. */
+  private _colorFrom: "main" | "mood" = "main";
   /** Every mood is in view, not only the first ones. */
   private _allMoods = false;
   /** Where the page for one mood was opened. */
@@ -99,15 +103,8 @@ export class LoxoneLightControllerCard extends LitElement {
     () => this._config?.entity,
     () => this._go(this._moodFrom),
   );
-  /** The circuit whose colour picker is open. */
-  private _colorFor: string | null = null;
-  /** Hue and saturation while the colour wheel is dragged. */
-  private _wheel: [number, number] | null = null;
-  /** The colour picker shows the colour wheel or the white circle. */
-  private _pickerMode: "color" | "white" = "color";
-  /** White temperature while the white circle is dragged. */
-  private _kelvin: number | null = null;
   readonly log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
+  private _notes = new ControlNotes(this, () => (this._config?.layout === "full" ? this._config.entity : undefined));
   private _grid = new GridSnapper(this);
   private _rowSize = new RowSize(this);
   private _press = new TapHold();
@@ -116,8 +113,8 @@ export class LoxoneLightControllerCard extends LitElement {
   private _pager = new Pager(this, {
     card: "ha-card.full",
     body: ".full-body",
-    items: ".mood-tile, .mood-all, .edit-tile, .edit-option, .section-head, .section-sub, .circuit-row, .presence",
-    pinned: [".edit-field", ".room", ".light-bar"],
+    items: ".mood-tile, .mood-all, .edit-tile, .edit-option, .section-head, .section-sub, .circuit-row, .presence, .control-note, .cx-block, .cx-tile, .cx-tiles + .cx-hint",
+    pinned: [".edit-field", ".room", ".light-bar", ".cx-tabs"],
     heading: ".section-head, .section-sub",
   });
 
@@ -390,7 +387,6 @@ export class LoxoneLightControllerCard extends LitElement {
         <div class="full-body">
           ${this._renderPage(view, name)}
         </div>
-        ${this._renderColorPopover()}
         ${this._pager.template()}
       </ha-card>
       ${this.log.template()}
@@ -398,6 +394,8 @@ export class LoxoneLightControllerCard extends LitElement {
   }
 
   private _renderPage(view: LightView, name: string) {
+    const light = this._colors.light;
+    if (this._page === "colors" && light && this._colorView(light)) return this._renderColorsPage(light);
     if (this._canEdit && this._page === "edit") return this._renderEditPage(name);
     if (this._canEdit && this._page === "mood") return this._renderMoodPage(view, name);
     return this._config!.page === "individual" ? this._renderIndividual(view, name) : this._renderMain(view, name);
@@ -419,14 +417,23 @@ export class LoxoneLightControllerCard extends LitElement {
     this._go(page);
   }
 
-  private _go(page: "main" | "edit" | "mood"): void {
+  private _go(page: "main" | "edit" | "mood" | "colors"): void {
+    if (page !== "colors") this._colors.open(null);
     this._page = page;
     dialogPageChanged(this);
   }
 
+  private _openColor(light: string): void {
+    this._colorFrom = this._page === "mood" ? "mood" : "main";
+    this._colors.open(light);
+    this._go("colors");
+  }
+
   /** In the dialog around the card. */
   dialogPage(): DialogPage | undefined {
-    if (!this._config || !this._canEdit || this._page === "main") return undefined;
+    if (!this._config) return undefined;
+    if (this._page === "colors") return { title: this._t("lc_edit_color"), back: () => this._go(this._colorFrom) };
+    if (!this._canEdit || this._page === "main") return undefined;
     if (this._page === "edit") return { title: this._t("le_edit"), back: () => this._go("main") };
     return { title: this._t(this._editor.mood ? "le_edit_mood" : "le_new"), back: () => this._leave(this._moodFrom) };
   }
@@ -446,6 +453,33 @@ export class LoxoneLightControllerCard extends LitElement {
       </div>
       ${this._editor.renderAll((mood) => this._editMood(mood))}
     `;
+  }
+
+  /** The colour of one circuit, or of all. */
+  private _renderColorsPage(light: string) {
+    return html`
+      <div class="page-head">
+        ${this._back(() => this._go(this._colorFrom))}
+        <div class="page-text">
+          <span class="page-title">${this._t("lc_edit_color")}</span>
+          <span class="page-value">${light === MASTER ? this._t("lc_master_color") : this._circuitName(light)}</span>
+        </div>
+      </div>
+      ${this._colors.template()}
+    `;
+  }
+
+  private _circuitName(light: string): string {
+    const ids = findCircuits(this.hass!, this._config!.entity!);
+    return circuitNames(this.hass!, ids)[ids.indexOf(light)] ?? "";
+  }
+
+  /** The way to it for all circuits. */
+  private _renderColorOpen(view: LightView) {
+    if (!masterColor(this.hass!, view.stateObj)) return nothing;
+    return html`<button class="color-open" aria-label=${this._t("lc_master_color")} title=${this._t("lc_master_color")} ?disabled=${!view.available} @click=${() => this._openColor(MASTER)}>
+      <span></span>
+    </button>`;
   }
 
   /** One mood: its name and, as the moods hold the light of the room, the light circuits. */
@@ -483,9 +517,11 @@ export class LoxoneLightControllerCard extends LitElement {
         >
           <ha-icon icon="mdi:power"></ha-icon>
         </button>
-        ${view.dimmable ? this._renderMaster(view) : nothing}
+        ${view.dimmable ? this._renderMaster(view) : nothing} ${this._renderColorOpen(view)}
       </div>
-      ${this._renderMoods(view)} ${this._renderCircuits(view)} ${this._renderPresence(view)}
+      ${this._renderMoods(view)} ${this._renderCircuits(view)}
+      ${this._renderPresence(view)}
+      ${this._notes.template()}
     `;
   }
 
@@ -556,6 +592,10 @@ export class LoxoneLightControllerCard extends LitElement {
   /** An action of PyLoxone; Home Assistant shows its errors itself. */
   private _loxone(service: string, data: Record<string, unknown>): void {
     this.hass?.callService?.("loxone", service, { entity_id: this._config!.entity, ...data })?.catch(() => undefined);
+  }
+
+  private _send(call: ServiceCall): void {
+    this.hass?.callService?.(call.domain, call.service, call.data)?.catch(() => undefined);
   }
 
   /** The light circuits in one box; `sub` stands under the title. */
@@ -672,8 +712,8 @@ export class LoxoneLightControllerCard extends LitElement {
     const colour = circuit.color.hs || circuit.color.temp;
     return html`<div class="circuit-row ${circuit.dimmable ? "" : "switched"}">
       <div class="circuit-head">
-        ${colour ? this._renderSwatch(circuit, name) : nothing}
         <button class="circuit-name" @click=${() => this._moreInfo(entityId)}>${name}</button>
+        ${colour ? this._renderSwatch(circuit, name) : nothing}
         ${circuit.dimmable
           ? html`<span class="circuit-value">${circuit.available ? status : this._t("lo_unavailable")}</span>`
           : this._switchFor(circuit.on, circuit.available, () => this._callCircuit(circuit.on ? "turn_off" : "turn_on", {}, entityId), name)}
@@ -694,166 +734,63 @@ export class LoxoneLightControllerCard extends LitElement {
     </div>`;
   }
 
-  /** A change to one light; on the page for a mood it is what the mood shall hold. */
-  private _callCircuit(service: string, data: Record<string, unknown>, entityId: string): void {
-    this._call(service, data, entityId);
-    if (this._page === "mood") this._editor.touched();
+  /** The light of the colour page: a circuit, or the master colour. */
+  private _colorView(id: string): LightView | undefined {
+    if (id !== MASTER) return buildLightView(this.hass!, id);
+    const stateObj = this.hass!.states[this._config!.entity!];
+    const master = stateObj && masterColor(this.hass!, stateObj);
+    return master ? masterView(stateObj, master) : undefined;
   }
 
+  /** A change to one light; on the page for a mood it is what the mood shall hold. */
+  private _callCircuit(service: string, data: Record<string, unknown>, entityId: string): void {
+    if (entityId === MASTER) {
+      const view = this._colorView(MASTER);
+      if (!view) return;
+      const brightness = Number(data.brightness_pct ?? view.brightness ?? 0);
+      const { hs_color: hs, color_temp_kelvin: kelvin } = data as { hs_color?: [number, number]; color_temp_kelvin?: number };
+      // Only the brightness: the colour stays, and is white where none is known.
+      const color = hs
+        ? ({ mode: "color", hue: hs[0], saturation: hs[1] } as const)
+        : kelvin
+          ? ({ mode: "white", kelvin } as const)
+          : (colorOf(view) ?? (view.color.temp ? ({ mode: "white", kelvin: view.color.minKelvin } as const) : ({ mode: "color", hue: 0, saturation: 0 } as const)));
+      this._send(masterCall(this._config!.entity!, { ...color, brightness }));
+      return;
+    }
+    this._call(service, data, entityId);
+    this._touched();
+  }
+
+  /** While a mood is edited, also on the colour page opened from it. */
+  private _touched(): void {
+    if (this._page === "mood" || (this._page === "colors" && this._colorFrom === "mood")) this._editor.touched();
+  }
 
   /** The current colour of a light as CSS, for its swatch. */
   private _swatchColor(circuit: LightView): string {
-    const { rgb, kelvin } = circuit.color;
+    const { rgb, hsColor, kelvin } = circuit.color;
     if (!circuit.on) return "transparent";
+    if (!rgb && hsColor && !circuit.color.white) return `hsl(${hsColor[0]} 100% ${100 - hsColor[1] / 2}%)`;
     if (rgb) return `rgb(${rgb.join(", ")})`;
     if (kelvin) return `rgb(${kelvinToRgb(kelvin).join(", ")})`;
     return "var(--lx-light)";
   }
 
-  /** A round swatch with the light's colour; it opens the colour picker. */
+  /** A pill with the light's colour, or those of its sequence; it opens the page for it. */
   private _renderSwatch(circuit: LightView, name: string) {
+    const runs = running(this.hass!, this._config!.entity!, circuit.entityId);
+    const colors = circuit.on && runs.sequence ? stripes(runs.sequence.colors) : this._swatchColor(circuit);
     return html`<button
       class="swatch ${circuit.on ? "on" : ""}"
-      style=${`--swatch: ${this._swatchColor(circuit)}`}
-      aria-haspopup="dialog"
+      style=${`--swatch: ${colors}`}
       aria-label=${`${this._t("lc_color")}: ${name}`}
       ?disabled=${!circuit.available}
-      @click=${(ev: Event) => this._openColor(ev, circuit.entityId)}
-    ></button>`;
-  }
-
-  private async _openColor(ev: Event, entityId: string): Promise<void> {
-    ev.stopPropagation();
-    const button = ev.currentTarget as HTMLElement;
-    if (closedByButton(button, this.shadowRoot?.querySelector<HTMLElement>(".color-popover"))) return;
-    this._colorFor = entityId;
-    this._wheel = null;
-    this._kelvin = null;
-    const color = buildLightView(this.hass!, entityId)?.color;
-    this._pickerMode = color && (color.white || !color.hs) && color.temp ? "white" : "color";
-    await this.updateComplete;
-    const popover = this.shadowRoot?.querySelector<HTMLElement>(".color-popover");
-    if (!popover?.showPopover) return;
-    const rect = button.getBoundingClientRect();
-    popover.style.left = `${Math.round(rect.left)}px`;
-    popover.style.top = `${Math.round(rect.bottom + 4)}px`;
-    showFrom(button, popover);
-    // Open from the button's left edge, kept on screen.
-    const menu = popover.getBoundingClientRect();
-    if (menu.right > window.innerWidth - 8) {
-      popover.style.left = `${Math.max(8, Math.round(window.innerWidth - menu.width - 8))}px`;
-    }
-    if (menu.bottom > window.innerHeight - 8) {
-      popover.style.top = `${Math.max(8, Math.round(rect.top - menu.height - 4))}px`;
-    }
-  }
-
-  /** Hue and saturation under the pointer on the colour wheel. */
-  private _wheelAt(ev: PointerEvent): [number, number] {
-    const wheel = ev.currentTarget as HTMLElement;
-    const rect = wheel.getBoundingClientRect();
-    const radius = rect.width / 2;
-    return hsFromPoint(ev.clientX - rect.left - radius, ev.clientY - rect.top - radius, radius);
-  }
-
-  /** Colour picker for an RGBW circuit: a hue/saturation wheel and a white slider. */
-  /** White temperature under the pointer in the white circle. */
-  private _whiteAt(ev: PointerEvent, minKelvin: number, maxKelvin: number): number {
-    const rect = (ev.currentTarget as HTMLElement).getBoundingClientRect();
-    return kelvinFromY(ev.clientY - rect.top, rect.height, minKelvin, maxKelvin);
-  }
-
-  /**
-   * Colour picker for an RGBW circuit, as in the Loxone app: one circle that
-   * is either the colour wheel or the white circle (cold at the top, warm at
-   * the bottom), with a round button at its corner to switch between them.
-   */
-  private _renderColorPopover() {
-    const id = this._colorFor;
-    const circuit = id ? buildLightView(this.hass!, id) : undefined;
-    const name = id && circuit ? circuitNames(this.hass!, [id])[0] : "";
-    const color = circuit?.color;
-    const mode = color && !color.hs ? "white" : color && !color.temp ? "color" : this._pickerMode;
-    const canSwitch = Boolean(color?.hs && color?.temp);
-    return html`<div class="color-popover" popover="auto" role="dialog" aria-label=${this._t("lc_color")}>
-      ${circuit && color
-        ? html`
-            <div class="color-title">${name}</div>
-            <div class="picker">
-              ${mode === "white" ? this._renderWhiteCircle(circuit) : this._renderWheel(circuit)}
-              ${canSwitch
-                ? html`<button
-                    class="mode-switch ${mode === "white" ? "to-color" : "to-white"}"
-                    aria-label=${mode === "white" ? this._t("lc_color") : this._t("lc_white")}
-                    @click=${() => (this._pickerMode = mode === "white" ? "color" : "white")}
-                  ></button>`
-                : nothing}
-            </div>
-          `
-        : nothing}
-    </div>`;
-  }
-
-  private _renderWheel(circuit: LightView) {
-    const hs = this._wheel ?? (circuit.color.white ? null : circuit.color.hsColor);
-    const [mx, my] = hs ? pointFromHs(hs[0], hs[1], 50) : [0, 0];
-    return html`<div
-      class="wheel"
-      @pointerdown=${(ev: PointerEvent) => {
-        (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
-        this._wheel = this._wheelAt(ev);
-      }}
-      @pointermove=${(ev: PointerEvent) => {
-        if (this._wheel) this._wheel = this._wheelAt(ev);
-      }}
-      @pointerup=${(ev: PointerEvent) => {
-        const value = this._wheelAt(ev);
-        this._wheel = null;
-        this._callCircuit("turn_on", { hs_color: value }, circuit.entityId);
-      }}
+      @click=${() => this._openColor(circuit.entityId)}
     >
-      ${hs
-        ? html`<span
-            class="wheel-marker"
-            style=${`left: ${50 + mx}%; top: ${50 + my}%; background: hsl(${hs[0]}, 100%, ${100 - hs[1] / 2}%)`}
-          ></span>`
-        : nothing}
-    </div>`;
+      ${circuit.on && runs.daylight ? html`<ha-icon icon="mdi:weather-sunset-up"></ha-icon>` : nothing}
+    </button>`;
   }
-
-  private _renderWhiteCircle(circuit: LightView) {
-    const { minKelvin, maxKelvin } = circuit.color;
-    const kelvin = this._kelvin ?? (circuit.color.white ? circuit.color.kelvin : null);
-    const y = kelvin !== null ? yFromKelvin(kelvin, minKelvin, maxKelvin) : null;
-    return html`<div
-      class="white-circle"
-      role="slider"
-      aria-label=${this._t("lc_white")}
-      aria-valuemin=${minKelvin}
-      aria-valuemax=${maxKelvin}
-      aria-valuenow=${kelvin ?? nothing}
-      @pointerdown=${(ev: PointerEvent) => {
-        (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
-        this._kelvin = this._whiteAt(ev, minKelvin, maxKelvin);
-      }}
-      @pointermove=${(ev: PointerEvent) => {
-        if (this._kelvin !== null) this._kelvin = this._whiteAt(ev, minKelvin, maxKelvin);
-      }}
-      @pointerup=${(ev: PointerEvent) => {
-        const value = this._whiteAt(ev, minKelvin, maxKelvin);
-        this._kelvin = null;
-        this._callCircuit("turn_on", { color_temp_kelvin: value }, circuit.entityId);
-      }}
-    >
-      ${y !== null
-        ? html`<span
-            class="wheel-marker"
-            style=${`left: 50%; top: ${6 + y * 88}%; background: rgb(${kelvinToRgb(kelvin!).join(",")})`}
-          ></span>`
-        : nothing}
-    </div>`;
-  }
-
 
   private _renderMoodPopover(view: LightView) {
     if (!view.moods.length) return nothing;
@@ -861,6 +798,8 @@ export class LoxoneLightControllerCard extends LitElement {
   }
 
   static styles = [
+    notesStyles,
+    colorPageStyles,
     activityLogStyles,
     fullCardStyles,
     pagerStyles,
@@ -1458,109 +1397,38 @@ export class LoxoneLightControllerCard extends LitElement {
       min-width: 0;
     }
 
-    /* Colour button: the light's colour in a ring, a hollow ring when off. */
+    /* Colour button: a pill in the light's colour, a faint rainbow when off.
+       The room around it makes it easier to hit. */
     .swatch {
       all: unset;
       touch-action: manipulation;
       flex: none;
+      position: relative;
       box-sizing: border-box;
-      width: 26px;
-      height: 26px;
-      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 48px;
+      height: 22px;
+      border-radius: 11px;
       background: var(--swatch);
-      box-shadow:
-        inset 0 0 0 2px var(--card-background-color, #1c1c1c),
-        0 0 0 1.5px color-mix(in srgb, var(--primary-text-color) 35%, transparent);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary-text-color) 30%, transparent);
+      color: #000;
       cursor: pointer;
+      --mdc-icon-size: 16px;
+    }
+    .swatch::after {
+      content: "";
+      position: absolute;
+      inset: -9px -4px;
     }
     .swatch:not(.on) {
-      background:
-        conic-gradient(from 90deg, #f44, #fd4, #4f4, #4ff, #44f, #f4f, #f44);
-      opacity: 0.55;
+      background: linear-gradient(90deg, #f44, #fd4, #4f4, #4ff, #44f, #f4f);
+      opacity: 0.45;
     }
     .swatch:focus-visible {
       outline: 2px solid var(--primary-color);
-    }
-    .color-popover {
-      position: fixed;
-      inset: auto;
-      margin: 0;
-      width: 240px;
-      box-sizing: border-box;
-      padding: 14px;
-      border-radius: 12px;
-      border: 1px solid var(--divider-color);
-      background: var(--card-background-color, #fff);
-      color: var(--primary-text-color);
-      box-shadow: var(--ha-card-box-shadow, 0 4px 16px rgba(0, 0, 0, 0.3));
-    }
-    .color-popover:popover-open {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-    .color-title {
-      font-weight: 600;
-    }
-    /* Hue around the wheel (0 deg on the right, clockwise), white in the middle. */
-    .wheel {
-      position: relative;
-      width: 100%;
-      aspect-ratio: 1;
-      border-radius: 50%;
-      background:
-        radial-gradient(closest-side, #fff, rgba(255, 255, 255, 0)),
-        conic-gradient(from 90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
-      cursor: crosshair;
-      touch-action: none;
-    }
-    .wheel-marker {
-      position: absolute;
-      width: 20px;
-      height: 20px;
-      margin: -10px 0 0 -10px;
-      border-radius: 50%;
-      border: 3px solid #fff;
-      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
-      pointer-events: none;
-    }
-    .picker {
-      position: relative;
-    }
-    /* White as in the Loxone app: cold blue at the top, warm yellow at the bottom. */
-    .white-circle {
-      position: relative;
-      width: 100%;
-      aspect-ratio: 1;
-      border-radius: 50%;
-      background: linear-gradient(to bottom, #4aa8f2 0%, #bfe0fb 25%, #fff 42%, #fff 62%, #fbe7a4 80%, #f6d24a 100%);
-      cursor: crosshair;
-      touch-action: none;
-    }
-    /* The corner button shows the other mode: a rainbow to go to colour, the
-       white gradient to go to white. */
-    .mode-switch {
-      all: unset;
-      touch-action: manipulation;
-      position: absolute;
-      right: -4px;
-      bottom: -4px;
-      width: 40px;
-      height: 40px;
-      border-radius: 50%;
-      box-shadow:
-        inset 0 0 0 3px var(--card-background-color, #1c1c1c),
-        0 0 0 1px color-mix(in srgb, var(--primary-text-color) 25%, transparent);
-      cursor: pointer;
-    }
-    .mode-switch.to-color {
-      background: conic-gradient(from 90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
-    }
-    .mode-switch.to-white {
-      background: linear-gradient(to bottom, #4aa8f2, #fff 45%, #fff 55%, #f6d24a);
-    }
-    .mode-switch:focus-visible {
-      outline: 2px solid var(--primary-color);
+      outline-offset: 2px;
     }
     .missing {
       padding: 16px;

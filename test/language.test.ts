@@ -8,6 +8,7 @@ import { LoxoneLightControllerCardEditor } from "../src/light-controller/editor"
 import { LoxoneLightOverviewCardEditor } from "../src/light-overview/editor";
 import { LoxoneLoadManagerCardEditor } from "../src/load-manager/editor";
 import { LoxoneGateCardEditor } from "../src/gate/editor";
+import { LoxoneHvacCardEditor } from "../src/hvac/editor";
 import { decimalSign, formatMinutes, formatNumber, formatTime, formatWeekday, language, localize } from "../src/localize";
 import { LoxoneMediaPlayerCardEditor } from "../src/media-player/editor";
 import { LoxoneRoomControllerCardEditor } from "../src/room-controller/editor";
@@ -60,11 +61,12 @@ const EDITORS: Array<[string, new () => unknown, Record<string, unknown>]> = [
   ["media player", LoxoneMediaPlayerCardEditor, { entity: "media_player.a", layout: "full" }],
   ["blinds", LoxoneBlindsCardEditor, { entity: "cover.a", layout: "tile" }],
   ["schedule", LoxoneScheduleCardEditor, { entity: "sensor.a", layout: "tile" }],
+  ["hvac", LoxoneHvacCardEditor, { entity: "sensor.a", layout: "full" }],
   ["blinds overview", LoxoneBlindsOverviewCardEditor, { entity: "cover.a" }],
 ];
 
 /** Texts that are rightly the same as in English. */
-const SAME = /^([^a-z]*|Album|Artist|Auto|Eco|Genre|Max|Min|Name \(optional\)|Pause|Playlist|Podcast|Solar|Start|Start timer|Stop|Trend|\{hours\} h|\{trend\} °C\/h)$/;
+const SAME = /^([^a-z]*|Album|Artist|Auto|Eco|Genre|Import \{price\}|Live|Max|Min|Orange|Name \(optional\)|Pause|Playlist|Podcast|Solar|Start|Start timer|Stop|Trend|\{hours\} h|\{trend\} °C\/h)$/;
 const TRANSLATIONS = { nb, de, cs };
 const LANGUAGES = Object.keys(TRANSLATIONS) as Array<keyof typeof TRANSLATIONS>;
 

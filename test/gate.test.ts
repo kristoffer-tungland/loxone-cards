@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { drawnShare, gateStatus, gateView, isGate } from "../src/gate/model";
-import type { HassEntityState } from "../src/types";
+import { canOpenPartially, drawnShare, gateStatus, gateView, isGate, partialCall } from "../src/gate/model";
+import type { HassEntityState, HomeAssistant } from "../src/types";
 
 /** As PyLoxone 0.16.0 gives a gate: open, close and stop, and a position that is only read. */
 const gate = (state: string, attributes: Record<string, unknown> = {}): HassEntityState => ({
@@ -38,6 +38,22 @@ describe("a gate", () => {
     expect(enabled(gate("open", { current_position: 50 }))).toEqual([true, true, true]);
     expect(enabled(gate("opening", { current_position: 0 }))).toEqual([true, true, true]);
     expect(enabled(gate("unavailable"))).toEqual([false, false, false]);
+  });
+
+  it("leaves out a direction that the Miniserver holds back", () => {
+    const view = gateView(gate("open", { current_position: 50, prevent_open: false, prevent_close: true }));
+    expect([view.open.enabled, view.stop.enabled, view.close.enabled]).toEqual([true, true, false]);
+    expect(view.prevented).toEqual({ open: false, close: true });
+    expect(gateView(gate("closing", { prevent_close: true })).close.enabled).toBe(false);
+  });
+
+  it("opens partially only where the gate and PyLoxone can", () => {
+    const able = (supported_features: number, actions: Record<string, unknown>) =>
+      canOpenPartially({ states: {}, entities: {}, devices: {}, services: { loxone: actions } } as HomeAssistant, gateView(gate("open", { supported_features })));
+    expect([able(8203, { gate_partially_open: {} }), able(11, { gate_partially_open: {} }), able(8203, {})]).toEqual([true, false, false]);
+    const enabled = (attributes: Record<string, unknown>, state = "open") => gateView(gate(state, { supported_features: 8203, ...attributes })).partial.enabled;
+    expect([enabled({}), enabled({ prevent_open: true }), enabled({ prevent_close: true }), enabled({}, "unavailable")]).toEqual([true, false, false, false]);
+    expect(partialCall("cover.garage")).toEqual({ domain: "loxone", service: "gate_partially_open", data: { entity_id: "cover.garage" } });
   });
 
   it("goes by the state without a position", () => {

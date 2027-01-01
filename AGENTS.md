@@ -34,7 +34,6 @@ Do not copy these or build on them. Remove a line when it is fixed.
 |---|---|---|
 | `src/schedule/model.ts`, `modesCall` | Sends raw `modeslist/…` for the operating modes of the schedule block | An action in PyLoxone, issue first |
 | `src/presence/model.ts`, `hold` | Falls back to raw `presence/…` and `deactivate/…` | Only `loxone.activate_presence` and `loxone.deactivate_presence`, in PyLoxone 0.18.0 and newer |
-| `src/energy-flow` | Power sensors chosen in the options | Loxone's Energy Flow Monitor: its `sensor` and `loxone.get_energy_flow`; own sensors stay possible |
 | `src/light-controller/model.ts`, `findCircuits` | Finds the circuits as separate light entities | The `circuits` attribute of the light controller, with `loxone.set_circuit` |
 
 ## Before the cards replace PyLoxone-Ui
@@ -43,15 +42,7 @@ Remove a line when it is released here.
 
 **German** is very important to JoDehli, as many PyLoxone users speak it ([#8](https://github.com/kristoffer-tungland/pyloxone-cards/issues/8)). The texts are here, but he has offered to check them, and that remains.
 
-**Features** that only PyLoxone-Ui has, and that must not be lost:
-
-- HVAC controller (`ClimateController`, `ClimateControllerUS`)
-- Central light (`CentralLightController`): compare with the light overview, and add what it lacks
-- The note of a control (`loxone.get_control_notes`)
-- Daylight and colour sequences (`loxone.start_daylight`, `loxone.set_daylight_config`, `loxone.set_color_sequence`)
-- Partial opening of gates (`loxone.gate_partially_open`)
-
-Read how PyLoxone-Ui does it first. Its code may be used, but it is Apache-2.0 and this repository is MIT: when you copy or adapt code, keep its copyright and licence notices, include the Apache-2.0 text, and say in the file where it came from and that it was changed.
+**Features** that only PyLoxone-Ui has must not be lost. None are known to be missing; read how PyLoxone-Ui does it when one turns up. Its code may be used, but it is Apache-2.0 and this repository is MIT: when you copy or adapt code, keep its copyright and licence notices, include the Apache-2.0 text, and say in the file where it came from and that it was changed.
 
 ## How Loxone does it
 

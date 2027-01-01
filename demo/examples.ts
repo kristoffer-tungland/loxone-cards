@@ -100,6 +100,7 @@ const BLINDS_OVERVIEW = "custom:loxone-blinds-overview-card";
 const GATE = "custom:loxone-gate-card";
 const PRESENCE = "custom:loxone-presence-card";
 const SCHEDULE = "custom:loxone-schedule-card";
+const HVAC = "custom:loxone-hvac-card";
 
 const HEATING = {
   name: "Heating",
@@ -277,6 +278,7 @@ export const PLAYGROUNDS: Playground[] = [
     ],
     examples: [
       { label: "Rooms", config: { type: OVERVIEW, entity: "light.all_rooms", layout: "full" } },
+      { label: "Loxone's central block", config: { type: OVERVIEW, entity: "light.central", layout: "full" } },
       { label: "With moods", config: { type: OVERVIEW, entity: "light.all_rooms", layout: "full", show_moods: true } },
       { label: "With scenes", config: { type: OVERVIEW, entity: "light.all_rooms", layout: "full", show_moods: true, mood_source: "scenes" } },
       { label: "Group slider", config: { type: OVERVIEW, entity: "light.all_rooms", layout: "full", group_controls: "both", show_moods: true } },
@@ -347,7 +349,7 @@ export const PLAYGROUNDS: Playground[] = [
   {
     id: "energy",
     title: "Energy Flow",
-    text: "Grid, solar and battery to the home, and the home split into consumers and groups of them, from power sensors such as Loxone meters.",
+    text: "Grid, solar and battery to the home, and the home split into consumers and groups of them, from Loxone's Energy Flow Monitor, with the energy per day, week, month and year, or from power sensors of your choice.",
     fields: [
       layout(FULL, TILE, ROW),
       OPENS,
@@ -355,7 +357,8 @@ export const PLAYGROUNDS: Playground[] = [
       { key: "show_other", label: "Show the rest as Other", type: "boolean", default: true, when: isLayout("full") },
     ],
     examples: [
-      { label: "Full", config: { ...FLOW_FULL, layout: "full" } },
+      { label: "Loxone's monitor", config: { type: FLOW, entity: "sensor.energy_flow", layout: "full" } },
+      { label: "Own power sensors", config: { ...FLOW_FULL, layout: "full" } },
       { label: "Tile", config: { ...FLOW_FULL, layout: "tile" } },
       { label: "Row", config: { ...FLOW_FULL, layout: "row" } },
     ],
@@ -491,6 +494,10 @@ export const PLAYGROUNDS: Playground[] = [
       { label: "Gate", config: { type: GATE, entity: "cover.driveway_gate" } },
       { label: "Folding door", config: { type: GATE, entity: "cover.barn_door" } },
     ],
+    situations: [
+      { label: "Closing blocked", run: (house, config) => house.setGate(String(config.entity), { prevent_close: true }) },
+      { label: "Not blocked", run: (house, config) => house.setGate(String(config.entity), { prevent_close: false }) },
+    ],
   },
   {
     id: "presence",
@@ -547,6 +554,30 @@ export const PLAYGROUNDS: Playground[] = [
     situations: [
       { label: "Activation required", run: (house, config) => house.setWaiting(String(config.entity), true) },
       { label: "Not required", run: (house, config) => house.setWaiting(String(config.entity), false) },
+    ],
+  },
+  {
+    id: "hvac",
+    title: "HVAC Controller",
+    text: "Heating and cooling for the whole house: what the rooms ask for, what the outdoor temperature allows, and the operating mode. The limits, the rooms and the modes have pages of their own.",
+    fields: [
+      layout(FULL, TILE, ROW),
+      OPENS,
+      NAME,
+      { key: "controls", label: "Can be operated", type: "boolean", default: true, when: isLayout("full") },
+      { key: "rooms", label: "The rooms, on a page of their own", type: "boolean", default: true, when: isLayout("full") },
+      { key: "activity_log", label: "Show the activity log", type: "boolean", default: true, when: isLayout("full") },
+    ],
+    examples: [
+      { label: "Full", config: { type: HVAC, entity: "sensor.hvac", layout: "full" } },
+      { label: "Tile", config: { type: HVAC, entity: "sensor.hvac", layout: "tile" } },
+      { label: "Row", config: { type: HVAC, entity: "sensor.hvac", layout: "row" } },
+    ],
+    situations: [
+      { label: "Winter", run: (house) => house.setHvac({ outdoor_temperature: 1.4 }) },
+      { label: "Too warm to heat", run: (house) => house.setHvac({ outdoor_temperature: 19.5 }) },
+      { label: "Timer mode", run: (house) => house.setHvac({ mode_timer_until: new Date(Date.now() + 7_200_000).toISOString() }) },
+      { label: "No timer", run: (house) => house.setHvac({ mode_timer_until: null }) },
     ],
   },
 ];

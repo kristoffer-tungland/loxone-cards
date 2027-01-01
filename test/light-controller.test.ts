@@ -5,12 +5,8 @@ import {
   buildLightView,
   circuitNames,
   findCircuits,
-  hsFromPoint,
-  kelvinFromY,
   kelvinToRgb,
-  pointFromHs,
   stepBrightness,
-  yFromKelvin,
 } from "../src/light-controller/model";
 import type { HassEntityState, HomeAssistant } from "../src/types";
 
@@ -168,31 +164,12 @@ describe("colour", () => {
     expect(buildLightView(h, "light.cct")!.color.white).toBe(true);
   });
 
-  it("maps the white circle from cold (top) to warm (bottom)", () => {
-    expect(kelvinFromY(0, 200, 2700, 6500)).toBe(6500);
-    expect(kelvinFromY(200, 200, 2700, 6500)).toBe(2700);
-    expect(kelvinFromY(100, 200, 2700, 6500)).toBe(4600);
-    expect(kelvinFromY(-20, 200, 2700, 6500)).toBe(6500); // clamped
-    expect(yFromKelvin(6500, 2700, 6500)).toBe(0);
-    expect(yFromKelvin(2700, 2700, 6500)).toBe(1);
-    expect(yFromKelvin(4600, 2700, 6500)).toBeCloseTo(0.5);
-  });
 
   it("has no colour for a plain dimmer", () => {
     const h = hass(st("light.dim", "on", { supported_color_modes: ["brightness"] }));
     expect(buildLightView(h, "light.dim")!.color).toMatchObject({ hs: false, temp: false });
   });
 
-  it("maps wheel points to hue and saturation and back", () => {
-    expect(hsFromPoint(100, 0, 100)).toEqual([0, 100]); // right: red
-    expect(hsFromPoint(0, 100, 100)).toEqual([90, 100]); // down: clockwise
-    expect(hsFromPoint(-50, 0, 100)).toEqual([180, 50]);
-    expect(hsFromPoint(0, 0, 100)).toEqual([0, 0]); // centre: white
-    expect(hsFromPoint(300, 0, 100)).toEqual([0, 100]); // outside: clamped
-    const [x, y] = pointFromHs(180, 50, 100);
-    expect(x).toBeCloseTo(-50);
-    expect(y).toBeCloseTo(0);
-  });
 
   it("turns a white temperature into a swatch colour", () => {
     const [r, , b] = kelvinToRgb(2700);

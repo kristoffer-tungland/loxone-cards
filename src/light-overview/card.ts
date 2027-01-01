@@ -4,6 +4,7 @@ import { noTapZoom } from "../no-tap-zoom";
 import { fitDetail } from "../fit-detail";
 import type { ActivityLog } from "../activity-log/log";
 import { dialogPageChanged, type DialogPage, type PagedCard } from "../dialog/dialog";
+import { ControlNotes, notesStyles } from "../notes/notes";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { GridSnapper } from "../grid";
 import { LC_CARD_TAG, type LightControls } from "../light-controller/card";
@@ -93,11 +94,12 @@ export class LoxoneLightOverviewCard extends LitElement {
   private _menu: { moods: string[]; selected: string | null; pick: (mood: string) => void } | null = null;
   private _grid = new GridSnapper(this);
   private _full = new FullCard(this);
+  private _notes = new ControlNotes(this, () => (this._config?.layout === "full" ? this._config.entity : undefined));
 
   private _pager = new Pager(this, {
     card: "ha-card.full",
     body: ".full-body:not(.detail)",
-    items: ".member",
+    items: ".member, .control-note",
     pinned: [".count", ".mood-chips", ".title", ".all-buttons"],
   });
   /** The opened room fills a card of fixed height, and pages itself. */
@@ -358,6 +360,7 @@ export class LoxoneLightOverviewCard extends LitElement {
   /** The chevron: the light's own page inside this card, or HA's dialog for a plain light. */
   private _open(member: OverviewMember): void {
     const entity = member.view.entityId;
+    if (member.opens === "nothing") return;
     if (member.opens === "more-info") {
       this._moreInfo(entity);
       return;
@@ -433,7 +436,7 @@ export class LoxoneLightOverviewCard extends LitElement {
             release: (service, data) => {
               const { [key]: _released, ...rest } = this._drag;
               this._drag = rest;
-              this._call(service === "turn_on", view.targets, data);
+              this._call(service === "turn_on", view.dimTargets, data);
             },
           })
         : html`<span class="group-label">${label}</span>`}
@@ -494,6 +497,7 @@ export class LoxoneLightOverviewCard extends LitElement {
       ${this._renderMoodChips(view)}
       <div class="count">${this._count(view)}</div>
       <div class="list">${view.members.map((member) => this._renderMember(member))}</div>
+      ${this._notes.template()}
     `;
   }
 
@@ -503,14 +507,15 @@ export class LoxoneLightOverviewCard extends LitElement {
     const sliders = controls === "slider" || controls === "both";
     const moods = Boolean(this._config!.show_moods) && member.opens === "controller" && view.moods.length > 0;
     // The row itself opens the light, so the chevron makes room for controls.
-    const chevron = !sliders && !(this._config!.show_moods && controls !== "none");
-    return html`<div class="member ${view.available ? "" : "unavailable"}" @click=${() => this._open(member)}>
+    const operable = member.opens !== "nothing";
+    const chevron = operable && !sliders && !(this._config!.show_moods && controls !== "none");
+    return html`<div class="member ${view.available ? "" : "unavailable"} ${operable ? "" : "fixed"}" @click=${() => this._open(member)}>
       ${this._icon(view.on, view.stateObj)}
       <div class="text">
         <span class="member-name">${member.name}</span>
         <span class="member-status">${this._status(member)}</span>
       </div>
-      ${this._renderControls(view, member.name)}
+      ${operable ? this._renderControls(view, member.name) : nothing}
       ${moods ? this._renderMemberMoods(member, sliders) : nothing}
       ${!chevron
         ? nothing
@@ -543,6 +548,7 @@ export class LoxoneLightOverviewCard extends LitElement {
 
   static styles = [
     pagerStyles,
+    notesStyles,
     fullCardStyles,
     sliderStyles,
     switchStyles,
@@ -792,6 +798,9 @@ export class LoxoneLightOverviewCard extends LitElement {
       border-radius: 10px;
       background: var(--lx-surface-2);
       cursor: pointer;
+    }
+    .member.fixed {
+      cursor: default;
     }
     .member .slider {
       flex: none;
