@@ -77,10 +77,13 @@ export function withScenes(hass: HomeAssistant, view: LightView, config: SceneCo
       : [];
   const scenes = sceneNames(hass, ids, namePart(hass, view.entityId, { type: "area" }));
   const active = view.on ? activeScene(hass, ids, view.stateObj) : null;
+  const mood = active ? ([...scenes].find(([, id]) => id === active)?.[0] ?? null) : null;
   return {
     ...view,
     moods: [...scenes.keys()],
-    mood: active ? ([...scenes].find(([, id]) => id === active)?.[0] ?? null) : null,
+    mood,
+    active: mood ? [mood] : [],
+    manual: false,
     scenes,
   };
 }

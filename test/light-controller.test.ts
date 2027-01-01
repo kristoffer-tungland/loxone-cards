@@ -6,6 +6,7 @@ import {
   circuitNames,
   findCircuits,
   kelvinToRgb,
+  moodText,
   stepBrightness,
 } from "../src/light-controller/model";
 import type { HassEntityState, HomeAssistant } from "../src/types";
@@ -192,5 +193,28 @@ describe("stepBrightness", () => {
     expect(stepBrightness(5, -1)).toBe(1);
     expect(stepBrightness(1, 1)).toBe(5);
     expect(stepBrightness(0, 1)).toBe(5);
+  });
+});
+
+describe("several moods, or none", () => {
+  const view = (state: string, attributes: Record<string, unknown>) =>
+    buildLightView(hass(st("light.living", state, { effect: null, selected_scene: null, effect_list: MOODS, ...attributes })), "light.living")!;
+  const text = (state: string, attributes: Record<string, unknown>) => moodText(view(state, attributes), "By hand");
+
+  it("names all that are mixed", () => {
+    const mixed = { active_moods: [3, 5], selected_scenes: ["Evening", "Night"] };
+    expect(view("on", mixed)).toMatchObject({ mood: null, active: ["Evening", "Night"], manual: false });
+    expect(text("on", mixed)).toBe("Evening + Night");
+  });
+
+  it("tells that the lights are set by hand, only while on", () => {
+    expect(text("on", { active_moods: [], selected_scenes: [] })).toBe("By hand");
+    expect(text("off", { active_moods: [], selected_scenes: [] })).toBeNull();
+  });
+
+  it("says nothing of it without the attributes, or for a light without moods", () => {
+    expect(text("on", {})).toBeNull();
+    expect(text("on", { effect_list: undefined, active_moods: [] })).toBeNull();
+    expect(text("on", { effect: "Evening", active_moods: [3], selected_scenes: ["Evening"] })).toBe("Evening");
   });
 });

@@ -32,6 +32,18 @@ export const OVERRIDE_REASON = {
   heatingForbidden: "Heating Forbidden",
   noCooling: "No Cooling Available",
   noHeating: "No Heating Available",
+  lowRequest: "Low request",
+  otherMode: "Different mode",
+  offline: "Device offline",
+  otherThanCentral: "Different mode than central",
+  airInactive: "Air device inactive",
+  acCentral: "Mode differs from AC central",
+  acUnit: "Mode differs from AC unit",
+  tooWarm: "Heating blocked by outdoor temperature limit",
+  tooCold: "Cooling blocked by outdoor temperature limit",
+  heatingDisabled: "Heating mode disabled",
+  coolingDisabled: "Cooling mode disabled",
+  acSilent: "AC silent mode",
 } as const;
 
 /**

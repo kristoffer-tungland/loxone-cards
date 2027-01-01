@@ -33,7 +33,6 @@ Do not copy these or build on them. Remove a line when it is fixed.
 | Where | Now | Wanted |
 |---|---|---|
 | `src/schedule/model.ts`, `modesCall` | Sends raw `modeslist/…` for the operating modes of the schedule block | An action in PyLoxone, issue first |
-| `src/presence/model.ts`, `hold` | Falls back to raw `presence/…` and `deactivate/…` | Only `loxone.activate_presence` and `loxone.deactivate_presence`, in PyLoxone 0.18.0 and newer |
 | `src/light-controller/circuits.ts`, `lightCircuits` | Uses the light entity of a circuit where there is one, and the `circuits` attribute for the rest | Only the `circuits` attribute of the light controller, with `loxone.set_circuit` |
 
 ## Before the cards replace PyLoxone-Ui

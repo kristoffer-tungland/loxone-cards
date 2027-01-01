@@ -18,7 +18,7 @@ import { entityIcon } from "../loxone-icon";
 import { localize, type StringKey } from "../localize";
 import { composeName, namePart, type NameConfig } from "../name";
 import { iconStyles } from "../icon-size";
-import { tileTextStyles } from "../tile-text";
+import { narrowTileStyles, tileTextStyles } from "../tile-text";
 import { RowSize, TapHold, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import {
@@ -739,6 +739,10 @@ export class LoxoneControlCard extends LitElement {
       .square.active {
         background: color-mix(in srgb, var(--lx-button, var(--lx-light)) 20%, transparent);
       }
+      /* A light colour is hard to read as text on a light theme. */
+      :host([light-theme]) .square.lit .button-name {
+        color: color-mix(in srgb, currentcolor 50%, #000);
+      }
       .square .push {
         width: 22px;
         height: 22px;
@@ -858,6 +862,13 @@ export class LoxoneControlCard extends LitElement {
       :host([row-size="xs"]) .row.by-name .small + .main,
       :host([row-size="xs"]) .row:not(.by-name) .small {
         display: none;
+      }
+    `,
+    narrowTileStyles,
+    css`
+      :host([tile-size]) .tile .button-name {
+        padding: 0 2px;
+        font-size: 0.75em;
       }
     `,
     noTapZoom,

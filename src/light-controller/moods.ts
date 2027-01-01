@@ -52,10 +52,11 @@ export function renderMoodButton(label: string, disabled: boolean, open: (ev: Ev
 export function renderMoodMenu(
   label: string,
   moods: string[],
-  selected: string | null,
+  selected: string | string[] | null,
   pick: (mood: string) => void,
   format = (mood: string) => mood,
 ) {
+  const chosen = (mood: string) => (Array.isArray(selected) ? selected.includes(mood) : mood === selected);
   return html`<div
     class="mood-popover"
     popover="auto"
@@ -66,9 +67,9 @@ export function renderMoodMenu(
   >
     ${moods.map(
       (mood) => html`<button
-        class="mood ${mood === selected ? "selected" : ""}"
+        class="mood ${chosen(mood) ? "selected" : ""}"
         role="option"
-        aria-selected=${mood === selected ? "true" : "false"}
+        aria-selected=${chosen(mood) ? "true" : "false"}
         @click=${() => pick(mood)}
       >
         ${format(mood)}

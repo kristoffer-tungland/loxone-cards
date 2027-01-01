@@ -171,6 +171,8 @@ export function masterView(stateObj: HassEntityState, master: MasterColor): Ligh
     available: stateObj.state !== "unavailable" && stateObj.state !== "unknown",
     on: brightness > 0,
     mood: null,
+    active: [],
+    manual: false,
     moods: [],
     brightness: brightness || null,
     dimmable: true,

@@ -140,4 +140,27 @@ describe("the HVAC controller", () => {
       domain: "loxone", service: "set_outdoor_temperature_limits", data: { entity_id: ID, minimum_cooling: 21.5 },
     });
   });
+
+  it("tells what a switch waits for", () => {
+    expect(hint({ current_status_flags: ["switching_to_cooling", "reversing_valve_delay"] })).toEqual([["hv_to_cooling"], "hv_wait_valve"]);
+    expect(hint({ current_status_flags: ["heating_stage_1", "fan_overrun_delay"] })).toEqual([["hv_heating_active"], "hv_wait_fan"]);
+    expect(hint({ current_status_flags: ["minimum_off_time_delay"] })).toEqual([["hv_switching"], "hv_wait_off"]);
+    expect(hint({ operating_mode: "off", current_status_flags: ["switching_to_heating"] })).toBeNull();
+  });
+
+  it("puts the service mode before all else", () => {
+    expect(hint({ service_mode: "standby", operating_mode: "off" })).toEqual([["hv_service_standby"], undefined]);
+    expect(hint({ service_mode: "off", operating_mode: "off" })).toBeNull();
+    expect(hint({ service_mode: "unknown_9", operating_mode: "off" })).toBeNull();
+  });
+
+  it("knows the fan and the emergency heating, and their end", () => {
+    const old = view();
+    expect([old.fan, old.emergency]).toEqual([null, null]);
+    const until = "2027-01-01T18:00:00+00:00";
+    const now = view({ fan: true, fan_timer_until: until, emergency_heating: true, emergency_heating_timer_until: "unlimited" });
+    expect([now.fan, now.emergency]).toEqual([{ until: new Date(until) }, { until: "unlimited" }]);
+    expect(view({ fan: true }).fan).toEqual({ until: null });
+    expect(view({ fan: false }).fan).toBeNull();
+  });
 });
