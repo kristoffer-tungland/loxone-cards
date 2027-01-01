@@ -24,6 +24,7 @@ import {
   buildOverview,
   commonMood,
   findLightGroups,
+  selectMembers,
   sharedMoods,
   type OverviewMember,
   type OverviewView,
@@ -82,6 +83,7 @@ export class LoxoneLightOverviewCard extends LitElement {
     _detail: { state: true },
     _drag: { state: true },
     _menu: { state: true },
+    _selected: { state: true },
   };
 
   hass?: HomeAssistant;
@@ -93,6 +95,8 @@ export class LoxoneLightOverviewCard extends LitElement {
   private _drag: Record<string, number> = {};
   /** The moods in the menu that is open. */
   private _menu: { moods: string[]; selected: string | null; pick: (mood: string) => void } | null = null;
+  /** The rooms the controls at the top act on, by entity; all of them when empty. */
+  private _selected: ReadonlySet<string> = new Set();
   private _grid = new GridSnapper(this);
   private _full = new FullCard(this);
   /** Only Loxone's central lighting has one. */
@@ -136,6 +140,7 @@ export class LoxoneLightOverviewCard extends LitElement {
       throw new Error("'entities' must be a list of lights");
     }
     this._detail = null;
+    this._selected = new Set();
     this._config = { layout: "full", controls: "none", ...config };
   }
 
@@ -154,6 +159,8 @@ export class LoxoneLightOverviewCard extends LitElement {
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
+    // Nobody remembers a selection when they come back to the page.
+    this._selected = new Set();
     this._grid.disconnect();
     this._detailSize.disconnect();
   }
@@ -275,9 +282,20 @@ export class LoxoneLightOverviewCard extends LitElement {
     return scenes?.length ? scenes.filter((id) => this.hass!.states[id]) : findScenes(this.hass!, undefined);
   }
 
-  /** The moods for all rooms at once: the scenes, or a mood for all rooms that have it. */
-  private _groupMoods(view: OverviewView): NonNullable<LoxoneLightOverviewCard["_menu"]> | null {
-    if (this._config!.mood_source === "scenes") {
+  /** A mood for these rooms: their own, or the scenes of their areas. */
+  private _setMood(members: OverviewMember[], mood: string): void {
+    const rooms = members.filter((member) => member.view.moods.includes(mood));
+    for (const { view } of rooms) {
+      const scene = view.scenes?.get(mood);
+      if (scene) this._scene(scene);
+    }
+    const ids = rooms.filter(({ view }) => !view.scenes?.has(mood)).map(({ view }) => view.entityId);
+    if (ids.length) this._call(true, ids, { effect: mood });
+  }
+
+  /** The moods for the selected rooms, else for all at once: the scenes, or a mood for all rooms that have it. */
+  private _groupMoods(view: OverviewView, selected: boolean): NonNullable<LoxoneLightOverviewCard["_menu"]> | null {
+    if (!selected && this._config!.mood_source === "scenes") {
       const ids = this._groupScenes();
       if (!ids.length) return null;
       const names = sceneNames(this.hass!, ids);
@@ -293,20 +311,21 @@ export class LoxoneLightOverviewCard extends LitElement {
     return {
       moods: [...moods.keys()],
       selected: commonMood(view.members),
-      pick: (mood) => this._call(true, moods.get(mood)!, { effect: mood }),
+      pick: (mood) => this._setMood(view.members, mood),
     };
   }
 
-  private _renderGroupMoods(view: OverviewView, compact: boolean, chips = false) {
-    if (!this._config!.show_moods || chips) return nothing;
-    const menu = this._groupMoods(view);
+  /** The mood button at the top; selected rooms always bring it, as in the app. */
+  private _renderGroupMoods(view: OverviewView, compact: boolean, chips = false, selected = false) {
+    if (!(this._config!.show_moods || selected) || chips) return nothing;
+    const menu = this._groupMoods(view, selected);
     if (!menu) return nothing;
     return renderMoodButton(this._t("lc_moods"), !view.available, (ev) => this._openMenu(ev, menu), compact);
   }
 
-  /** The moods for all rooms as chips, the active one marked. */
-  private _renderMoodChips(view: OverviewView) {
-    const menu = this._config!.mood_chips ? this._groupMoods(view) : null;
+  /** The moods for all (or the selected) rooms as chips, the active one marked. */
+  private _renderMoodChips(view: OverviewView, selected: boolean) {
+    const menu = this._config!.mood_chips ? this._groupMoods(view, selected) : null;
     if (!menu) return nothing;
     // A sideways scroll of its own, so the pager does not take it for a swipe.
     return html`<div
@@ -377,13 +396,26 @@ export class LoxoneLightOverviewCard extends LitElement {
     this._show(card, { title: member.name, entity });
   }
 
-  private _count(view: OverviewView): string {
+  /** A tap on a row: selects it for the controls at the top, or lets it go. */
+  private _select(member: OverviewMember): void {
+    if (member.opens === "nothing") return;
+    const selected = new Set(this._selected);
+    if (!selected.delete(member.view.entityId)) selected.add(member.view.entityId);
+    this._selected = selected;
+  }
+
+  private _count(view: OverviewView, selection: OverviewView | null = null): string {
     const { onCount: count, rooms } = view;
+    if (selection) return this._withBrightness(selection, this._t("lo_selected", { count: selection.members.length }));
     if (!count) return this._t("lc_off");
     const text = rooms
       ? this._t(count === 1 ? "lo_room" : "lo_rooms", { count })
       : this._t(count === 1 ? "lo_light" : "lo_lights", { count });
-    // With the group's slider: its brightness too, as the slider has no number.
+    return this._withBrightness(view, text);
+  }
+
+  /** With the group's slider: its brightness too, as the slider has no number. */
+  private _withBrightness(view: OverviewView, text: string): string {
     const wanted = this._config!.group_controls;
     const pct = this._drag.__group ?? view.brightness;
     return (wanted === "slider" || wanted === "both") && view.dimmable && pct ? `${text} · ${pct} %` : text;
@@ -421,13 +453,13 @@ export class LoxoneLightOverviewCard extends LitElement {
   }
 
   /** A switch and/or a dimmer slider for all lights, in the place of all on / all off. */
-  private _renderGroupControls(view: OverviewView, wanted: LightControls, chips: boolean) {
+  private _renderGroupControls(view: OverviewView, wanted: LightControls, chips: boolean, selected: boolean) {
     const key = "__group";
     const pending = this._drag[key];
     const on = pending !== undefined ? pending > 0 : view.onCount > 0;
     const slider = view.dimmable && (wanted === "slider" || wanted === "both");
     const toggle = wanted === "toggle" || wanted === "both" || !slider;
-    const label = this._t("lo_all");
+    const label = this._t(selected ? "lo_selected" : "lo_all", { count: view.members.length });
     return html`<div class="all-buttons group-controls">
       ${slider
         ? renderSlider({
@@ -444,20 +476,22 @@ export class LoxoneLightOverviewCard extends LitElement {
           })
         : html`<span class="group-label">${label}</span>`}
       ${toggle ? renderSwitch(on, view.available, label, () => this._call(!on, view.targets)) : nothing}
-      ${this._renderGroupMoods(view, true, chips)}
+      ${this._renderGroupMoods(view, true, chips, selected)}
     </div>`;
   }
 
-  /** All on and all off, as at the top of Loxone's overview; or the group's switch and slider. */
-  private _renderAll(view: OverviewView, chips = false) {
+  /** All on and all off, as at the top of Loxone's overview; or the group's switch and slider. For the selected rooms when there are any. */
+  private _renderAll(view: OverviewView, chips = false, selected = false) {
     const wanted = this._config!.group_controls ?? "buttons";
     if (wanted !== "buttons" && this._config!.layout !== "tile" && this._config!.layout !== "row") {
-      return this._renderGroupControls(view, wanted, chips);
+      return this._renderGroupControls(view, wanted, chips, selected);
     }
+    const label = (on: boolean) =>
+      selected ? this._t(on ? "lo_selected_on" : "lo_selected_off") : this._t(on ? "lo_all_on" : "lo_all_off");
     const button = (on: boolean) => html`<button
       class="all"
-      aria-label=${this._t(on ? "lo_all_on" : "lo_all_off")}
-      title=${this._t(on ? "lo_all_on" : "lo_all_off")}
+      aria-label=${label(on)}
+      title=${label(on)}
       ?disabled=${!view.available}
       @click=${(ev: Event) => {
         ev.stopPropagation();
@@ -466,7 +500,7 @@ export class LoxoneLightOverviewCard extends LitElement {
     >
       <ha-icon icon=${on ? "mdi:lightbulb-on-outline" : "mdi:lightbulb-off-outline"}></ha-icon>
     </button>`;
-    return html`<div class="all-buttons">${button(true)}${button(false)}${this._renderGroupMoods(view, true, chips)}</div>`;
+    return html`<div class="all-buttons">${button(true)}${button(false)}${this._renderGroupMoods(view, true, chips, selected)}</div>`;
   }
 
   private _icon(on: boolean, stateObj: HassEntityState) {
@@ -494,11 +528,24 @@ export class LoxoneLightOverviewCard extends LitElement {
   }
 
   private _renderOverview(view: OverviewView, name: string) {
+    const selection = selectMembers(view, this._selected);
     return html`
       <div class="title">${name}${this.log.button(name)}</div>
-      ${this._renderAll(view, Boolean(this._config!.mood_chips))}
-      ${this._renderMoodChips(view)}
-      <div class="count">${this._count(view)}</div>
+      ${this._renderAll(selection ?? view, Boolean(this._config!.mood_chips), selection !== null)}
+      ${this._renderMoodChips(selection ?? view, selection !== null)}
+      <div class="count">
+        <span aria-live="polite">${this._count(view, selection)}</span>
+        ${selection
+          ? html`<button
+              class="clear"
+              aria-label=${this._t("lo_clear")}
+              title=${this._t("lo_clear")}
+              @click=${() => (this._selected = new Set())}
+            >
+              <ha-icon icon="mdi:close"></ha-icon>
+            </button>`
+          : nothing}
+      </div>
       <div class="list">${view.members.map((member) => this._renderMember(member))}</div>
       ${this._notes.template()}
     `;
@@ -509,18 +556,22 @@ export class LoxoneLightOverviewCard extends LitElement {
     const { controls } = this._config!;
     const sliders = controls === "slider" || controls === "both";
     const moods = Boolean(this._config!.show_moods) && member.opens === "controller" && view.moods.length > 0;
-    // The row itself opens the light, so the chevron makes room for controls.
+    // The row selects the light; only the chevron opens it.
     const operable = member.opens !== "nothing";
-    const chevron = operable && !sliders && !(this._config!.show_moods && controls !== "none");
-    return html`<div class="member ${view.available ? "" : "unavailable"} ${operable ? "" : "fixed"}" @click=${() => this._open(member)}>
+    const selected = operable && this._selected.has(view.entityId);
+    const text = html`<span class="member-name">${member.name}</span>
+      <span class="member-status">${this._status(member)}</span>`;
+    return html`<div
+      class="member ${view.available ? "" : "unavailable"} ${operable ? "" : "fixed"} ${selected ? "selected" : ""}"
+      @click=${() => this._select(member)}
+    >
       ${this._icon(view.on, view.stateObj)}
-      <div class="text">
-        <span class="member-name">${member.name}</span>
-        <span class="member-status">${this._status(member)}</span>
-      </div>
+      ${operable
+        ? html`<button class="text" aria-pressed=${selected ? "true" : "false"}>${text}</button>`
+        : html`<div class="text">${text}</div>`}
       ${operable ? this._renderControls(view, member.name) : nothing}
       ${moods ? this._renderMemberMoods(member, sliders) : nothing}
-      ${!chevron
+      ${!operable
         ? nothing
         : html`<button
         class="chevron"
@@ -792,8 +843,22 @@ export class LoxoneLightOverviewCard extends LitElement {
       margin-top: 10px;
     }
     .count {
+      display: flex;
+      align-items: center;
+      gap: 4px;
       font-weight: 600;
       margin: 16px 0 10px;
+    }
+    /* Larger than the line, without making it higher. */
+    .clear {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      margin: -10px 0;
+      color: var(--secondary-text-color);
+      --mdc-icon-size: 18px;
     }
     .list {
       display: flex;
@@ -814,23 +879,33 @@ export class LoxoneLightOverviewCard extends LitElement {
     .member.fixed {
       cursor: default;
     }
+    /* A selected room is lighter and bold, as in the app. */
+    .member.selected {
+      background: color-mix(in srgb, var(--primary-text-color) 18%, transparent);
+    }
+    .member.selected .member-name {
+      font-weight: 700;
+    }
     .member .slider {
       flex: none;
-      width: min(140px, 30%);
+      width: clamp(42px, 100% - 226px, 140px);
     }
-    .member .slider:not(:has(+ .switch)) {
-      width: min(140px, 48%);
+    .member .slider:has(+ .chevron) {
+      width: clamp(48px, 100% - 200px, 140px);
     }
     /* Slider, switch and mood button: the slider takes what the name leaves. */
     .member:has(.slider + .switch + .moods) .slider {
-      width: clamp(42px, 100% - 226px, 140px);
+      width: clamp(42px, 100% - 273px, 140px);
     }
     .member .slider:has(+ .moods) {
-      width: clamp(48px, 100% - 174px, 140px);
+      width: clamp(42px, 100% - 221px, 140px);
     }
     .member .slider + .switch,
     .member .switch + .moods,
-    .member .slider + .moods {
+    .member .slider + .moods,
+    .member .slider + .chevron,
+    .member .switch + .chevron,
+    .member .moods + .chevron {
       margin-left: -5px;
     }
     .member.unavailable {

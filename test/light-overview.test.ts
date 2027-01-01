@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildOverview, commonMood, findLightGroups, sharedMoods } from "../src/light-overview/model";
+import { buildOverview, commonMood, findLightGroups, selectMembers, sharedMoods } from "../src/light-overview/model";
 import type { HomeAssistant } from "../src/types";
 
 function hass(secondArea: string): HomeAssistant {
@@ -104,6 +104,28 @@ describe("light overview", () => {
     room("light.b", ["Day", "Night"], "Night");
     expect(commonMood(buildOverview(h, { entities })!.members)).toBeNull();
     expect([...sharedMoods(buildOverview(h, { entities: ["light.a"] })!.members).keys()]).toEqual(["Day", "Night", "Party"]);
+  });
+
+  it("narrows the controls to the selected rooms", () => {
+    const h = hass("l");
+    const room = (id: string, moods: string[], brightness: number) => {
+      h.states[id] = { ...h.states["light.kitchen"], entity_id: id, attributes: { effect_list: moods, effect: moods[0], supported_color_modes: ["brightness"], brightness } };
+    };
+    room("light.a", ["Day", "Night"], 255);
+    room("light.b", ["Day", "Party"], 51);
+    room("light.c", ["Day", "Night"], 255);
+    h.states["light.all"].attributes.entity_id = ["light.a", "light.b", "light.c", "light.lamp"];
+    const view = buildOverview(h, { entity: "light.all" })!;
+    const two = selectMembers(view, new Set(["light.a", "light.b"]))!;
+    // The lights themselves, never the group they are in.
+    expect([two.targets, two.dimTargets, two.brightness, two.onCount]).toEqual([["light.a", "light.b"], ["light.a", "light.b"], 60, 2]);
+    expect([...sharedMoods(two.members)]).toEqual([["Day", ["light.a", "light.b"]]]);
+    const one = selectMembers(view, new Set(["light.b"]))!;
+    expect([...sharedMoods(one.members).keys()]).toEqual(["Day", "Party"]);
+    expect(sharedMoods(selectMembers(view, new Set(["light.lamp"]))!.members).size).toBe(0);
+    // A light that is no longer in the overview does not count.
+    expect(selectMembers(view, new Set(["light.gone"]))).toBeNull();
+    expect(selectMembers(view, new Set())).toBeNull();
   });
 
   it("finds the light groups", () => {
