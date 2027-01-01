@@ -4,7 +4,8 @@ import { noTapZoom } from "../no-tap-zoom";
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
 import type { ServiceCall } from "../control/model";
 import { ColorPage, colorOf, colorPageStyles } from "./color-page";
-import { MASTER, masterCall, masterColor, masterView, running, stripes } from "./colors";
+import { circuitCall, circuitView, lightCircuitNames, lightCircuits } from "./circuits";
+import { MASTER, isListed, masterCall, masterColor, masterView, running, stripes } from "./colors";
 import { ControlNotes, notesStyles } from "../notes/notes";
 import { dialogPageChanged, type DialogPage } from "../dialog/dialog";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
@@ -19,7 +20,6 @@ import type { HomeAssistant, LovelaceCardConfig } from "../types";
 import {
   LIGHT_CONTROLLER_MODEL,
   buildLightView,
-  circuitNames,
   findCircuits,
   hasFullPage,
   kelvinToRgb,
@@ -467,8 +467,7 @@ export class LoxoneLightControllerCard extends LitElement {
   }
 
   private _circuitName(light: string): string {
-    const ids = findCircuits(this.hass!, this._config!.entity!);
-    return circuitNames(this.hass!, ids)[ids.indexOf(light)] ?? "";
+    return lightCircuitNames(this.hass!, this._config!.entity!, [light])[0];
   }
 
   /** The way to it for all circuits. */
@@ -597,9 +596,9 @@ export class LoxoneLightControllerCard extends LitElement {
 
   /** The light circuits in one box; `sub` stands under the title. */
   private _renderCircuits(view: LightView, sub: unknown = nothing, action: unknown = nothing) {
-    const ids = findCircuits(this.hass!, view.entityId);
+    const ids = lightCircuits(this.hass!, view.entityId);
     if (!ids.length) return nothing;
-    const names = circuitNames(this.hass!, ids);
+    const names = lightCircuitNames(this.hass!, view.entityId, ids);
     return html`<div class="section-head"><span class="section-title">${this._t("lc_circuits")}</span>${action}</div>
       ${sub}
       <div class="circuits">${ids.map((id, i) => this._renderCircuit(id, names[i]))}</div>`;
@@ -701,7 +700,7 @@ export class LoxoneLightControllerCard extends LitElement {
 
   /** A light circuit: its name and brightness over the slider, or its switch. */
   private _renderCircuit(entityId: string, name: string) {
-    const circuit = buildLightView(this.hass!, entityId);
+    const circuit = circuitView(this.hass!, this._config!.entity!, entityId);
     if (!circuit) return nothing;
     const value = this._drag[entityId] ?? circuit.brightness;
     const on = circuit.on || this._drag[entityId] > 0;
@@ -709,7 +708,7 @@ export class LoxoneLightControllerCard extends LitElement {
     const colour = circuit.color.hs || circuit.color.temp;
     return html`<div class="circuit-row ${circuit.dimmable ? "" : "switched"}">
       <div class="circuit-head">
-        <button class="circuit-name" @click=${() => this._moreInfo(entityId)}>${name}</button>
+        <button class="circuit-name" ?disabled=${isListed(entityId)} @click=${() => this._moreInfo(entityId)}>${name}</button>
         ${colour ? this._renderSwatch(circuit, name) : nothing}
         ${circuit.dimmable
           ? html`<span class="circuit-value">${circuit.available ? status : this._t("lo_unavailable")}</span>`
@@ -733,7 +732,7 @@ export class LoxoneLightControllerCard extends LitElement {
 
   /** The light of the colour page: a circuit, or the master colour. */
   private _colorView(id: string): LightView | undefined {
-    if (id !== MASTER) return buildLightView(this.hass!, id);
+    if (id !== MASTER) return circuitView(this.hass!, this._config!.entity!, id);
     const stateObj = this.hass!.states[this._config!.entity!];
     const master = stateObj && masterColor(this.hass!, stateObj);
     return master ? masterView(stateObj, master) : undefined;
@@ -755,7 +754,9 @@ export class LoxoneLightControllerCard extends LitElement {
       this._send(masterCall(this._config!.entity!, { ...color, brightness }));
       return;
     }
-    this._call(service, data, entityId);
+    const listed = isListed(entityId) ? this._colorView(entityId) : undefined;
+    if (listed) this._send(circuitCall(this._config!.entity!, listed, service, data));
+    else this._call(service, data, entityId);
     this._touched();
   }
 
@@ -1335,6 +1336,11 @@ export class LoxoneLightControllerCard extends LitElement {
       overflow: hidden;
       text-overflow: ellipsis;
       cursor: pointer;
+    }
+    .circuits .circuit-name:disabled {
+      opacity: 1;
+      color: inherit;
+      cursor: default;
     }
     .circuit-value {
       font-size: 0.9em;

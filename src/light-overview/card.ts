@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { noTapZoom } from "../no-tap-zoom";
 import { fitDetail } from "../fit-detail";
-import type { ActivityLog } from "../activity-log/log";
+import { ActivityLog } from "../activity-log/log";
 import { dialogPageChanged, type DialogPage, type PagedCard } from "../dialog/dialog";
 import { ControlNotes, notesStyles } from "../notes/notes";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
@@ -58,7 +58,7 @@ export interface LightOverviewCardConfig extends LovelaceCardConfig, Pick<SceneC
   group_controls?: "buttons" | LightControls;
   /** Scenes for all rooms at once; default: the scenes without an area. */
   scenes?: string[];
-  /** Full layout: the button for the activity log in an opened light (default). */
+  /** Full layout: the button for the activity log, of Loxone's central lighting and in an opened light (default). */
   activity_log?: boolean;
   /** Small layouts: what a tap opens (default: the full card in a dialog). */
   opens?: Opens;
@@ -95,6 +95,8 @@ export class LoxoneLightOverviewCard extends LitElement {
   private _menu: { moods: string[]; selected: string | null; pick: (mood: string) => void } | null = null;
   private _grid = new GridSnapper(this);
   private _full = new FullCard(this);
+  /** Only Loxone's central lighting has one. */
+  readonly log = new ActivityLog(this, () => (this._config?.activity_log === false ? undefined : this._config?.entity));
   private _notes = new ControlNotes(this, () => (this._config?.layout === "full" ? this._config.entity : undefined));
 
   private _pager = new Pager(this, {
@@ -415,7 +417,7 @@ export class LoxoneLightOverviewCard extends LitElement {
       </div>
       ${this._renderMenu()}
       ${this._pager.template()}
-    </ha-card>`;
+    </ha-card>${this.log.template()}`;
   }
 
   /** A switch and/or a dimmer slider for all lights, in the place of all on / all off. */
@@ -493,7 +495,7 @@ export class LoxoneLightOverviewCard extends LitElement {
 
   private _renderOverview(view: OverviewView, name: string) {
     return html`
-      <div class="title">${name}</div>
+      <div class="title">${name}${this.log.button(name)}</div>
       ${this._renderAll(view, Boolean(this._config!.mood_chips))}
       ${this._renderMoodChips(view)}
       <div class="count">${this._count(view)}</div>
@@ -769,6 +771,15 @@ export class LoxoneLightOverviewCard extends LitElement {
       text-align: center;
       color: var(--secondary-text-color);
       margin-bottom: 12px;
+    }
+    .title:has(.log-button) {
+      position: relative;
+      padding: 0 32px;
+    }
+    .title .log-button {
+      position: absolute;
+      top: 0;
+      right: 0;
     }
     /* In a dialog, which has the name and the log button. */
     :host([in-dialog]) .title {

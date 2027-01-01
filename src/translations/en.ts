@@ -144,6 +144,7 @@ export const en = {
   sc_on_until: "Activated until {time}",
   sc_off_until: "Deactivated until {time}",
   sc_value_until: "{value} until {time}",
+  sc_value_since: "{value} since {from} until {to}",
   sc_needs: "Activation required",
   sc_reset: "Held off by the reset input",
   sc_no_periods: "No periods today",

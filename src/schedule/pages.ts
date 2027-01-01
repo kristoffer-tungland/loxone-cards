@@ -7,7 +7,7 @@ import { css, html, nothing } from "lit";
 
 import type { StringKey } from "../localize";
 import { noTapZoom } from "../no-tap-zoom";
-import type { Entry, Schedule } from "../room-controller/schedule";
+import type { Entry, Period, Schedule } from "../room-controller/schedule";
 import type { EntryDraft, EntryEdit } from "../room-controller/schedule-edit";
 import { LoxoneRoomScheduleForm } from "../room-controller/schedule-form";
 import { LoxoneRoomScheduleList } from "../room-controller/schedule-list";
@@ -70,10 +70,12 @@ export class LoxoneScheduleForm extends LoxoneRoomScheduleForm {
 
 /** The room controller's list, with "Active" or the value. */
 export class LoxoneScheduleList extends LoxoneRoomScheduleList {
-  static properties = { ...LoxoneRoomScheduleList.properties, format: { attribute: false }, value: { attribute: false } };
+  static properties = { ...LoxoneRoomScheduleList.properties, format: { attribute: false }, value: { attribute: false }, on: { attribute: false } };
 
   format: FormatValue = String;
   value?: number;
+  /** The name of the output in Loxone while it is on. */
+  on?: string;
 
   protected _new(): EntryEdit {
     return newPeriod(this.schedule!, this.value);
@@ -81,15 +83,19 @@ export class LoxoneScheduleList extends LoxoneRoomScheduleList {
 
   protected _renderText(entry: Entry): unknown {
     return html`<span class="text">
-        <span class="output" style=${`color: ${periodColor(entry)}`}>${outputText(this.hass, entry, this.format)}</span>
+        <span class="output" style=${`color: ${periodColor(entry)}`}>${outputText(this.hass, entry, this.format, this.on)}</span>
         <span class="times">${clock(entry.from)}–${clock(entry.to)}${entry.presence ? ` · ${this._t("sc_needs")}` : ""}</span>
       </span>
       ${entry.presence ? html`<ha-icon class="lock" icon="mdi:lock"></ha-icon>` : nothing}`;
   }
 
-  /** The block is off there. */
-  protected _renderRest(): unknown {
-    return nothing;
+  /** A digital block is off there. */
+  protected _renderRest(entries: Entry[]): unknown {
+    return this.schedule!.fallback.value === undefined ? nothing : super._renderRest(entries);
+  }
+
+  protected _restText({ value }: Period): string {
+    return this.format(value!);
   }
 }
 

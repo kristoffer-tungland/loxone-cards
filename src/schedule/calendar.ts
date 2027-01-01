@@ -17,9 +17,9 @@ export const BLOCK_CALENDAR_TAG = "loxone-schedule-calendar";
 /** A value with its unit, as the sensor shows it. */
 export type FormatValue = (value: number) => string;
 
-/** "Active", or the value of an analog block. */
-export const outputText = (hass: HomeAssistant | undefined, { value }: Period, format: FormatValue): string =>
-  value === undefined ? localize(hass, "sc_active") : format(value);
+/** What a digital block is during its periods, or the value of an analog one. */
+export const outputText = (hass: HomeAssistant | undefined, { value }: Period, format: FormatValue, on?: string): string =>
+  value === undefined ? on || localize(hass, "sc_active") : format(value);
 
 export const newPeriod = (schedule: Schedule, value: number | undefined, gap?: Gap): EntryEdit =>
   newEntry(schedule, new Date(), gap, { mode: "output", temperature: null, ...(value === undefined ? {} : { value }) });
@@ -29,18 +29,21 @@ export class LoxoneScheduleCalendar extends LoxoneRoomSchedule {
     ...LoxoneRoomSchedule.properties,
     format: { attribute: false },
     value: { attribute: false },
+    on: { attribute: false },
   };
 
   format: FormatValue = String;
   /** What a new period of an analog block starts with. */
   value?: number;
+  /** The name of the output in Loxone while it is on. */
+  on?: string;
 
   protected _new(gap?: Gap): EntryEdit {
     return newPeriod(this.schedule!, this.value, gap);
   }
 
   protected _text(span: Span): string {
-    const text = `${clock(span.from)}–${clock(span.to)} ${outputText(this.hass, span, this.format)}`;
+    const text = `${clock(span.from)}–${clock(span.to)} ${outputText(this.hass, span, this.format, this.on)}`;
     return span.presence ? `${text}, ${localize(this.hass, "sc_needs")}` : text;
   }
 

@@ -9,7 +9,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { localize, type StringKey } from "../localize";
 import { noTapZoom } from "../no-tap-zoom";
 import type { HomeAssistant } from "../types";
-import { DAY_MINUTES, scheduleDays, weekdayOf, type Entry, type Schedule } from "./schedule";
+import { DAY_MINUTES, scheduleDays, weekdayOf, type Entry, type Period, type Schedule } from "./schedule";
 import { deleteEntry, editEntry, editableDays, newEntry, type DayData, type EntryEdit } from "./schedule-edit";
 import { clock, dayName, limitIcons, periodColor, periodLabel } from "./schedule-view";
 import type { TemperatureRow } from "./temperatures";
@@ -152,9 +152,13 @@ export class LoxoneRoomScheduleList extends LitElement {
     const { fallback } = this.schedule!;
     if (entries.some((entry) => entry.from === 0 && entry.to === DAY_MINUTES)) return nothing;
     return html`<div class="rest">
-      <span class="dot" style=${`background: ${periodColor(fallback)}`}></span>
-      <span>${this._t("rs_otherwise", { mode: periodLabel(this.hass, fallback) })}</span>
+      ${fallback.mode === "output" ? nothing : html`<span class="dot" style=${`background: ${periodColor(fallback)}`}></span>`}
+      <span>${this._t("rs_otherwise", { mode: this._restText(fallback) })}</span>
     </div>`;
+  }
+
+  protected _restText(fallback: Period): string {
+    return periodLabel(this.hass, fallback);
   }
 
   private _renderEntry(entry: Entry, changeable: number[]) {

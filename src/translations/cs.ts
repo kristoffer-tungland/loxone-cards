@@ -156,6 +156,7 @@ export const cs: Translation = {
   sc_on_until: "Aktivováno do {time}",
   sc_off_until: "Deaktivováno do {time}",
   sc_value_until: "{value} do {time}",
+  sc_value_since: "{value} od {from} do {to}",
   sc_needs: "Vyžaduje aktivaci",
   sc_reset: "Vypnuto resetovacím vstupem",
   sc_no_periods: "Dnes žádné záznamy",
