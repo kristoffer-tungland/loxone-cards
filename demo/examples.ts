@@ -251,7 +251,7 @@ export const PLAYGROUNDS: Playground[] = [
   {
     id: "overview",
     title: "Light Overview",
-    text: "A light group, room by room: all on, all off, and the mood of every room. The chevron opens a room inside the card.",
+    text: "A light group, room by room: all on, all off, and the mood of every room. Tap one or more rooms to choose a mood for them; the chevron opens a room inside the card.",
     fields: [
       layout(FULL, TILE, ROW),
       OPENS,

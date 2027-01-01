@@ -108,6 +108,36 @@ export function commonMood(members: OverviewMember[]): string | null {
   return moods.size === 1 ? [...moods][0] : null;
 }
 
+/** The mean brightness of the lights that are on, or null when none is. */
+function meanBrightness(views: LightView[]): number | null {
+  const lit = views.filter((view) => view.brightness !== null).map((view) => view.brightness!);
+  return lit.length ? Math.round(lit.reduce((sum, value) => sum + value, 0) / lit.length) : null;
+}
+
+const dimmableIds = (views: LightView[]): string[] =>
+  views.filter((view) => view.entityId && view.dimmable).map((view) => view.entityId);
+
+/**
+ * The overview narrowed to the selected members, for the controls at the top:
+ * they then act on these lights themselves, not on the group. Null when none
+ * of them is in the overview.
+ */
+export function selectMembers(overview: OverviewView, selected: ReadonlySet<string>): OverviewView | null {
+  const members = overview.members.filter((member) => member.opens !== "nothing" && selected.has(member.view.entityId));
+  if (!members.length) return null;
+  const views = members.map((member) => member.view);
+  return {
+    ...overview,
+    members,
+    onCount: views.filter((view) => view.on).length,
+    targets: views.map((view) => view.entityId),
+    dimTargets: dimmableIds(views),
+    brightness: meanBrightness(views),
+    dimmable: views.some((view) => view.dimmable),
+    available: views.some((view) => view.available),
+  };
+}
+
 export function buildOverview(
   hass: HomeAssistant,
   source: { entity?: string; entities?: string[]; mood_source?: SceneConfig["mood_source"] },
@@ -131,9 +161,7 @@ export function buildOverview(
     : stripCommonPrefix(views.map(nameOf));
 
   const group = source.entity ? buildLightView(hass, source.entity) : undefined;
-  const lit = views.filter((view) => view.brightness !== null).map((view) => view.brightness!);
-  const brightness =
-    group?.brightness ?? (lit.length ? Math.round(lit.reduce((sum, value) => sum + value, 0) / lit.length) : null);
+  const brightness = group?.brightness ?? meanBrightness(views);
 
   return {
     members: views.map((own, index) => {
@@ -155,8 +183,7 @@ export function buildOverview(
     onCount: views.filter((view) => view.on).length,
     rooms: ownArea || views.every((view) => view.moods.length > 0),
     targets: source.entity ? [source.entity] : views.map((view) => view.entityId),
-    dimTargets:
-      source.entity && !central ? [source.entity] : views.filter((view) => view.entityId && view.dimmable).map((view) => view.entityId),
+    dimTargets: source.entity && !central ? [source.entity] : dimmableIds(views),
     brightness,
     dimmable: Boolean(group?.dimmable) || views.some((view) => view.dimmable),
     stateObj: stateObj ?? (views.find((view) => view.on) ?? views[0]).stateObj,
