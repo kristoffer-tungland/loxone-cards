@@ -406,6 +406,7 @@ export class LoxoneLightOverviewCard extends LitElement {
 
   private _count(view: OverviewView, selection: OverviewView | null = null): string {
     const { onCount: count, rooms } = view;
+    if (!(selection ?? view).available) return this._t("lo_unavailable");
     if (selection) return this._withBrightness(selection, this._t("lo_selected", { count: selection.members.length }));
     if (!count) return this._t("lc_off");
     const text = rooms
@@ -516,7 +517,7 @@ export class LoxoneLightOverviewCard extends LitElement {
       group && this._config!.controls !== "none"
         ? html`<div class="controls">${this._renderControls(group, name)}${this._renderGroupMoods(view, true)}</div>`
         : this._renderAll(view);
-    return html`<ha-card class="small ${layout}" @click=${() => this._openFull(view.stateObj.entity_id, name)}>
+    return html`<ha-card class="small ${layout} ${view.available ? "" : "unavailable"}" @click=${() => this._openFull(view.stateObj.entity_id, name)}>
       ${layout === "tile"
         ? html`<div class="head">${icon}${title}</div>
             ${status}${controls}`
@@ -907,6 +908,10 @@ export class LoxoneLightOverviewCard extends LitElement {
     .member .switch + .chevron,
     .member .moods + .chevron {
       margin-left: -5px;
+    }
+    .small.unavailable .icon,
+    .small.unavailable .status {
+      opacity: 0.5;
     }
     .member.unavailable {
       opacity: 0.5;
