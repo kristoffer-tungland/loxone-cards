@@ -25,6 +25,7 @@ import { localize, type StringKey } from "../localize";
 import { composeName, type NameConfig } from "../name";
 import { Pager, pagerStyles } from "../pager";
 import { iconStyles } from "../icon-size";
+import { tileTextStyles } from "../tile-text";
 import { RowSize, rowSizeStyles } from "../row-size";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 import {
@@ -618,6 +619,7 @@ export class LoxoneBlindsOverviewCard extends LitElement {
     `,
     rowSizeStyles,
     iconStyles,
+    tileTextStyles,
     css`
       :host([row-size="xs"]) .row .small {
         display: none;

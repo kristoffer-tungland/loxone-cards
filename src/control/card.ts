@@ -18,6 +18,7 @@ import { entityIcon } from "../loxone-icon";
 import { localize, type StringKey } from "../localize";
 import { composeName, namePart, type NameConfig } from "../name";
 import { iconStyles } from "../icon-size";
+import { tileTextStyles } from "../tile-text";
 import { RowSize, TapHold, rowSizeStyles } from "../row-size";
 import type { HassEntityState, HomeAssistant, LovelaceCardConfig } from "../types";
 import {
@@ -475,7 +476,9 @@ export class LoxoneControlCard extends LitElement {
     // Beside a status the name is the small text; alone it is the bold one.
     const area = config.entity ? namePart(this.hass, config.entity, { type: "area" }) : "";
     const label = this._text(config.label);
-    const corner = label || (status ? name : area);
+    const corner = label || (!status ? area : hasControls ? name : "");
+    const main = html`<span class="main ${status ? "" : "alone"}">${status || name}</span>`;
+    const tileMain = dropdown ? html`<div class="line">${main}${dropdownButton}</div>` : main;
 
     return html`
       <ha-card
@@ -493,11 +496,9 @@ export class LoxoneControlCard extends LitElement {
         ${layout === "tile"
           ? html`
               <div class="head">${icon}<span class="small">${corner === name && !status ? "" : corner}</span></div>
-              ${label && status && !hasControls ? html`<span class="small">${name}</span>` : nothing}
-              ${dropdown
-                ? html`<div class="line"><span class="main">${status || name}</span>${dropdownButton}</div>`
-                : html`<span class="main">${status || name}</span>`}
-              ${controlRow}
+              ${hasControls
+                ? html`${tileMain}${controlRow}`
+                : html`<div class="tile-text">${status ? html`<span class="small">${name}</span>` : nothing}${tileMain}</div>`}
             `
           : html`
               ${icon}
@@ -851,6 +852,7 @@ export class LoxoneControlCard extends LitElement {
     `,
     rowSizeStyles,
     iconStyles,
+    tileTextStyles,
     css`
       /* The smallest row shows one line. */
       :host([row-size="xs"]) .row.by-name .small + .main,
