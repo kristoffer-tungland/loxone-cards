@@ -13,38 +13,75 @@ import { LIMIT_KEYS, modeRange, stepStored, storedValues, temperatureRows, type 
 
 export const ROOM_CONTROLLER_MODEL = "RoomControllerV2";
 
-/** Override reasons as PyLoxone names them (sensor.py, OVERRIDE_REASONS). */
+/** Override reasons as PyLoxone names them (sensor.py, OVERRIDE_REASONS) after 0.18.0. */
 export const OVERRIDE_REASON = {
-  none: "None",
-  presence: "Presence",
-  window: "Window Open",
-  comfort: "Comfort Override",
-  eco: "Eco Override",
-  ecoPlus: "Eco+ Override",
-  heatUp: "Prepare State Heat Up",
-  coolDown: "Prepare State Cool Down",
-  source: "Overridden by source",
-  manual: "Manual",
-  pause: "Pause timer",
-  loadShedding: "Load shedding",
-  locked: "Locked",
-  coolingForbidden: "Cooling Forbidden",
-  heatingForbidden: "Heating Forbidden",
-  noCooling: "No Cooling Available",
-  noHeating: "No Heating Available",
-  lowRequest: "Low request",
-  otherMode: "Different mode",
-  offline: "Device offline",
-  otherThanCentral: "Different mode than central",
-  airInactive: "Air device inactive",
-  acCentral: "Mode differs from AC central",
-  acUnit: "Mode differs from AC unit",
-  tooWarm: "Heating blocked by outdoor temperature limit",
-  tooCold: "Cooling blocked by outdoor temperature limit",
-  heatingDisabled: "Heating mode disabled",
-  coolingDisabled: "Cooling mode disabled",
-  acSilent: "AC silent mode",
+  none: "none",
+  presence: "presence",
+  window: "window_open",
+  comfort: "comfort_override",
+  eco: "eco_override",
+  ecoPlus: "eco_plus_override",
+  heatUp: "prepare_heat_up",
+  coolDown: "prepare_cool_down",
+  source: "overridden_by_source",
+  manual: "manual",
+  pause: "pause_timer",
+  loadShedding: "load_shedding",
+  locked: "locked",
+  coolingForbidden: "cooling_forbidden",
+  heatingForbidden: "heating_forbidden",
+  noCooling: "no_cooling_available",
+  noHeating: "no_heating_available",
+  lowRequest: "low_request",
+  otherMode: "different_mode",
+  offline: "device_offline",
+  otherThanCentral: "different_mode_than_central",
+  airInactive: "air_device_inactive",
+  acCentral: "mode_differs_from_ac_central",
+  acUnit: "mode_differs_from_ac_unit",
+  tooWarm: "heating_outdoor_temperature_limit",
+  tooCold: "cooling_outdoor_temperature_limit",
+  heatingDisabled: "heating_mode_disabled",
+  coolingDisabled: "cooling_mode_disabled",
+  acSilent: "ac_silent_mode",
 } as const;
+
+/** The same up to PyLoxone 0.18.0, which has English texts as states. */
+const OLD_REASONS: Record<string, string> = {
+  None: OVERRIDE_REASON.none,
+  Presence: OVERRIDE_REASON.presence,
+  "Window Open": OVERRIDE_REASON.window,
+  "Comfort Override": OVERRIDE_REASON.comfort,
+  "Eco Override": OVERRIDE_REASON.eco,
+  "Eco+ Override": OVERRIDE_REASON.ecoPlus,
+  "Prepare State Heat Up": OVERRIDE_REASON.heatUp,
+  "Prepare State Cool Down": OVERRIDE_REASON.coolDown,
+  "Overridden by source": OVERRIDE_REASON.source,
+  Manual: OVERRIDE_REASON.manual,
+  "Pause timer": OVERRIDE_REASON.pause,
+  "Load shedding": OVERRIDE_REASON.loadShedding,
+  Locked: OVERRIDE_REASON.locked,
+  "Cooling Forbidden": OVERRIDE_REASON.coolingForbidden,
+  "Heating Forbidden": OVERRIDE_REASON.heatingForbidden,
+  "No Cooling Available": OVERRIDE_REASON.noCooling,
+  "No Heating Available": OVERRIDE_REASON.noHeating,
+  "Low request": OVERRIDE_REASON.lowRequest,
+  "Different mode": OVERRIDE_REASON.otherMode,
+  "Device offline": OVERRIDE_REASON.offline,
+  "Different mode than central": OVERRIDE_REASON.otherThanCentral,
+  "Air device inactive": OVERRIDE_REASON.airInactive,
+  "Mode differs from AC central": OVERRIDE_REASON.acCentral,
+  "Mode differs from AC unit": OVERRIDE_REASON.acUnit,
+  "Heating blocked by outdoor temperature limit": OVERRIDE_REASON.tooWarm,
+  "Cooling blocked by outdoor temperature limit": OVERRIDE_REASON.tooCold,
+  "Heating mode disabled": OVERRIDE_REASON.heatingDisabled,
+  "Cooling mode disabled": OVERRIDE_REASON.coolingDisabled,
+  "AC silent mode": OVERRIDE_REASON.acSilent,
+};
+
+/** The reason of either version by its new name; a number without a name as "Unknown (29)". */
+export const overrideReason = (state: string): string =>
+  Object.hasOwn(OLD_REASONS, state) ? OLD_REASONS[state] : state.replace(/^unknown_(\d+)$/, "Unknown ($1)");
 
 /**
  * The reasons that take the room off its schedule. The others, such as "No
@@ -268,7 +305,7 @@ export function findSiblings(hass: HomeAssistant, entityId: string): RoomSibling
     if (!state) continue;
     const id = entry.entity_id;
     const options = state.attributes.options;
-    if (id.startsWith("sensor.") && Array.isArray(options) && options.includes(OVERRIDE_REASON.window)) {
+    if (id.startsWith("sensor.") && Array.isArray(options) && options.some((option) => overrideReason(String(option)) === OVERRIDE_REASON.window)) {
       // A device can keep an old, unavailable copy of this sensor: prefer the live one.
       if (!siblings.overrideReason || (!live(siblings.overrideReason) && live(id))) siblings.overrideReason = id;
     } else if (id.startsWith("sensor.") && state.attributes.device_class === "temperature") {
@@ -313,7 +350,8 @@ export function buildRoomView(
   const a = state.attributes;
   const siblings = findSiblings(hass, entityId);
   const reasonState = siblings.overrideReason ? hass.states[siblings.overrideReason] : undefined;
-  const reason = reasonState && reasonState.state !== OVERRIDE_REASON.none ? reasonState.state : null;
+  const told = reasonState ? overrideReason(reasonState.state) : OVERRIDE_REASON.none;
+  const reason = told !== OVERRIDE_REASON.none ? told : null;
   const operating = num(a.operating_mode);
   const until = typeof a.override_until === "string" ? Date.parse(a.override_until) : NaN;
   const preset = typeof a.preset_mode === "string" ? a.preset_mode : null;
