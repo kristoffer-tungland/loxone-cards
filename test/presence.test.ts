@@ -36,12 +36,13 @@ describe("presence", () => {
     }
   });
 
-  it("takes commands only as a Loxone block, with the service for them", () => {
-    expect(presenceView(hass(), sensor("on")).canCommand).toBe(true);
-    expect(presenceView(hass("hue"), sensor("on")).canCommand).toBe(false);
-    expect(presenceView(hass("loxone", {}), sensor("on")).canCommand).toBe(false);
+  it("takes commands only as a Loxone block, with the actions for them", () => {
+    expect(presenceView(newer, sensor("on")).canCommand).toBe(true);
+    expect(presenceView(hass("hue", newer.services), sensor("on")).canCommand).toBe(false);
+    // Before 0.18.0 there is only the raw command, which the cards do not send.
+    expect(presenceView(hass(), sensor("on")).canCommand).toBe(false);
     // The presence of a ventilation unit.
-    expect(presenceView(hass(), sensor("on", { state_uuid: undefined })).canCommand).toBe(false);
+    expect(presenceView(newer, sensor("on", { state_uuid: undefined })).canCommand).toBe(false);
   });
 
   it("takes Loxone's own start, but only while active", () => {
@@ -79,23 +80,16 @@ describe("the commands", () => {
   const now = new Date(2026, 11, 30, 20, 0);
   const end = new Date(2026, 11, 30, 21, 30);
   const action = (service: string, seconds: number) => ({ domain: "loxone", service, data: { entity_id: id, duration: { seconds } } });
-  const sent = (value: string) => ({ domain: "loxone", service: "event_websocket_command", data: { device: id, value } });
 
   it("use the actions of PyLoxone", () => {
-    expect(holdCall(newer, id, "on", end, now)).toEqual(action("activate_presence", 5400));
-    expect(holdCall(newer, id, "off", end, now)).toEqual(action("deactivate_presence", 5400));
-    expect(endCall(newer, id)).toEqual(action("deactivate_presence", 1));
+    expect(holdCall(id, "on", end, now)).toEqual(action("activate_presence", 5400));
+    expect(holdCall(id, "off", end, now)).toEqual(action("deactivate_presence", 5400));
+    expect(endCall(id)).toEqual(action("deactivate_presence", 1));
     expect(overrunCall(id, 900)).toEqual(action("set_presence_overrun_time", 900));
   });
 
-  it("are Loxone's own with an older PyLoxone", () => {
-    expect(holdCall(hass(), id, "on", end, now)).toEqual(sent("presence/5400"));
-    expect(holdCall(hass(), id, "off", end, now)).toEqual(sent("deactivate/5400"));
-    expect(endCall(hass(), id)).toEqual(sent("deactivate/1"));
-  });
-
   it("need an end in the future", () => {
-    expect(holdCall(newer, id, "off", now, now)).toBeNull();
-    expect(holdCall(newer, id, "on", new Date(""), now)).toBeNull();
+    expect(holdCall(id, "off", now, now)).toBeNull();
+    expect(holdCall(id, "on", new Date(""), now)).toBeNull();
   });
 });

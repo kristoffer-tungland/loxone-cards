@@ -316,6 +316,7 @@ For Loxone's presence block (`PresenceDetector`), as in the Loxone app: whether 
 - **End presence** ends it now. The next movement starts it again.
 - **Stays on after movement** shows Loxone's overrun time; a tap offers other times. This, whether the block is locked and why, and the exact start of the presence need PyLoxone 0.18.0 or newer. Without them the time is that of the last change Home Assistant has seen, which starts again when Home Assistant restarts.
 - **Deactivated until** and **Active until** show when it ends, also with PyLoxone 0.18.0 or newer.
+- The buttons need PyLoxone 0.18.0 or newer. With an older one the card only shows the presence.
 - Presence, occupancy and motion sensors of other integrations work too, without the buttons.
 
 ```yaml

@@ -143,7 +143,7 @@ export class LoxonePresenceCard extends LitElement {
   private _send(id: string): void {
     const draft = this._draft!;
     // An emptied field has no valid date.
-    const call = holdCall(this.hass!, id, draft.hold, new Date(draft.end));
+    const call = holdCall(id, draft.hold, new Date(draft.end));
     this._draft = call ? null : { ...draft, invalid: true };
     if (call) this._call(call);
   }
@@ -256,7 +256,7 @@ export class LoxonePresenceCard extends LitElement {
     return html`
       ${view.active ? nothing : this._renderUntil(id, "on")} ${this._renderUntil(id, "off")}
       ${view.active
-        ? html`<button class="button" @click=${() => this._call(endCall(this.hass!, id))}>
+        ? html`<button class="button" @click=${() => this._call(endCall(id))}>
             <span class="caption">${this._t("pr_end")}</span>
           </button>`
         : nothing}
