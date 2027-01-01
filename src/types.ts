@@ -64,8 +64,6 @@ export interface HomeAssistant {
   connection?: {
     subscribeMessage: <T>(callback: (message: T) => void, message: Record<string, unknown>) => Promise<() => void>;
   };
-  /** A request to an address of the instance, as the logged-in user. */
-  fetchWithAuth?: (path: string, init?: RequestInit) => Promise<Response>;
   callWS?: <T>(message: Record<string, unknown>) => Promise<T>;
   callService?: (
     domain: string,
