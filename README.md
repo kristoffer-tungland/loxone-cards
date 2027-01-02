@@ -366,7 +366,7 @@ For Loxone's burglar alarm (`Alarm`): armed or not, with or without motion detec
 
 Do not rely on a dashboard as your only notice of an alarm.
 
-Needs PyLoxone 0.18.0 or newer. The card is new and has only been tried with simulated data, not on a real block. If you have one, please [tell how it works](https://github.com/kristoffer-tungland/pyloxone-cards/issues).
+Needs PyLoxone 0.18.0 or newer. The card is new. It has been tried on a test block on a real Miniserver, but not on a block with a password. If you have one, please [tell how it works](https://github.com/kristoffer-tungland/pyloxone-cards/issues).
 
 ```yaml
 type: custom:loxone-alarm-card
@@ -387,7 +387,7 @@ For Loxone's fire and water alarm (`SmokeAlarm`): whether there is an alarm, pre
 
 Do not rely on a dashboard as your only notice of an alarm.
 
-Needs PyLoxone 0.18.0 or newer. The card is new and has only been tried with simulated data, not on a real block. If you have one, please [tell how it works](https://github.com/kristoffer-tungland/pyloxone-cards/issues).
+Needs PyLoxone 0.18.0 or newer. The card is new and has only been tried on a test block on a real Miniserver. If you have one, please [tell how it works](https://github.com/kristoffer-tungland/pyloxone-cards/issues).
 
 ```yaml
 type: custom:loxone-smoke-alarm-card
@@ -408,7 +408,7 @@ For Loxone's window and door monitor (`WindowMonitor`): what is open, tilted, un
 - With several monitors, `monitor` picks one.
 - `entities` picks the contacts yourself, also those of other integrations.
 
-Needs PyLoxone 0.18.0 or newer. The card is new and has only been tried with simulated data, not on a real block. If you have one, please [tell how it works](https://github.com/kristoffer-tungland/pyloxone-cards/issues).
+Needs PyLoxone 0.18.0 or newer. The card is new and has only been tried on a test block on a real Miniserver. If you have one, please [tell how it works](https://github.com/kristoffer-tungland/pyloxone-cards/issues).
 
 ```yaml
 type: custom:loxone-windows-card
@@ -432,7 +432,7 @@ For Loxone's ventilation block (`Ventilation`): mode and intensity, and the bloc
 
 A change lasts for an hour, which PyLoxone sets; then Loxone takes over again. **Stop timer** ends it at once.
 
-Needs PyLoxone 0.18.0 or newer. The card is new and has only been tried with simulated data, not on a real block. If you have one, please [tell how it works](https://github.com/kristoffer-tungland/pyloxone-cards/issues).
+Needs PyLoxone 0.18.0 or newer. The card is new and has only been tried on a test block on a real Miniserver. If you have one, please [tell how it works](https://github.com/kristoffer-tungland/pyloxone-cards/issues).
 
 ```yaml
 type: custom:loxone-ventilation-card
@@ -482,7 +482,7 @@ For Loxone's alarm clock (`AlarmClock`), as in the Loxone app: when it rings nex
 - **Settings** has the snooze time, how long it rings, the preparation before the alarm, and the sound where Loxone has one.
 - New alarms, and deleting one, are done in the Loxone app: PyLoxone has no action for that.
 
-Needs PyLoxone 0.18.0 or newer. The card is new and has only been tried with simulated data, not on a real block. If you have one, please [tell how it works](https://github.com/kristoffer-tungland/pyloxone-cards/issues).
+Needs PyLoxone 0.18.0 or newer. The card is new and has only been tried on a test block on a real Miniserver. If you have one, please [tell how it works](https://github.com/kristoffer-tungland/pyloxone-cards/issues).
 
 ```yaml
 type: custom:loxone-alarm-clock-card
@@ -629,7 +629,7 @@ For Loxone's wallbox (`Wallbox2`): whether a vehicle is connected and charging, 
 
 PyLoxone does not give the wallbox's own power. If you have a meter for it, choose its sensor as `power`.
 
-Needs PyLoxone 0.18.0 or newer. The card is new and has only been tried with simulated data, not on a real block. If you have one, please [tell how it works](https://github.com/kristoffer-tungland/pyloxone-cards/issues).
+Needs PyLoxone 0.18.0 or newer. The card is new and has only been tried on a test block on a real Miniserver. If you have one, please [tell how it works](https://github.com/kristoffer-tungland/pyloxone-cards/issues).
 
 ```yaml
 type: custom:loxone-wallbox-card
