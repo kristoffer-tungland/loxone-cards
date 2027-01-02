@@ -407,6 +407,12 @@ export class LoxoneRoomControllerCard extends LitElement {
     );
   }
 
+  /** Another entity than the room's own, of which the card shows all but the history. */
+  private _openEntity(entityId: string | undefined): void {
+    if (entityId === this._config!.entity) this._moreInfo(entityId);
+    else this._full.openEntity(entityId);
+  }
+
   /** A tap on a small layout: the full card, or Home Assistant's dialog. */
   private _openFull(entityId: string | undefined, name: string): void {
     if (this._config!.opens === "more-info") this._moreInfo(entityId);
@@ -1084,15 +1090,15 @@ export class LoxoneRoomControllerCard extends LitElement {
           : nothing}
       </div>
       ${view.loadShedding
-        ? html`<div class="alert critical" @click=${() => this._full.openEntity(view.siblings.overrideReason)}>
+        ? html`<div class="alert critical" @click=${() => this._openEntity(view.siblings.overrideReason)}>
             <ha-icon icon="mdi:power-plug-off"></ha-icon>${this._t("rc_load_shedding")}
           </div>`
         : view.windowOpen
-          ? html`<div class="alert warning" @click=${() => this._full.openEntity(view.siblings.overrideReason)}>
+          ? html`<div class="alert warning" @click=${() => this._openEntity(view.siblings.overrideReason)}>
               <ha-icon icon="mdi:window-open-variant"></ha-icon>${this._t("rc_window")}
             </div>`
           : view.overrideReason
-            ? html`<div class="reason" @click=${() => this._full.openEntity(view.siblings.overrideReason)}>
+            ? html`<div class="reason" @click=${() => this._openEntity(view.siblings.overrideReason)}>
                 ${REASON_KEYS[view.overrideReason] ? this._t(REASON_KEYS[view.overrideReason]) : view.overrideReason}
               </div>`
             : nothing}
@@ -1228,7 +1234,7 @@ export class LoxoneRoomControllerCard extends LitElement {
 
     const tiles = [];
     const tile = (label: string, value: string, opts: { hint?: string; tone?: string; entity?: string } = {}) =>
-      html`<div class="tile ${opts.entity ? "clickable" : ""}" @click=${() => this._full.openEntity(opts.entity)}>
+      html`<div class="tile ${opts.entity ? "clickable" : ""}" @click=${() => this._openEntity(opts.entity)}>
         <span class="tile-label">${label}</span>
         <span class="tile-value">${value}</span>
         <span class="tile-hint ${opts.tone ?? ""}">${opts.hint ?? ""}</span>

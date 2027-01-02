@@ -109,9 +109,10 @@ export class LoxoneWallboxCard extends BlockCard<WallboxCardConfig> {
       ${view.limit
         ? // A new limit would turn on the manual mode, so it is only offered there.
           view.manual || !parts.mode
-          ? this._stepper(this._t("wb_manual_limit"), limit, (direction) =>
-              this._setLimit(parts.limit!.entity_id, stepLimit({ ...view.limit!, value }, direction)),
-            )
+          ? this._stepper(this._t("wb_manual_limit"), limit, (direction) => {
+              const next = stepLimit({ ...view.limit!, value }, direction);
+              if (next !== value) this._setLimit(parts.limit!.entity_id, next);
+            })
           : this._line(this._t("wb_limit"), limit)
         : nothing}
       ${power ? this._line(this._t("wb_power"), power, () => this._openEntity(this._config!.power)) : nothing}

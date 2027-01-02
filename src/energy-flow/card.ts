@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing, svg, type PropertyValues } from "lit";
 
 import { noTapZoom } from "../no-tap-zoom";
 import { dialogPageChanged, type DialogPage } from "../dialog/dialog";
+import { EN_CARD_TAG } from "../entity/model";
 import { FullCard, fullCardStyles, type Opens } from "../full-card/dialog";
 import { formatNumber, localize, type StringKey } from "../localize";
 import { GridSnapper } from "../grid";
@@ -159,14 +160,18 @@ export class LoxoneEnergyFlowCard extends LitElement {
       old.locale !== this.hass.locale ||
       old.themes !== this.hass.themes ||
       old.services !== this.hass.services ||
-      flowEntities(this._config).some((id) => old.states[id] !== this.hass!.states[id])
+      [...flowEntities(this._config), ...this._levels].some((id) => old.states[id] !== this.hass!.states[id])
     );
   }
+
+  /** The batteries' level sensors of the monitor in view. */
+  private _levels: string[] = [];
 
   protected willUpdate(): void {
     this._pager.show(this._group ?? "");
     const { entity } = this._config ?? {};
     const view = this._small ? undefined : this._view();
+    this._levels = isMonitorView(view) ? view.levelEntities : [];
     this._values.want(
       entity && isMonitorView(view)
         ? { entity, period: this._period, nodes: wantedNodes(view, this._group ? this._find(view, this._group) : undefined) }
@@ -215,9 +220,10 @@ export class LoxoneEnergyFlowCard extends LitElement {
     this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
   }
 
-  /** A value of the card; the block itself is what the card shows already. */
+  /** A value of the card. The monitor's own is the power of the grid, without the card around it again. */
   private _openEntity(entityId: string | undefined): void {
-    if (entityId === this._config!.entity) this._moreInfo(entityId);
+    const { entity } = this._config!;
+    if (entity && entityId === entity) this._full.open({ type: `custom:${EN_CARD_TAG}`, entity }, entity, this._t("ef_grid"));
     else this._full.openEntity(entityId);
   }
 
@@ -294,7 +300,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
               ${monitor ? this._renderFooter(monitor) : nothing} ${this._notes.template()}`}
       </div>
       ${this._pager.template()}
-    </ha-card>`;
+    </ha-card>${this._full.template()}`;
   }
 
   private _renderPeriods() {
@@ -347,7 +353,9 @@ export class LoxoneEnergyFlowCard extends LitElement {
     /** A source of the monitor opens its meters, or the only one's entity. */
     const open = (id: "production" | "storage", entity: string | undefined) => {
       const node = isMonitorView(view) ? view.sources.find((item) => item.id === id) : undefined;
-      return node?.children.length ? () => this._go(id) : () => this._openEntity(entity ?? node?.entityId ?? config.entity);
+      const own = entity ?? node?.entityId;
+      // Without a meter of its own there is only the monitor.
+      return node?.children.length ? () => this._go(id) : () => (own ? this._openEntity(own) : this._moreInfo(config.entity));
     };
     const points: StarPoint[] = [];
     if (view.gridEntities.length) {
@@ -359,7 +367,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
         ...(totals && this._total(totals.grid)),
         source: (view.grid ?? 0) >= 0,
         group: false,
-        onClick: () => this._openEntity(view.gridEntities[0]),
+        onClick: () => this._openEntity((isMonitorView(view) && view.gridMeter) || view.gridEntities[0]),
       });
     }
     if (view.hasProduction) {
@@ -375,11 +383,12 @@ export class LoxoneEnergyFlowCard extends LitElement {
       });
     }
     if (view.hasStorage) {
+      const charging = !totals && view.storage !== null && view.storage < -IDLE_KW ? "-charging" : "";
       const soc = view.soc === null ? null : Math.max(1, Math.min(10, Math.round(view.soc / 10))) * 10;
       points.push({
         key: "battery",
         name: view.soc === null ? this._t("ef_storage") : `${this._t("ef_storage")} ${formatNumber(this.hass, view.soc, 0)}\u202f%`, // narrow: "Speicher 64 %" just fits
-        icon: soc === null ? "mdi:battery-outline" : soc === 100 ? "mdi:battery" : `mdi:battery-${soc}`,
+        icon: soc === null ? `mdi:battery${charging || "-outline"}` : soc === 100 && !charging ? "mdi:battery" : `mdi:battery${charging}-${soc}`,
         power: view.storage,
         ...(totals && this._total(totals.storage)),
         source: (view.storage ?? 0) >= 0,

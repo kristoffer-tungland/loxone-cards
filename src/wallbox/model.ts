@@ -110,6 +110,8 @@ export const limitCall = (id: string, value: number): ServiceCall => ({
 /** Half a kilowatt at a time. */
 export function stepLimit({ value, min, max }: { value: number | null; min: number; max: number }, direction: 1 | -1): number {
   const from = value ?? min;
+  // Loxone can report 0 while no limit was set: less than that is not more.
+  if (direction < 0 && from <= min) return from;
   const next = direction > 0 ? Math.floor(from * 2 + 1.001) / 2 : Math.ceil(from * 2 - 1.001) / 2;
   return Math.min(max, Math.max(min, next));
 }

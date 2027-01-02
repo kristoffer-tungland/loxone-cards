@@ -271,7 +271,7 @@ export class LoxoneLoadManagerCard extends LitElement {
         </div>
         ${this._pager.template()}
       </ha-card>
-      ${this.log.template()}
+      ${this.log.template()} ${this._full.template()}
     `;
   }
 
