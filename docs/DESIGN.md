@@ -195,7 +195,7 @@ test/<card>.test.ts   vitest on the model, with entities shaped like the real Py
 ```
 
 - Lit without decorators (`static properties`), TypeScript strict, one bundled ES module (`dist/pyloxone-cards.js`) built by Vite.
-- `npm run check` = typecheck + tests + build; CI also runs HACS validation. Release = GitHub release `vX.Y.Z`; the workflow attaches the built file.
+- `npm run check` = typecheck + tests + build; CI also runs HACS validation. Releases and betas: [RELEASES.md](RELEASES.md).
 - **English is the base language** of code, comments, docs, tests and default strings. Translations live only in `src/translations`, one file per language: Norwegian bokmål (`nb`), German (`de`), Czech (`cs`), Swedish (`sv`) and Danish (`da`). Every text is in all of them, in the same order; the type check and `test/language.test.ts` see to it. Numbers, times and units of time follow the language through the functions in `localize.ts`, so a card never asks which language it is.
 - **Check in the real thing:** install the build in the WSL test HA (`/root/ha-dev`, connected to the Miniserver), put the card on the `loxone-cards` dashboard, and screenshot it with Playwright in dark and light (English; check `nb` and `de` too, as German has the longest words), plus next to the built-in cards for size. Compare with the Loxone web interface side by side.
 - The test HA talks to the real Miniserver: do not trigger commands from scripts unless asked.
