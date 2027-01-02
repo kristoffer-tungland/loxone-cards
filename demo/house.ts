@@ -483,7 +483,7 @@ export class House {
     this.add("binary_sensor.ventilation_presence", "on", { friendly_name: "Ventilation - Presence", device_class: "presence", device_type: "presence" }, loxone("demo-ventilation"));
     this.device("demo-wallbox", "Wallbox", "Wallbox2", "garage");
     const wallbox = loxone("demo-wallbox", "garage");
-    this.add("switch.wallbox_allowed", "on", { friendly_name: "Wallbox", device_type: "Wallbox2" }, wallbox);
+    this.add("switch.wallbox_allowed", "on", { friendly_name: "Wallbox Charging allowed", device_type: "Wallbox2" }, wallbox);
     this.add("select.wallbox_mode", "Solar", { friendly_name: "Wallbox Charging mode", device_type: "Wallbox2", options: ["Solar", "Night", "Fast", "Manual"], mode_id: 1 }, wallbox);
     this.add("number.wallbox_limit", "6", { friendly_name: "Wallbox Manual limit", device_type: "Wallbox2", device_class: "power", min: 1.4, max: 11, step: 0.1, unit_of_measurement: "kW" }, wallbox);
     this.add("binary_sensor.wallbox_connected", "on", { friendly_name: "Wallbox Vehicle connected", device_type: "Wallbox2", device_class: "plug" }, wallbox);

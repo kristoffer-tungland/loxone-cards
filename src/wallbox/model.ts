@@ -98,6 +98,9 @@ export const modeCall = (id: string, option: string): ServiceCall => ({
 });
 
 /** Loxone goes to the manual mode with it. */
+/** PyLoxone names the switch after the block and what it does: "Garage Charging allowed". */
+export const blockName = (name: string): string => name.replace(/ Charging allowed$/i, "");
+
 export const limitCall = (id: string, value: number): ServiceCall => ({
   domain: "number",
   service: "set_value",

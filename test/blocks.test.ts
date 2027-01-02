@@ -6,7 +6,7 @@ import { fullCardFor } from "../src/full-card/model";
 import { smokeView } from "../src/smoke-alarm/model";
 import type { HassEntityState, HomeAssistant } from "../src/types";
 import { airQuality, stepSpeed, ventilationView } from "../src/ventilation/model";
-import { stepLimit, wallboxParts, wallboxView } from "../src/wallbox/model";
+import { blockName, stepLimit, wallboxParts, wallboxView } from "../src/wallbox/model";
 import { contactIds, monitors, windowsStatus, windowsView } from "../src/windows/model";
 
 /** Entities shaped as PyLoxone 0.18.0 gives them. */
@@ -161,6 +161,10 @@ describe("wallbox", () => {
   it("tells charging first, then the vehicle, then what is allowed", () => {
     const status = (parts: Parameters<typeof wallboxView>[1], on = "on") => wallboxView(part("switch.w", on), parts).status;
     expect([status({ charging: active("on"), connected: plug("on") }), status({ connected: plug("off") }), status({}), status({}, "off")]).toEqual(["wb_charging", "wb_not_connected", "wb_allowed", "wb_not_allowed"]);
+  });
+
+  it("is named after the block, not its switch", () => {
+    expect([blockName("Garage Charging allowed"), blockName("My charger")]).toEqual(["Garage", "My charger"]);
   });
 
   it("steps the limit by half a kilowatt, within the range of the wallbox", () => {

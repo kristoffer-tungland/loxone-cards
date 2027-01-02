@@ -120,6 +120,10 @@ export abstract class BlockCard<Config extends BlockCardConfig = BlockCardConfig
   // --- What a card fills in ----------------------------------------------------------
 
   protected abstract summary(stateObj: HassEntityState): BlockSummary;
+  /** The card's name when none is configured, from that of the entity. */
+  protected defaultName(name: string): string {
+    return name;
+  }
   /** Full layout: what is under the status. */
   protected abstract content(stateObj: HassEntityState): unknown;
   /** Full layout: the drawing over the status; none for a card whose list says it all. */
@@ -276,7 +280,7 @@ export abstract class BlockCard<Config extends BlockCardConfig = BlockCardConfig
       >`;
     }
     const name = composeName(this.hass, entity ?? "", this._config.name, () =>
-      String(stateObj.attributes.friendly_name ?? entity ?? ""),
+      this.defaultName(String(stateObj.attributes.friendly_name ?? entity ?? "")),
     );
     const available = isAvailable(stateObj);
     const summary: BlockSummary = available

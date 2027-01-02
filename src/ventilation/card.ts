@@ -49,6 +49,8 @@ export class LoxoneVentilationCard extends BlockCard<BlockCardConfig> {
       icon: speed === 0 ? "mdi:fan-off" : "mdi:fan",
       tone: speed ? "on" : "",
       status: [mode, level].filter(Boolean).join(" · ") || "–",
+      // Loxone's names of the modes are long: a tile would cut off the level.
+      short: [level, mode].filter(Boolean).join(" · ") || undefined,
     };
   }
 
