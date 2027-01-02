@@ -34,10 +34,14 @@ For all cards: [icons](#icons) · [the full card in a dialog](#tapping-a-small-c
 
 ## Installation
 
-### HACS
+### Marketplace
 
-1. HACS → ⋮ → **Custom repositories** → add `https://github.com/kristoffer-tungland/pyloxone-cards` with type **Dashboard**.
+The [Marketplace](https://www.home-assistant.io/integrations/marketplace/) is part of Home Assistant 2026.11 and newer. It was called HACS before, and brings along what you installed with HACS.
+
+1. **Settings → Marketplace → Add from link**: enter `https://github.com/kristoffer-tungland/pyloxone-cards` and select **Add**. If it asks for a type, choose the one for dashboards. Home Assistant asks you to connect to GitHub the first time.
 2. Install **PyLoxone Cards** and reload the browser.
+
+**Home Assistant before 2026.11, with HACS:** HACS → ⋮ → **Custom repositories** → add the same address with type **Dashboard**, then install as above.
 
 ### Manual
 
@@ -50,9 +54,10 @@ Then add a card from the card picker. Every card has a visual editor; the YAML o
 
 New cards and features come out as a beta first, such as `0.21.0-beta.1`. A beta has been tested less, and may change before the version is released. Its news is in the [releases](https://github.com/kristoffer-tungland/pyloxone-cards/releases), marked **Pre-release**.
 
-- **One beta:** HACS → PyLoxone Cards → ⋮ → **Redownload**, and choose the beta among the versions. To go back, choose the latest version without `beta` in the same place.
-- **Every beta as an update:** enable and turn on the pre-release switch that HACS has for PyLoxone Cards, a [switch entity](https://hacs.xyz/docs/use/entities/switch/) that is disabled from the start.
-- **Without HACS:** download `pyloxone-cards.js` from the beta's release.
+- **One beta:** **Settings → Marketplace → PyLoxone Cards → ⋮ → Install another version**, and choose the beta. To go back, choose the latest version without `beta` in the same place.
+- **Every beta as an update:** choose **Include pre-releases** in the same menu.
+- **With HACS** (Home Assistant before 2026.11): PyLoxone Cards → ⋮ → **Redownload**, and choose the beta among the versions.
+- **By hand:** download `pyloxone-cards.js` from the beta's release.
 
 Reload the browser afterwards. Please report faults in an [issue](https://github.com/kristoffer-tungland/pyloxone-cards/issues), with the version.
 
@@ -60,7 +65,7 @@ Reload the browser afterwards. Please report faults in an [issue](https://github
 
 The project was called Loxone Cards until version 0.19.0. Your dashboards stay as they are: the card types keep their names.
 
-1. Update in HACS, or download the new file.
+1. Update in the Marketplace (or HACS), or download the new file.
 2. **Settings → Dashboards → ⋮ → Resources**: delete the old resource, whose address ends in `loxone-cards/loxone-cards.js` or `/local/loxone-cards.js`, and check that one with `pyloxone-cards.js` is there. With both, the old version may be the one that loads.
 3. Reload the browser.
 

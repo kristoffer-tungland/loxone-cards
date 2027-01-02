@@ -1,9 +1,9 @@
 name: Release
 
 # Publish a GitHub release (tag vX.Y.Z) and this workflow attaches the built
-# card, which is the file HACS downloads. A beta (tag vX.Y.Z-beta.N, from
-# develop) gets the file too, but leaves the demo page alone. See
-# docs/RELEASES.md.
+# card, which is the file the Marketplace (formerly HACS) downloads. A beta
+# (tag vX.Y.Z-beta.N, from develop) gets the file too, but leaves the demo page
+# alone. See docs/RELEASES.md.
 on:
   release:
     types: [published]
@@ -28,7 +28,7 @@ jobs:
             *) branch=main ;;
           esac
           if [ "$branch" = develop ]; then
-            # Not marked as a pre-release, HACS would offer it to everyone.
+            # Not marked as a pre-release, the Marketplace would offer it to everyone.
             gh release edit "$GITHUB_REF_NAME" --prerelease
           fi
           if ! git merge-base --is-ancestor HEAD "origin/$branch"; then

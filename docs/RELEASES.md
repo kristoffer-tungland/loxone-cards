@@ -26,7 +26,7 @@ A fix raises the last number (0.20.1 → 0.20.2), new cards and options the midd
 
 1. CI is green on `develop`.
 2. Publish a GitHub release with a new tag `vX.Y.Z-beta.N` on the head of `develop`, marked **Set as a pre-release**. The notes say what is new since the last beta, what has not been tested on a real Miniserver, and which PyLoxone it needs.
-3. The workflow [Release](../.github/workflows/release.yml) attaches `pyloxone-cards.js`. HACS offers it only to those who have asked for betas ([README](../README.md#trying-the-next-version)). The demo page keeps showing the released version.
+3. The workflow [Release](../.github/workflows/release.yml) attaches `pyloxone-cards.js`. The Marketplace (formerly HACS) offers a beta only to those who have asked for betas ([README](../README.md#trying-the-next-version)), and only while it is newer than the latest release. The demo page keeps showing the released version.
 
 ## Release a fix
 

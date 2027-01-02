@@ -475,9 +475,9 @@ render(
       ${PLAYGROUNDS.map((item) => html`<section id=${item.id}></section>`)}
       <section id="install">
         <h2>Install</h2>
-        <p>In Home Assistant, with HACS:</p>
+        <p>In Home Assistant 2026.11 or newer:</p>
         <ol class="steps">
-          <li>Open HACS, choose <b>Custom repositories</b> in the menu and add <code>${REPO}</code> with the type <b>Dashboard</b>.</li>
+          <li>Open <b>Settings → Marketplace</b> (formerly HACS), choose <b>Add from link</b> and enter <code>${REPO}</code>.</li>
           <li>Install <b>PyLoxone Cards</b> and reload the browser.</li>
           <li>Add a card from the card picker, or paste YAML from this page and change the entities to your own.</li>
         </ol>
