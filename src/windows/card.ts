@@ -92,7 +92,7 @@ export class LoxoneWindowsCard extends BlockCard<WindowsCardConfig> {
       : position === "tilted" && !door ? "mdi:window-open-variant"
       : `mdi:${kind}-${open ? "open" : "closed"}`;
     const tone = position === "offline" ? "alarm" : open || position === "unlocked" ? "warn" : "on";
-    return html`<button class="item" @click=${() => this._moreInfo(entityId)}>
+    return html`<button class="item" @click=${() => this._openEntity(entityId, name)}>
       <ha-icon class="icon ${tone}" .icon=${icon}></ha-icon>
       <span class="text">
         <span class="title">${name}</span>

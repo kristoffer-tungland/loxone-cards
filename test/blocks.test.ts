@@ -6,7 +6,7 @@ import { fullCardFor } from "../src/full-card/model";
 import { smokeView } from "../src/smoke-alarm/model";
 import type { HassEntityState, HomeAssistant } from "../src/types";
 import { airQuality, stepSpeed, ventilationView } from "../src/ventilation/model";
-import { stepLimit, wallboxParts, wallboxView } from "../src/wallbox/model";
+import { blockName, stepLimit, wallboxParts, wallboxView } from "../src/wallbox/model";
 import { contactIds, monitors, windowsStatus, windowsView } from "../src/windows/model";
 
 /** Entities shaped as PyLoxone 0.18.0 gives them. */
@@ -163,6 +163,10 @@ describe("wallbox", () => {
     expect([status({ charging: active("on"), connected: plug("on") }), status({ connected: plug("off") }), status({}), status({}, "off")]).toEqual(["wb_charging", "wb_not_connected", "wb_allowed", "wb_not_allowed"]);
   });
 
+  it("is named after the block, not its switch", () => {
+    expect([blockName("Garage Charging allowed"), blockName("My charger")]).toEqual(["Garage", "My charger"]);
+  });
+
   it("steps the limit by half a kilowatt, within the range of the wallbox", () => {
     const range = { min: 1.4, max: 11 };
     expect([stepLimit({ value: 6, ...range }, 1), stepLimit({ value: 6.2, ...range }, -1), stepLimit({ value: 1.4, ...range }, -1), stepLimit({ value: 11, ...range }, 1), stepLimit({ value: null, ...range }, 1)]).toEqual([6.5, 6, 1.4, 11, 1.5]);
@@ -178,14 +182,15 @@ describe("windows and doors", () => {
     const view = windowsView(house(all), {});
     expect(view.contacts.map(({ name }) => name)).toEqual(["gone", "open", "tilted", "closed", "locked"]);
     expect(view.contacts[1].place).toBe("Kitchen · West");
-    expect(windowsStatus(view)).toEqual([{ key: "wi_n_offline", count: 1 }, { key: "wi_n_open", count: 1 }, { key: "wi_n_tilted", count: 1 }]);
+    expect(windowsStatus(view)).toEqual([{ key: "wi_n_offline", count: 1 }, { key: "wi_1_open", count: 1 }, { key: "wi_n_tilted", count: 1 }]);
   });
 
   it("says closed, and locked only when nothing with a lock is open", () => {
     const status = (...states: HassEntityState[]) => windowsStatus(windowsView(house(states), {})).map(({ key }) => key);
     expect(status(all[0])).toEqual(["wi_all_closed"]);
     expect(status(all[0], all[1])).toEqual(["wi_all_locked"]);
-    expect(status(all[1], contact("door", "off", "unlocked"))).toEqual(["wi_n_unlocked"]);
+    expect(status(all[1], contact("door", "off", "unlocked"))).toEqual(["wi_1_unlocked"]);
+    expect(status(contact("a", "off", "unlocked"), contact("b", "off", "unlocked"))).toEqual(["wi_n_unlocked"]);
   });
 
   it("takes one monitor, or chosen contacts of any integration", () => {

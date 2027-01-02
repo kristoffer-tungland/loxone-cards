@@ -3,7 +3,7 @@ import { LitElement, css, html, nothing, svg, type PropertyValues } from "lit";
 import { noTapZoom } from "../no-tap-zoom";
 import { ActivityLog, activityLogStyles } from "../activity-log/log";
 import { FullCard, fullCardStyles } from "../full-card/dialog";
-import { fullCardFor } from "../full-card/model";
+import { dialogCardFor } from "../full-card/model";
 import {
   MOODS_ICON,
   closeMoodMenu,
@@ -46,6 +46,7 @@ import {
   type ServiceCall,
   type ValueSpec,
 } from "./model";
+import { formatValue, languageOf, optionLabel } from "./text";
 import { Templates } from "./templates";
 
 export const CC_CARD_TAG = "loxone-control-card";
@@ -248,9 +249,9 @@ export class LoxoneControlCard extends LitElement {
     return composeName(this.hass!, entity ?? "", name, () => String(stateObj?.attributes.friendly_name ?? entity ?? ""));
   }
 
-  /** Without a configured action: the full card of a Loxone control, else more-info. */
+  /** Without a configured action: the full card, or the dialog for any other entity. */
   private _openEntity(entity: string, action: "tap" | "hold"): void {
-    const full = fullCardFor(this.hass!, entity);
+    const full = dialogCardFor(this.hass!, entity);
     if (!full) return this._action({ entity, [`${action}_action`]: { action: "more-info" } }, action);
     const stateObj = this.hass!.states[entity];
     // The same name on both, with templates as text.
@@ -341,19 +342,15 @@ export class LoxoneControlCard extends LitElement {
   // --- Render ------------------------------------------------------------------
 
   private get _language(): string {
-    return this.hass?.locale?.language ?? this.hass?.language ?? "en";
+    return languageOf(this.hass);
   }
 
   private _optionLabel(stateObj: HassEntityState, spec: SelectSpec, option: string): string {
-    if (spec.labels) return spec.labels.get(option) ?? option;
-    if (spec.attribute === "percentage") return option === "0" ? this._t("lc_off") : `${option} %`;
-    if (spec.attribute) return this.hass!.formatEntityAttributeValue?.(stateObj, spec.attribute, option) ?? option;
-    return formatState(this.hass!, stateObj, option);
+    return optionLabel(this.hass!, stateObj, spec, option);
   }
 
   private _formatValue(spec: ValueSpec, value: number): string {
-    const space = spec.unit === "°" || !spec.unit ? "" : " ";
-    return `${value.toLocaleString(this._language, { maximumFractionDigits: 3 })}${space}${spec.unit}`;
+    return formatValue(this.hass!, spec, value);
   }
 
   private _dropdown(stateObj: HassEntityState | undefined, controls: ControlKind[]) {

@@ -11,9 +11,11 @@ import { isScheduleBlock } from "../schedule/model";
 import { isSmokeAlarm } from "../smoke-alarm/model";
 import { isVentilation } from "../ventilation/model";
 import { isWallbox } from "../wallbox/model";
+import { EN_CARD_TAG, hasEntityDialog } from "../entity/model";
+import { isGate } from "../gate/model";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 
-/** Undefined when Home Assistant's own dialog is the better one. */
+/** Loxone's own controls; undefined for the others, see `dialogCardFor`. */
 export function fullCardFor(hass: HomeAssistant, entityId: string): LovelaceCardConfig | undefined {
   const entry = hass.entities[entityId];
   const stateObj = hass.states[entityId];
@@ -49,4 +51,15 @@ export function fullCardFor(hass: HomeAssistant, entityId: string): LovelaceCard
     default:
       return undefined;
   }
+}
+
+/** What the dialog shows for any entity; undefined for the kinds that only Home Assistant's own dialog can show. */
+export function dialogCardFor(hass: HomeAssistant, entityId: string): LovelaceCardConfig | undefined {
+  const stateObj = hass.states[entityId];
+  if (!stateObj) return undefined;
+  const full = fullCardFor(hass, entityId);
+  if (full) return full;
+  if (entityId.startsWith("media_player.")) return { type: "custom:loxone-media-player-card", entity: entityId };
+  if (entityId.startsWith("cover.") && isGate(stateObj)) return { type: "custom:loxone-gate-card", entity: entityId };
+  return hasEntityDialog(entityId) ? { type: `custom:${EN_CARD_TAG}`, entity: entityId } : undefined;
 }

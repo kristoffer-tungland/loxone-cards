@@ -215,6 +215,12 @@ export class LoxoneEnergyFlowCard extends LitElement {
     this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
   }
 
+  /** A value of the card; the block itself is what the card shows already. */
+  private _openEntity(entityId: string | undefined): void {
+    if (entityId === this._config!.entity) this._moreInfo(entityId);
+    else this._full.openEntity(entityId);
+  }
+
   /** A tap on a small layout: the full card, or Home Assistant's dialog. */
   private _openFull(entityId: string | undefined, name: string): void {
     if (this._config!.opens === "more-info") this._moreInfo(entityId);
@@ -341,7 +347,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
     /** A source of the monitor opens its meters, or the only one's entity. */
     const open = (id: "production" | "storage", entity: string | undefined) => {
       const node = isMonitorView(view) ? view.sources.find((item) => item.id === id) : undefined;
-      return node?.children.length ? () => this._go(id) : () => this._moreInfo(entity ?? node?.entityId ?? config.entity);
+      return node?.children.length ? () => this._go(id) : () => this._openEntity(entity ?? node?.entityId ?? config.entity);
     };
     const points: StarPoint[] = [];
     if (view.gridEntities.length) {
@@ -353,7 +359,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
         ...(totals && this._total(totals.grid)),
         source: (view.grid ?? 0) >= 0,
         group: false,
-        onClick: () => this._moreInfo(view.gridEntities[0]),
+        onClick: () => this._openEntity(view.gridEntities[0]),
       });
     }
     if (view.hasProduction) {
@@ -393,7 +399,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
         // A consumer can deliver too.
         source: (node.power ?? 0) < 0,
         group,
-        onClick: () => (group ? this._go(node.id) : this._moreInfo(node.entityId)),
+        onClick: () => (group ? this._go(node.id) : this._openEntity(node.entityId)),
       });
     }
     return points;
@@ -473,7 +479,7 @@ export class LoxoneEnergyFlowCard extends LitElement {
     const icon = node.icon ?? (node.other ? "mdi:home-lightning-bolt-outline" : node.children.length && !node.stateObj ? "mdi:format-list-bulleted" : undefined);
     return html`<button
       class="tree-row ${child ? "child" : ""} ${active(node.power) ? "on" : ""} ${group || (!child && node.children.length) ? "group" : ""}"
-      @click=${() => (group ? this._go(node.id) : this._moreInfo(node.entityId))}
+      @click=${() => (group ? this._go(node.id) : this._openEntity(node.entityId))}
     >
       <span class="circle">${this._icon(icon, node.stateObj)}</span>
       <span class="tree-text">
@@ -813,6 +819,10 @@ export class LoxoneEnergyFlowCard extends LitElement {
         flex: 0 1000 auto;
         min-width: 0;
         text-align: right;
+      }
+      /* Cut off with three dots, which an inline text is not. */
+      .row .small-sources {
+        display: block;
       }
       .icon {
         color: var(--lx-green);

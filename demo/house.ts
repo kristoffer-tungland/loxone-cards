@@ -483,7 +483,7 @@ export class House {
     this.add("binary_sensor.ventilation_presence", "on", { friendly_name: "Ventilation - Presence", device_class: "presence", device_type: "presence" }, loxone("demo-ventilation"));
     this.device("demo-wallbox", "Wallbox", "Wallbox2", "garage");
     const wallbox = loxone("demo-wallbox", "garage");
-    this.add("switch.wallbox_allowed", "on", { friendly_name: "Wallbox", device_type: "Wallbox2" }, wallbox);
+    this.add("switch.wallbox_allowed", "on", { friendly_name: "Wallbox Charging allowed", device_type: "Wallbox2" }, wallbox);
     this.add("select.wallbox_mode", "Solar", { friendly_name: "Wallbox Charging mode", device_type: "Wallbox2", options: ["Solar", "Night", "Fast", "Manual"], mode_id: 1 }, wallbox);
     this.add("number.wallbox_limit", "6", { friendly_name: "Wallbox Manual limit", device_type: "Wallbox2", device_class: "power", min: 1.4, max: 11, step: 0.1, unit_of_measurement: "kW" }, wallbox);
     this.add("binary_sensor.wallbox_connected", "on", { friendly_name: "Wallbox Vehicle connected", device_type: "Wallbox2", device_class: "plug" }, wallbox);
@@ -1385,6 +1385,7 @@ export class House {
   private history(id: string, from: number): Array<{ s: string; a: Attributes; lu: number }> {
     const now = this.states[id];
     if (!now) return [];
+    if (!id.startsWith("climate.")) return this.plainHistory(id, now.state, from);
     const rows: Array<{ s: string; a: Attributes; lu: number }> = [];
     let current = 20;
     const end = Date.now();
@@ -1400,6 +1401,23 @@ export class House {
     for (const row of rows) {
       const minutes = (end / 1000 - row.lu) / 60;
       if (minutes < 90) row.a = { ...row.a, current_temperature: round1(last - (minutes / 90) * 0.9) };
+    }
+    return rows;
+  }
+
+  /** A wave for a number, and some changes for the rest. */
+  private plainHistory(id: string, state: string, from: number): Array<{ s: string; a: Attributes; lu: number }> {
+    const value = Number(state);
+    const end = Date.now();
+    const number = Number.isFinite(value) && state !== "";
+    const other = { on: "off", off: "on", locked: "unlocked", unlocked: "locked", open: "closed", closed: "open" }[state];
+    const step = (number ? 10 : 290) * 60_000;
+    const rows: Array<{ s: string; a: Attributes; lu: number }> = [];
+    for (let t = end - Math.floor((end - from) / step) * step, i = 0; t < end; t += step, i++) {
+      const left = (end - t) / 86_400_000;
+      const wave = value + (Math.abs(value) * 0.2 + 0.5) * left * Math.sin(left * 9) + Math.sin(i * 1.7) * 0.04 * left * (Math.abs(value) + 1);
+      const s = number ? String(id.startsWith("sensor.") ? round1(wave) : value) : other && i % 2 ? other : state;
+      rows.push({ s, a: {}, lu: t / 1000 });
     }
     return rows;
   }

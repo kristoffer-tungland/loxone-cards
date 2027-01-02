@@ -4,7 +4,7 @@ import { BlockCard, type BlockCardConfig, type BlockSummary } from "../block/car
 import { formatState } from "../control/model";
 import { formatNumber } from "../localize";
 import type { HassEntityState, HomeAssistant } from "../types";
-import { allowCall, isWallbox, limitCall, modeCall, stepLimit, wallboxParts, wallboxView } from "./model";
+import { allowCall, blockName, isWallbox, limitCall, modeCall, stepLimit, wallboxParts, wallboxView } from "./model";
 
 export const WB_CARD_TAG = "loxone-wallbox-card";
 export const WB_EDITOR_TAG = "loxone-wallbox-card-editor";
@@ -52,6 +52,11 @@ export class LoxoneWallboxCard extends BlockCard<WallboxCardConfig> {
     return stateObj && Number.isFinite(Number.parseFloat(stateObj.state)) ? formatState(this.hass!, stateObj) : null;
   }
 
+  /** The switch stands for the whole block, so its own part of the name goes. */
+  protected defaultName(name: string): string {
+    return blockName(name);
+  }
+
   protected summary(stateObj: HassEntityState): BlockSummary {
     const view = wallboxView(stateObj, wallboxParts(this.hass!, stateObj.entity_id));
     const power = view.charging ? this._power : null;
@@ -59,6 +64,7 @@ export class LoxoneWallboxCard extends BlockCard<WallboxCardConfig> {
       icon: view.charging ? "mdi:ev-station" : view.connected ? "mdi:ev-plug-type2" : "mdi:ev-station",
       tone: view.charging ? "on" : "",
       status: power ? `${this._t(view.status)} · ${power}` : this._t(view.status),
+      short: power ?? undefined,
     };
   }
 
@@ -108,7 +114,7 @@ export class LoxoneWallboxCard extends BlockCard<WallboxCardConfig> {
             )
           : this._line(this._t("wb_limit"), limit)
         : nothing}
-      ${power ? this._line(this._t("wb_power"), power, () => this._moreInfo(this._config!.power)) : nothing}
+      ${power ? this._line(this._t("wb_power"), power, () => this._openEntity(this._config!.power)) : nothing}
     `;
   }
 

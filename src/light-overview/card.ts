@@ -380,12 +380,12 @@ export class LoxoneLightOverviewCard extends LitElement {
     dialogPageChanged(this);
   }
 
-  /** The chevron: the light's own page inside this card, or HA's dialog for a plain light. */
+  /** The chevron: the light's own page inside this card, or a dialog for a plain light. */
   private _open(member: OverviewMember): void {
     const entity = member.view.entityId;
     if (member.opens === "nothing") return;
-    if (member.opens === "more-info") {
-      this._moreInfo(entity);
+    if (member.opens === "dialog") {
+      this._full.openEntity(entity, member.name);
       return;
     }
     const tag = member.opens === "controller" ? LC_CARD_TAG : LO_CARD_TAG;

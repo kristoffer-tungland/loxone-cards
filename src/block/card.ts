@@ -71,7 +71,7 @@ export abstract class BlockCard<Config extends BlockCardConfig = BlockCardConfig
   /** A change is on its way. */
   protected _busy = false;
 
-  /** The domain of the card's entity, and the text without one. */
+  /** The domain of the card's entity (empty for any), and the text without one. */
   protected abstract readonly domain: string;
   protected abstract readonly missing: StringKey;
 
@@ -94,7 +94,7 @@ export abstract class BlockCard<Config extends BlockCardConfig = BlockCardConfig
 
   setConfig(config: Config): void {
     if (!config) throw new Error("Invalid configuration");
-    if (config.entity && domainOf(String(config.entity)) !== this.domain) {
+    if (config.entity && this.domain && domainOf(String(config.entity)) !== this.domain) {
       throw new Error(`'entity' must be a ${this.domain} entity`);
     }
     this._page = null;
@@ -120,6 +120,10 @@ export abstract class BlockCard<Config extends BlockCardConfig = BlockCardConfig
   // --- What a card fills in ----------------------------------------------------------
 
   protected abstract summary(stateObj: HassEntityState): BlockSummary;
+  /** The card's name when none is configured, from that of the entity. */
+  protected defaultName(name: string): string {
+    return name;
+  }
   /** Full layout: what is under the status. */
   protected abstract content(stateObj: HassEntityState): unknown;
   /** Full layout: the drawing over the status; none for a card whose list says it all. */
@@ -181,6 +185,11 @@ export abstract class BlockCard<Config extends BlockCardConfig = BlockCardConfig
   protected _moreInfo(entityId = this._config!.entity): void {
     if (!entityId) return;
     this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
+  }
+
+  /** The dialog of another entity that the card shows. */
+  protected _openEntity(entityId: string | undefined, name?: string): void {
+    this._full.openEntity(entityId, name);
   }
 
   protected _errorLine() {
@@ -276,7 +285,7 @@ export abstract class BlockCard<Config extends BlockCardConfig = BlockCardConfig
       >`;
     }
     const name = composeName(this.hass, entity ?? "", this._config.name, () =>
-      String(stateObj.attributes.friendly_name ?? entity ?? ""),
+      this.defaultName(String(stateObj.attributes.friendly_name ?? entity ?? "")),
     );
     const available = isAvailable(stateObj);
     const summary: BlockSummary = available
@@ -322,7 +331,7 @@ export abstract class BlockCard<Config extends BlockCardConfig = BlockCardConfig
         </div>
         ${this._pager.template()}
       </ha-card>
-      ${this.log.template()}
+      ${this.log.template()} ${this._full.template()}
     `;
   }
 

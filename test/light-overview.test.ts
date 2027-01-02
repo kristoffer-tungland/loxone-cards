@@ -41,7 +41,7 @@ describe("light overview", () => {
     const view = buildOverview(hass("l"), { entity: "light.all" })!;
     expect(view.rooms).toBe(true);
     expect(view.members.map((m) => m.name)).toEqual(["Kitchen", "Living", "Hall"]);
-    expect(view.members.map((m) => m.opens)).toEqual(["controller", "more-info", "overview"]);
+    expect(view.members.map((m) => m.opens)).toEqual(["controller", "dialog", "overview"]);
     expect(view.onCount).toBe(1);
     expect(view.targets).toEqual(["light.all"]);
   });
