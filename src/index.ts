@@ -40,6 +40,8 @@ import { LoxoneWallboxCardEditor } from "./wallbox/editor";
 import { WI_CARD_TAG, WI_EDITOR_TAG, LoxoneWindowsCard } from "./windows/card";
 import { LoxoneWindowsCardEditor } from "./windows/editor";
 
+import { LoxoneEntityDialog } from "./entity/card";
+import { EN_CARD_TAG } from "./entity/model";
 import { LOXONE_ICON_TAG, LoxoneCardsIcon } from "./loxone-icon";
 
 declare const __VERSION__: string;
@@ -94,6 +96,8 @@ define(WB_CARD_TAG, LoxoneWallboxCard);
 define(WB_EDITOR_TAG, LoxoneWallboxCardEditor);
 define(WI_CARD_TAG, LoxoneWindowsCard);
 define(WI_EDITOR_TAG, LoxoneWindowsCardEditor);
+// Only in a dialog, so the card picker does not have it.
+define(EN_CARD_TAG, LoxoneEntityDialog);
 
 /** Read when the card picker asks, so that its texts follow a change of language. */
 const currentHass = () => (document.querySelector("home-assistant") as unknown as { hass?: HomeAssistant } | null)?.hass;

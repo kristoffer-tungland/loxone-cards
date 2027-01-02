@@ -114,7 +114,7 @@ export class LoxoneWallboxCard extends BlockCard<WallboxCardConfig> {
             )
           : this._line(this._t("wb_limit"), limit)
         : nothing}
-      ${power ? this._line(this._t("wb_power"), power, () => this._moreInfo(this._config!.power)) : nothing}
+      ${power ? this._line(this._t("wb_power"), power, () => this._openEntity(this._config!.power)) : nothing}
     `;
   }
 

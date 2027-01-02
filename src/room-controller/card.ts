@@ -999,7 +999,7 @@ export class LoxoneRoomControllerCard extends LitElement {
         ${this._pager.template()}
       </ha-card>
       ${this.log.template()}
-      ${this._renderModesDialog(view, name)}
+      ${this._renderModesDialog(view, name)} ${this._full.template()}
     `;
   }
 
@@ -1084,15 +1084,15 @@ export class LoxoneRoomControllerCard extends LitElement {
           : nothing}
       </div>
       ${view.loadShedding
-        ? html`<div class="alert critical" @click=${() => this._moreInfo(view.siblings.overrideReason)}>
+        ? html`<div class="alert critical" @click=${() => this._full.openEntity(view.siblings.overrideReason)}>
             <ha-icon icon="mdi:power-plug-off"></ha-icon>${this._t("rc_load_shedding")}
           </div>`
         : view.windowOpen
-          ? html`<div class="alert warning" @click=${() => this._moreInfo(view.siblings.overrideReason)}>
+          ? html`<div class="alert warning" @click=${() => this._full.openEntity(view.siblings.overrideReason)}>
               <ha-icon icon="mdi:window-open-variant"></ha-icon>${this._t("rc_window")}
             </div>`
           : view.overrideReason
-            ? html`<div class="reason" @click=${() => this._moreInfo(view.siblings.overrideReason)}>
+            ? html`<div class="reason" @click=${() => this._full.openEntity(view.siblings.overrideReason)}>
                 ${REASON_KEYS[view.overrideReason] ? this._t(REASON_KEYS[view.overrideReason]) : view.overrideReason}
               </div>`
             : nothing}
@@ -1228,7 +1228,7 @@ export class LoxoneRoomControllerCard extends LitElement {
 
     const tiles = [];
     const tile = (label: string, value: string, opts: { hint?: string; tone?: string; entity?: string } = {}) =>
-      html`<div class="tile ${opts.entity ? "clickable" : ""}" @click=${() => this._moreInfo(opts.entity)}>
+      html`<div class="tile ${opts.entity ? "clickable" : ""}" @click=${() => this._full.openEntity(opts.entity)}>
         <span class="tile-label">${label}</span>
         <span class="tile-value">${value}</span>
         <span class="tile-hint ${opts.tone ?? ""}">${opts.hint ?? ""}</span>

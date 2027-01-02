@@ -71,7 +71,7 @@ export abstract class BlockCard<Config extends BlockCardConfig = BlockCardConfig
   /** A change is on its way. */
   protected _busy = false;
 
-  /** The domain of the card's entity, and the text without one. */
+  /** The domain of the card's entity (empty for any), and the text without one. */
   protected abstract readonly domain: string;
   protected abstract readonly missing: StringKey;
 
@@ -94,7 +94,7 @@ export abstract class BlockCard<Config extends BlockCardConfig = BlockCardConfig
 
   setConfig(config: Config): void {
     if (!config) throw new Error("Invalid configuration");
-    if (config.entity && domainOf(String(config.entity)) !== this.domain) {
+    if (config.entity && this.domain && domainOf(String(config.entity)) !== this.domain) {
       throw new Error(`'entity' must be a ${this.domain} entity`);
     }
     this._page = null;
@@ -185,6 +185,11 @@ export abstract class BlockCard<Config extends BlockCardConfig = BlockCardConfig
   protected _moreInfo(entityId = this._config!.entity): void {
     if (!entityId) return;
     this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
+  }
+
+  /** The dialog of another entity that the card shows. */
+  protected _openEntity(entityId: string | undefined, name?: string): void {
+    this._full.openEntity(entityId, name);
   }
 
   protected _errorLine() {
@@ -326,7 +331,7 @@ export abstract class BlockCard<Config extends BlockCardConfig = BlockCardConfig
         </div>
         ${this._pager.template()}
       </ha-card>
-      ${this.log.template()}
+      ${this.log.template()} ${this._full.template()}
     `;
   }
 

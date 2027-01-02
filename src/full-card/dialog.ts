@@ -9,6 +9,7 @@ import { css, html, nothing, type CSSResultGroup, type LitElement, type Reactive
 import { ActivityLog, LOG_ICON, activityLogStyles, type ShowLogEvent } from "../activity-log/log";
 import { Dialog, dialogButton, type DialogHost, type PagedCard } from "../dialog/dialog";
 import { localize } from "../localize";
+import { dialogCardFor } from "./model";
 import type { HomeAssistant, LovelaceCardConfig } from "../types";
 
 /** What a tap on a small card opens: the full card (default) or Home Assistant's dialog. */
@@ -60,6 +61,15 @@ export class FullCard implements ReactiveController {
     this.title = title;
     this.entity = entity;
     this.dialog.open();
+  }
+
+  /** Another entity than the card's own, such as a value it shows; over the dialog the card is in, if any. */
+  openEntity(entityId: string | undefined, title?: string): void {
+    const { hass } = this.host;
+    if (!hass || !entityId) return;
+    const config = dialogCardFor(hass, entityId);
+    if (!config) return this.moreInfo(entityId);
+    this.open(config, entityId, title ?? String(hass.states[entityId].attributes.friendly_name ?? entityId));
   }
 
   hostUpdate(): void {

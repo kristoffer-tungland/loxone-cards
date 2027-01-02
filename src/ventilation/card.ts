@@ -59,9 +59,9 @@ export class LoxoneVentilationCard extends BlockCard<BlockCardConfig> {
     const view = ventilationView(this.hass!, stateObj);
     return html`
       ${this._controls ? this._renderControls(id, view) : nothing}
-      ${view.values.map(({ label, entityId }) => this._line(this._t(label), this._value(label, entityId), () => this._moreInfo(entityId)))}
+      ${view.values.map(({ label, entityId }) => this._line(this._t(label), this._value(label, entityId), () => this._openEntity(entityId)))}
       ${view.presence
-        ? this._line(this._t("ve_presence"), this._t(view.presence.state === "on" ? "ve_yes" : "ve_no"), () => this._moreInfo(view.presence!.entity_id))
+        ? this._line(this._t("ve_presence"), this._t(view.presence.state === "on" ? "ve_yes" : "ve_no"), () => this._openEntity(view.presence!.entity_id))
         : nothing}
     `;
   }

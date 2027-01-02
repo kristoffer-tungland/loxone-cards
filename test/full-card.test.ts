@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { dropOpens, opensSchema } from "../src/full-card/editor";
-import { fullCardFor } from "../src/full-card/model";
+import { dialogCardFor, fullCardFor } from "../src/full-card/model";
 import { closes } from "../src/dialog/swipe";
 import type { HassEntityRegistryEntry, HassEntityState, HomeAssistant } from "../src/types";
 
@@ -17,13 +17,36 @@ function hass(...items: Item[]): HomeAssistant {
   return { states, entities, devices: { rc: { id: "rc", model: "RoomControllerV2" }, other: { id: "other", model: "Other" } } };
 }
 
+describe("the dialog of an entity", () => {
+  const type = (...item: Item) => dialogCardFor(hass(item), item[0])?.type.replace(/^custom:loxone-/, "");
+
+  it("is the full card where there is one", () => {
+    expect(type("media_player.kitchen")).toBe("media-player-card");
+    expect(type("cover.blind", { device_type: "Jalousie" })).toBe("blinds-card");
+  });
+
+  it("is our own for what has none, also outside Loxone", () => {
+    const other = { platform: "other" };
+    for (const id of ["switch.fan", "sensor.power", "lock.door", "light.strip", "climate.ac", "scene.cosy", "select.mode", "cover.blind"])
+      expect(type(id, { supported_color_modes: ["hs"] }, other), id).toBe("entity-dialog");
+    expect(type("media_player.tv", {}, other)).toBe("media-player-card");
+    expect(type("cover.garage", { device_class: "garage" }, other)).toBe("gate-card");
+  });
+
+  it("leaves to Home Assistant what it cannot show", () => {
+    for (const id of ["camera.door", "person.someone", "weather.home", "text.note", "alarm_control_panel.other"])
+      expect(type(id, {}, { platform: "other" }), id).toBeUndefined();
+    expect(dialogCardFor(hass(), "switch.gone")).toBeUndefined();
+  });
+});
+
 describe("the full card of an entity", () => {
   it("is the light controller for a controller and a dimmer", () => {
     const h = hass(["light.bath", { effect_list: ["Off"], supported_color_modes: ["brightness"] }]);
     expect(fullCardFor(h, "light.bath")).toEqual({ type: "custom:loxone-light-controller-card", entity: "light.bath" });
   });
 
-  it("leaves a single colour light to Home Assistant, but not a controller with colour circuits", () => {
+  it("is none for a single colour light, but not a controller with colour circuits", () => {
     const colour = { supported_color_modes: ["hs", "color_temp"] };
     expect(fullCardFor(hass(["light.strip", colour]), "light.strip")).toBeUndefined();
     const h = hass(

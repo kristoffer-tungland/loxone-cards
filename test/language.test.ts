@@ -80,7 +80,7 @@ const EDITORS: Array<[string, new () => unknown, Record<string, unknown>]> = [
 ];
 
 /** Texts that are rightly the same as in English. */
-const SAME = /^([^a-z]*|Album|Artist|Auto|Eco|Export( \{price\})?|Genre|Ideal|In|Import \{price\}|Layout|Live|Loxone Wallbox|Loxone ventilation|Max|Min|Name|OK|Orange|Name \(optional\)|Pause|Period|Playlist|Podcast|Solar|Start|Start timer|Stop|Trend|Ventilation|Violet|max|\{hours\} h|\{trend\} °C\/h)$/;
+const SAME = /^([^a-z]*|Album|Artist|Auto|Eco|Export( \{price\})?|Genre|Ideal|In|Import \{price\}|Layout|Live|Loxone Wallbox|Loxone ventilation|Max|Min|Name|OK|Orange|Name \(optional\)|Pause|Period|Playlist|Podcast|Position|Solar|Start|Start timer|Stop|Trend|Ventilation|Violet|max|\{hours\} h|\{trend\} °C\/h)$/;
 const TRANSLATIONS = { nb, de, cs, sv, da };
 const LANGUAGES = Object.keys(TRANSLATIONS) as Array<keyof typeof TRANSLATIONS>;
 

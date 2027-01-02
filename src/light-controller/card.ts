@@ -229,7 +229,8 @@ export class LoxoneLightControllerCard extends LitElement {
 
   /** A tap on a small layout: the full card, or Home Assistant's dialog. */
   private _openFull(entityId: string | undefined, name: string): void {
-    if (this._config!.opens === "more-info" || !entityId || !hasFullPage(this.hass!, entityId)) this._moreInfo(entityId);
+    if (this._config!.opens === "more-info" || !entityId) this._moreInfo(entityId);
+    else if (!hasFullPage(this.hass!, entityId)) this._full.openEntity(entityId, name);
     else this._full.open(this._config!, entityId, name);
   }
 
@@ -396,7 +397,7 @@ export class LoxoneLightControllerCard extends LitElement {
         </div>
         ${this._pager.template()}
       </ha-card>
-      ${this.log.template()}
+      ${this.log.template()} ${this._full.template()}
     `;
   }
 
@@ -726,7 +727,7 @@ export class LoxoneLightControllerCard extends LitElement {
     const colour = circuit.color.hs || circuit.color.temp;
     return html`<div class="circuit-row ${circuit.dimmable ? "" : "switched"}">
       <div class="circuit-head">
-        <button class="circuit-name" ?disabled=${isListed(entityId)} @click=${() => this._moreInfo(entityId)}>${name}</button>
+        <button class="circuit-name" ?disabled=${isListed(entityId)} @click=${() => this._full.openEntity(entityId, name)}>${name}</button>
         ${colour ? this._renderSwatch(circuit, name) : nothing}
         ${circuit.dimmable
           ? html`<span class="circuit-value">${circuit.available ? status : this._t("lo_unavailable")}</span>`

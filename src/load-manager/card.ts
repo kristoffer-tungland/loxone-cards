@@ -221,7 +221,7 @@ export class LoxoneLoadManagerCard extends LitElement {
           <div class="labels-left" style=${`--at: ${fill * 100}%`}>
             <div
               class="label power"
-              @click=${() => this._moreInfo(view.entities.currentPower)}
+              @click=${() => this._full.openEntity(view.entities.currentPower)}
             >
               <span class="value">${formatKw(this.hass, view.power)}</span>
               <span class="caption">${powerLabel}</span>
@@ -229,7 +229,7 @@ export class LoxoneLoadManagerCard extends LitElement {
           </div>
           <div
             class="bar ${level}"
-            @click=${() => this._moreInfo(view.entities.currentPower)}
+            @click=${() => this._full.openEntity(view.entities.currentPower)}
           >
             <div class="fill" style=${`height: ${fill * 100}%`}></div>
             ${view.instantPower !== null
@@ -241,14 +241,14 @@ export class LoxoneLoadManagerCard extends LitElement {
               : nothing}
           </div>
           <div class="labels-right" style=${`--at: ${instant * 100}%`}>
-            <div class="label max" @click=${() => this._moreInfo(view.entities.maxPower)}>
+            <div class="label max" @click=${() => this._full.openEntity(view.entities.maxPower)}>
               <span class="value">${formatKw(this.hass, view.maxPower)}</span>
               <span class="caption">${t("max_power")}</span>
             </div>
             ${view.instantPower !== null
               ? html`<div class="spacer"></div><div
                   class="label instant"
-                  @click=${() => this._moreInfo(view.entities.peakOverloadPower)}
+                  @click=${() => this._full.openEntity(view.entities.peakOverloadPower)}
                 >
                   <span class="caption">${t("instant_power")} ${formatKw(this.hass, view.instantPower)}</span>
                 </div>`
@@ -256,7 +256,7 @@ export class LoxoneLoadManagerCard extends LitElement {
           </div>
         </div>
 
-        <div class="available" @click=${() => this._moreInfo(view.entities.availablePower)}>
+        <div class="available" @click=${() => this._full.openEntity(view.entities.availablePower)}>
           <span class="value">${formatKw(this.hass, view.availablePower)}</span>
           ${t("available")}
         </div>
@@ -334,7 +334,7 @@ export class LoxoneLoadManagerCard extends LitElement {
         return html`<button
           class="load-chip ${load.status}"
           title=${`${status} · ${formatKw(this.hass, load.power)} ${localize(this.hass, "max")}`}
-          @click=${() => this._moreInfo(load.entityId)}
+          @click=${() => this._full.openEntity(load.entityId)}
         >
           <span class="load-dot"></span><span class="load-name">${name}</span>
           ${load.status === "reduced" ? html`<span class="load-note">${status}</span>` : nothing}
@@ -347,7 +347,7 @@ export class LoxoneLoadManagerCard extends LitElement {
     const names = this._loadNames(loads);
     return loads.map(
       (load, index) => html`
-        <button class="load" @click=${() => this._moreInfo(load.entityId)}>
+        <button class="load" @click=${() => this._full.openEntity(load.entityId)}>
           <span class="load-text">
             <span class="load-name">${names[index]}</span>
             <span class="load-power">

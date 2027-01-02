@@ -143,7 +143,7 @@ A Home Assistant **light group** in the style of the Loxone app's central light 
 - **All on** and **all off**, and how many rooms or lights are on ("On in 5 rooms").
 - A row per member with its icon, name (its room when every member has its own) and mood, brightness or on/off.
 - **Tap rooms to select them**, one or several, as in the Loxone app. The mood button then appears at the top, and it, all on and all off (or the group's controls) act on the selected rooms only. With several rooms it lists the moods at least two of them have. Tap a room again, or the ✕, to let go.
-- Only the chevron opens the light: a Loxone light controller opens its full card, with brightness, moods and light circuits, inside the card, a nested group its own overview, any other light Home Assistant's dialog.
+- Only the chevron opens the light: a Loxone light controller opens its full card, with brightness, moods and light circuits, inside the card, a nested group its own overview, any other light a dialog with its brightness and colours.
 - `controls: toggle | slider | both` adds a switch, a dimmer slider or both to every row.
 - `show_moods: true` adds the mood button (three circles) to every Loxone room, and one for all rooms beside all on / all off. That menu lists the moods at least two rooms have, and a mood is only sent to the rooms that have it.
 - `group_controls: toggle | slider | both` (full layout) replaces all on / all off with a switch, a **dimmer slider** or both for the whole group, as on the other cards. The slider dims the group (every light in `entities` without a group); its brightness is shown after the count ("On in 3 rooms · 40 %"): the group's own, or the mean of the lights that are on.
@@ -721,8 +721,9 @@ A tap on a tile, a row or the wide media player opens the **full card** in a dia
 ![The full light controller in a dialog, with the buttons for the activity log and Home Assistant's own dialog at the top right, dark theme](docs/images/full-card-dialog.png)
 
 - To go straight to Home Assistant's dialog, choose it under **A tap opens** in the editor, or set `opens: more-info`.
-- The control card does the same for a Loxone light, room controller, blind, window, gate, presence block, schedule block, alarm clock, alarm, ventilation, wallbox or media player, unless it has a `tap_action`. `tap_action: { action: more-info }` gives Home Assistant's dialog.
-- A single light with colours opens Home Assistant's dialog, which has the colour picker.
+- The control card does the same, unless it has a `tap_action`. A Loxone block with a card of its own opens that card. Any other entity, also from other integrations, opens a dialog with its state, all its usual controls (switch, slider, − / +, colours, modes) and its last 24 hours. Unlocking a lock there takes a second press. `tap_action: { action: more-info }` gives Home Assistant's dialog.
+- The values and entities inside a full card, such as a window contact or a load, open the same kind of dialog.
+- What only Home Assistant's dialog can show opens there: cameras, people, weather, to-do lists, texts and dates to fill in, and alarm panels that are not Loxone's.
 
 ## Activity log
 

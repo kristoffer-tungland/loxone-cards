@@ -15,8 +15,8 @@ import type { HassEntityState, HomeAssistant } from "../types";
 export interface OverviewMember {
   name: string;
   view: LightView;
-  /** What opening the member shows: the light controller's page, another overview, more-info, or nothing for a light that Home Assistant does not have. */
-  opens: "controller" | "overview" | "more-info" | "nothing";
+  /** What opening the member shows: the light controller's page, another overview, a dialog, or nothing for a light that Home Assistant does not have. */
+  opens: "controller" | "overview" | "dialog" | "nothing";
 }
 
 export interface OverviewView {
@@ -177,7 +177,7 @@ export function buildOverview(
             ? "overview"
             : moods
               ? "controller"
-              : "more-info",
+              : "dialog",
       };
     }),
     onCount: views.filter((view) => view.on).length,
