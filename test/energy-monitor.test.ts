@@ -66,6 +66,20 @@ describe("Loxone's Energy Flow Monitor", () => {
     expect([found.grid, found.nodes[0].power, found.home]).toEqual([2, 0.25, 2.5]);
   });
 
+  it("knows the grid's meter, and the battery's level from its own sensor before the answer", () => {
+    const h = hass(monitor({ nodes: [node("net", "Grid", 2, { control_uuid: "meter-car" }), node("battery", "Storage", -1, { control_uuid: "meter-battery" })] }));
+    h.devices.battery = { id: "battery", identifiers: [["loxone", "meter-battery"]] };
+    for (const [id, state, device_class] of [["sensor.battery_power", "-1", "power"], ["sensor.battery_level", "15", "battery"]]) {
+      h.states[id] = { entity_id: id, state, attributes: { device_class }, last_changed: "", last_updated: "" };
+      h.entities[id] = { entity_id: id, device_id: "battery" };
+    }
+    const reply = { nodes: { battery: { storage: 60 } } };
+    const found = () => buildMonitorView(h, h.states[ID], { period: "actual", reply });
+    expect(found()).toMatchObject({ gridMeter: "sensor.car_power", soc: 15, levelEntities: ["sensor.battery_level"] });
+    h.states["sensor.battery_level"].state = "unavailable";
+    expect(found().soc).toBe(60);
+  });
+
   it("does not take a missing value for nothing", () => {
     const found = view({ production_power: null });
     expect([found.home, found.nodes.at(-1)!.power]).toEqual([null, null]);

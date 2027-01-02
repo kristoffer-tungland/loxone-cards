@@ -299,7 +299,11 @@ export class LoxoneEntityDialog extends BlockCard {
     const x = (time: number) => ((time - from) / (to - from)) * 100;
     const y = (value: number) => 100 - ((value - low + room) / (high - low + 2 * room)) * 100;
     const text = (value: number) => formatState(this.hass!, stateObj, String(value));
-    const line = points.map(({ time, value }) => `${x(time).toFixed(2)},${y(value).toFixed(2)}`).join(" ");
+    // A value holds until the next one: steps, not slopes.
+    const line = points
+      .flatMap(({ time, value }, i) => [...(i ? [[time, points[i - 1].value]] : []), [time, value]])
+      .map(([time, value]) => `${x(time).toFixed(2)},${y(value).toFixed(2)}`)
+      .join(" ");
     const at = this._at;
     const move = (ev: PointerEvent) => {
       const { left, width } = (ev.currentTarget as HTMLElement).getBoundingClientRect();

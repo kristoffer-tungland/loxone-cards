@@ -128,6 +128,18 @@ function entityOf(hass: HomeAssistant, uuid: string | null | undefined): string 
   return (members.find((state) => state.attributes.device_class === "power") ?? members[0])?.entity_id;
 }
 
+/** The sensor with the level of a battery, from the same meter; what must be asked for comes later. */
+function levelOf(hass: HomeAssistant, entityId: string | undefined): string | undefined {
+  const device = entityId && hass.entities[entityId]?.device_id;
+  if (!device) return undefined;
+  return Object.values(hass.states).find(
+    ({ entity_id, attributes: a }) =>
+      hass.entities[entity_id]?.device_id === device &&
+      // PyLoxone gives the class only to a meter with a battery's name.
+      (a.device_class === "battery" || (a.unit_of_measurement === "%" && entity_id.endsWith("_level"))),
+  )?.entity_id;
+}
+
 /** Into the house, and out of it. */
 export interface Totals {
   into: number | null;
@@ -141,6 +153,10 @@ export interface MonitorView extends EnergyFlowView {
   /** The meters behind solar and battery, to open. */
   sources: FlowNode[];
   prices: { import: number | null; export: number | null };
+  /** The meter of the grid, when there is one. */
+  gridMeter?: string;
+  /** The sensors with the levels of the batteries, which the monitor's own sensor does not follow. */
+  levelEntities: string[];
 }
 
 /**
@@ -156,6 +172,7 @@ export function buildMonitorView(
   const { attributes: a } = stateObj;
   const { period, reply } = options;
   const live = period === "actual";
+  const levelEntities: string[] = [];
   const roots = rawNodes(a.nodes);
   const kinds = new Set(roots.flatMap(kindsOf));
   const unit = factor(live ? a.power_unit : (reply?.unit ?? "kWh"));
@@ -175,7 +192,9 @@ export function buildMonitorView(
       children.push(other(`${id}.other`, raw.rest_name, rest));
     }
     const entityId = entityOf(hass, raw.control_uuid);
-    const level = raw.type === "Storage" && live ? number(answer?.storage) : null;
+    const levelEntity = raw.type === "Storage" && live ? levelOf(hass, entityId) : undefined;
+    if (levelEntity) levelEntities.push(levelEntity);
+    const level = raw.type === "Storage" && live ? (number(hass.states[levelEntity ?? ""]?.state) ?? number(answer?.storage)) : null;
     return {
       id,
       uuid: raw.uuid,
@@ -235,7 +254,8 @@ export function buildMonitorView(
   }
 
   const storages = ofRole("Storage");
-  const single = storages.length === 1 && storages[0].type === "Storage" ? reply?.nodes?.[storages[0].uuid] : undefined;
+  const single = storages.length === 1 && storages[0].type === "Storage" ? sources.find(({ id }) => id === "storage") : undefined;
+  const grids = ofRole("Grid");
   return {
     period,
     grid: flows.grid,
@@ -244,13 +264,15 @@ export function buildMonitorView(
     production: flows.production,
     hasStorage,
     storage: flows.storage,
-    soc: live ? number(single?.storage) : null,
+    soc: single?.level ?? null,
     home,
     homeEntity: stateObj.entity_id,
     nodes,
     sources,
     totals,
     prices: { import: number(a.price_import), export: number(a.price_export) },
+    gridMeter: grids.length === 1 ? entityOf(hass, grids[0].control_uuid) : undefined,
+    levelEntities,
     missing: false,
   };
 }

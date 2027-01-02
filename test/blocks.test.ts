@@ -170,6 +170,8 @@ describe("wallbox", () => {
   it("steps the limit by half a kilowatt, within the range of the wallbox", () => {
     const range = { min: 1.4, max: 11 };
     expect([stepLimit({ value: 6, ...range }, 1), stepLimit({ value: 6.2, ...range }, -1), stepLimit({ value: 1.4, ...range }, -1), stepLimit({ value: 11, ...range }, 1), stepLimit({ value: null, ...range }, 1)]).toEqual([6.5, 6, 1.4, 11, 1.5]);
+    // Loxone reports 0 before a limit is set; less is not 1.4.
+    expect(stepLimit({ value: 0, ...range }, -1)).toBe(0);
   });
 });
 

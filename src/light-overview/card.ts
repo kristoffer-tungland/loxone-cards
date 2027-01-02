@@ -452,7 +452,7 @@ export class LoxoneLightOverviewCard extends LitElement {
       </div>
       ${this._renderMenu()}
       ${this._pager.template()}
-    </ha-card>${this.log.template()}`;
+    </ha-card>${this.log.template()} ${this._full.template()}`;
   }
 
   /** A switch and/or a dimmer slider for all lights, in the place of all on / all off. */
