@@ -178,14 +178,15 @@ describe("windows and doors", () => {
     const view = windowsView(house(all), {});
     expect(view.contacts.map(({ name }) => name)).toEqual(["gone", "open", "tilted", "closed", "locked"]);
     expect(view.contacts[1].place).toBe("Kitchen · West");
-    expect(windowsStatus(view)).toEqual([{ key: "wi_n_offline", count: 1 }, { key: "wi_n_open", count: 1 }, { key: "wi_n_tilted", count: 1 }]);
+    expect(windowsStatus(view)).toEqual([{ key: "wi_n_offline", count: 1 }, { key: "wi_1_open", count: 1 }, { key: "wi_n_tilted", count: 1 }]);
   });
 
   it("says closed, and locked only when nothing with a lock is open", () => {
     const status = (...states: HassEntityState[]) => windowsStatus(windowsView(house(states), {})).map(({ key }) => key);
     expect(status(all[0])).toEqual(["wi_all_closed"]);
     expect(status(all[0], all[1])).toEqual(["wi_all_locked"]);
-    expect(status(all[1], contact("door", "off", "unlocked"))).toEqual(["wi_n_unlocked"]);
+    expect(status(all[1], contact("door", "off", "unlocked"))).toEqual(["wi_1_unlocked"]);
+    expect(status(contact("a", "off", "unlocked"), contact("b", "off", "unlocked"))).toEqual(["wi_n_unlocked"]);
   });
 
   it("takes one monitor, or chosen contacts of any integration", () => {

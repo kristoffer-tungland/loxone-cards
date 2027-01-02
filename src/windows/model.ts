@@ -86,8 +86,8 @@ export function windowsView(hass: HomeAssistant, config: WindowsConfig): Windows
 export function windowsStatus({ count }: WindowsView): Array<{ key: StringKey; count: number }> {
   const parts: Array<{ key: StringKey; count: number }> = [];
   if (count.offline) parts.push({ key: "wi_n_offline", count: count.offline });
-  if (count.open) parts.push({ key: "wi_n_open", count: count.open });
+  if (count.open) parts.push({ key: count.open === 1 ? "wi_1_open" : "wi_n_open", count: count.open });
   if (count.tilted) parts.push({ key: "wi_n_tilted", count: count.tilted });
-  if (count.unlocked) parts.push({ key: "wi_n_unlocked", count: count.unlocked });
+  if (count.unlocked) parts.push({ key: count.unlocked === 1 ? "wi_1_unlocked" : "wi_n_unlocked", count: count.unlocked });
   return parts.length ? parts : [{ key: count.locked ? "wi_all_locked" : "wi_all_closed", count: 0 }];
 }
