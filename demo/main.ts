@@ -475,9 +475,9 @@ render(
       ${PLAYGROUNDS.map((item) => html`<section id=${item.id}></section>`)}
       <section id="install">
         <h2>Install</h2>
-        <p>In Home Assistant, with HACS:</p>
+        <p>In Home Assistant 2026.11 or newer:</p>
         <ol class="steps">
-          <li>Open HACS, choose <b>Custom repositories</b> in the menu and add <code>${REPO}</code> with the type <b>Dashboard</b>.</li>
+          <li>Open <b>Settings → Marketplace</b> (formerly HACS), choose <b>Add from link</b> and enter <code>${REPO}</code>.</li>
           <li>Install <b>PyLoxone Cards</b> and reload the browser.</li>
           <li>Add a card from the card picker, or paste YAML from this page and change the entities to your own.</li>
         </ol>
@@ -540,7 +540,7 @@ function note(title: string, detail: string): void {
 
 house.onCall(({ domain, service, data }) => {
   // Fetched by the cards themselves; nothing was pressed.
-  if (service === "get_control_notes" || service === "get_energy_flow") return;
+  if (service === "get_control_notes" || service === "get_energy_flow" || service === "get_icon") return;
   const { entity_id, ...rest } = data;
   const details = Object.entries(rest).map(([key, value]) => `${key}: ${Array.isArray(value) ? value.map((v) => (v && typeof v === "object" ? JSON.stringify(v) : v)).join(", ") : value}`);
   note(`${domain}.${service}`, [([] as unknown[]).concat(entity_id ?? []).join(", "), ...details].filter(Boolean).join(" · "));
