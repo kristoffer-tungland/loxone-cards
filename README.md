@@ -549,7 +549,7 @@ hold_action: { action: none }       # optional
 Every card shows the icon of its entity, in this order:
 
 1. The icon you set on the entity in Home Assistant (or, for the Control card, with `icon` in the card).
-2. The icon the block was given in Loxone Config. Loxone's icons and other SVG files take the colour of the card, and an uploaded PNG or JPEG keeps its own colours. A new icon shows up when PyLoxone has been reloaded.
+2. The icon the block was given in Loxone Config. Loxone's icons and other SVG files take the colour of the card, and an uploaded PNG or JPEG keeps its own colours. An icon you change there shows up shortly after you save, as PyLoxone reloads itself.
 3. The card's own drawing, or Home Assistant's standard icon.
 
 The second needs a PyLoxone newer than 0.18.0, with the attribute `loxone_icon` and the action `loxone.get_icon`. With an older one, the cards go straight to the third. The icon of the room or the category is not used.
