@@ -133,9 +133,11 @@ const PAST: Record<string, Past[]> = {
     [13, "Closed", "Central command: Good night"],
   ],
   presence: [
-    [0.2, "Presence active", "Presence sensor", ["Lights on"]],
-    [6, "Presence ended", "Anna (app)"],
-    [7.5, "Presence active", "Presence sensor"],
+    [0.2, "Presence detected\nMotion sensor sofa", ""],
+    [6, "Presence ended\nLast presence: Motion sensor door", ""],
+    [7.5, "Presence detected\nMotion sensor door", ""],
+    [26, "Presence ended\nLast presence: Motion sensor sofa", ""],
+    [28, "Presence detected\nMotion sensor sofa", ""],
   ],
   media_player: [
     [0.2, "Playback started", "Anna (app)"],
@@ -151,6 +153,13 @@ const PAST: Record<string, Past[]> = {
     [4.5, "Switched on", "Anna (app)"],
   ],
 };
+
+/** The most entries in the activity log of a control; 0 for one without a log. */
+function maxEntries(id: string, type: unknown): number {
+  if (type === "presence") return 50;
+  if (type === "CentralLightController") return 0;
+  return ["light", "climate", "cover", "media_player", "switch"].includes(domainOf(id)) || type === "ClimateController" ? 20 : 0;
+}
 
 /** What the electrician wrote for a control in Loxone Config. */
 const NOTES: Record<string, string> = {
@@ -382,6 +391,8 @@ export class House {
 
   private add(id: string, state: string, attributes: Attributes = {}, entry: Partial<HassEntityRegistryEntry> = {}): void {
     const now = new Date(Date.now() - 12 * 60_000).toISOString();
+    const log = maxEntries(id, attributes.device_type);
+    if (log && (entry.platform ?? "loxone") === "loxone") attributes = { ...attributes, history_max_entries: log };
     this.states[id] = { entity_id: id, state, attributes, last_changed: now, last_updated: now };
     this.entities[id] = {
       entity_id: id,

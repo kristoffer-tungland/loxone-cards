@@ -11,7 +11,7 @@ export interface LogEntry {
   time: Date;
   /** In the Miniserver's language, as are the rest. */
   what: string;
-  /** Who or what caused it: a user, a schedule, another block. */
+  /** Who or what caused it: a user, a schedule, another block, a presence sensor. */
   trigger: string;
   /** What it led to. */
   impacts: string[];
@@ -22,22 +22,33 @@ export interface LogDay {
   entries: LogEntry[];
 }
 
+/** The most entries the log of a control can have; only on controls with a log. */
+const MAX_ENTRIES = "history_max_entries";
+
 /**
- * Controls whose log cannot be fetched, as they have no `hasHistory` in the
- * structure file (seen on a Miniserver with 17.3). PyLoxone does not pass that
- * on, so they are known by their `device_type`. A presence detector has a log
- * of another kind, in a `Tracker` sub-control that PyLoxone does not read yet.
+ * For PyLoxone up to 0.18.0, which does not tell which controls have a log:
+ * those whose log it cannot fetch, by their `device_type`.
  */
 const WITHOUT_LOG = ["presence", "Daytimer", "LoadManager"];
 
+const known = new WeakMap<HomeAssistant["states"], boolean>();
+
+/** PyLoxone tells which controls have a log: at least one of them says so. */
+function tellsLogs(states: HomeAssistant["states"]): boolean {
+  let tells = known.get(states);
+  if (tells === undefined) {
+    tells = Object.values(states).some((item) => item?.attributes[MAX_ENTRIES] !== undefined);
+    known.set(states, tells);
+  }
+  return tells;
+}
+
 /** The entity is a Loxone control with a log, and PyLoxone (0.15.0) can fetch it. */
 export function hasActivityLog(hass: HomeAssistant | undefined, entityId: string | undefined): entityId is string {
-  return (
-    !!entityId &&
-    hass?.entities[entityId]?.platform === "loxone" &&
-    !!hass.services?.loxone?.get_control_history &&
-    !WITHOUT_LOG.includes(hass.states[entityId]?.attributes.device_type as string)
-  );
+  if (!entityId || hass?.entities[entityId]?.platform !== "loxone" || !hass.services?.loxone?.get_control_history) return false;
+  const attributes = hass.states[entityId]?.attributes;
+  if (attributes?.[MAX_ENTRIES] !== undefined) return Number(attributes[MAX_ENTRIES]) > 0;
+  return !tellsLogs(hass.states) && !WITHOUT_LOG.includes(attributes?.device_type as string);
 }
 
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
@@ -53,7 +64,10 @@ export function parseLog(result: unknown): LogEntry[] {
     const seconds = Number(item?.ts);
     if (!item || !Number.isFinite(seconds) || seconds <= 0) continue;
     const impacts = Array.isArray(item.impacts) ? item.impacts.map(text).filter(Boolean) : [];
-    const entry = { time: new Date(seconds * 1000), what: text(item.what), trigger: text(item.trigger), impacts };
+    // A presence detector has the sensor on a line of its own under what happened.
+    const [what, ...more] = text(item.what).split("\n").map(text).filter(Boolean);
+    const trigger = [...more, text(item.trigger)].filter(Boolean).join(", ");
+    const entry = { time: new Date(seconds * 1000), what: what ?? "", trigger, impacts };
     if (entry.what || entry.trigger || impacts.length) entries.push(entry);
   }
   return entries.sort((a, b) => b.time.getTime() - a.time.getTime());

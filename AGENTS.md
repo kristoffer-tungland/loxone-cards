@@ -11,13 +11,15 @@ Agreed with JoDehli, who maintains PyLoxone, in [discussion #645](https://github
 - **This repository has the user interface.** It is to replace [PyLoxone-Ui](https://github.com/JoDehli/PyLoxone-Ui) step by step, as the [release notes of PyLoxone 0.18.0](https://github.com/JoDehli/PyLoxone/releases/tag/0.18.0) tell its users.
 - **The cards belong to PyLoxone and need it.** They are not an official Loxone product: do not write or design anything that suggests so.
 - **PyLoxone has the connection to Loxone**, and JoDehli alone decides what goes into it.
-- **Issue first.** When a card needs something PyLoxone lacks, draft an issue for PyLoxone that says what the card needs and why. Do not start on a pull request there before JoDehli has answered how it fits in.
+- **Register it here.** What a card lacks gets an issue in this repository, linked from the overview in [#61](https://github.com/kristoffer-tungland/pyloxone-cards/issues/61). Update the overview when a pull request is merged or released.
+- **No new issues at PyLoxone for now.** JoDehli has asked us to wait (1 January 2027). Add what the cards need from PyLoxone to [#70](https://github.com/kristoffer-tungland/pyloxone-cards/issues/70) instead, until the person you work for says otherwise. Issues and pull requests that are already open there go on.
+- **Issue before pull request.** When new issues are welcome again: say there what the card needs and why, and do not start on a pull request before JoDehli has answered how it fits in.
 
 Issues, comments and pull requests in other people's repositories are public: show the text to the person you work for, and post it only after their yes.
 
 ## Rules for the cards
 
-1. **No raw websocket commands.** Never add a use of `loxone.event_websocket_command` or `loxone.event_secured_websocket_command`. Use the actions of Home Assistant (`cover.stop_cover`) or PyLoxone (`loxone.select_mood`). If there is no action, open an issue as above and leave that part out until there is one.
+1. **No raw websocket commands.** Never add a use of `loxone.event_websocket_command` or `loxone.event_secured_websocket_command`. Use the actions of Home Assistant (`cover.stop_cover`) or PyLoxone (`loxone.select_mood`). If there is no action, register the need as above and leave that part out until there is one.
 2. **Hide what the installed PyLoxone cannot do.** Check `hass.services.loxone?.<action>` and the attribute, and hide only the part that needs it. Never fall back to a raw command.
 3. **One entity per Loxone control.** Read the main entity's attributes first. Do not ask PyLoxone for an extra entity when an attribute (a value) or an action (a function) will do. A value that needs its own history can be an exception, for JoDehli to decide.
 4. **Data from the Miniserver, through PyLoxone, where it is available.** Do not calculate or make the user configure what PyLoxone can give, such as the energy flow from `loxone.get_energy_flow`. Other entities may still be chosen in the options.
@@ -32,7 +34,7 @@ Do not copy these or build on them. Remove a line when it is fixed.
 
 | Where | Now | Wanted |
 |---|---|---|
-| `src/schedule/model.ts`, `modesCall` | Sends raw `modeslist/…` for the operating modes of the schedule block | An action in PyLoxone, issue first |
+| `src/schedule/model.ts`, `modesCall` | Sends raw `modeslist/…` for the operating modes of the schedule block | An action in PyLoxone ([#68](https://github.com/kristoffer-tungland/pyloxone-cards/issues/68)) |
 | `src/light-controller/circuits.ts`, `lightCircuits` | Uses the light entity of a circuit where there is one, and the `circuits` attribute for the rest | Only the `circuits` attribute of the light controller, with `loxone.set_circuit` |
 
 ## Before the cards replace PyLoxone-Ui
