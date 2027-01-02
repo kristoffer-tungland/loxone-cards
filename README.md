@@ -34,10 +34,14 @@ For all cards: [icons](#icons) · [the full card in a dialog](#tapping-a-small-c
 
 ## Installation
 
-### HACS
+### Marketplace
 
-1. HACS → ⋮ → **Custom repositories** → add `https://github.com/kristoffer-tungland/pyloxone-cards` with type **Dashboard**.
+The [Marketplace](https://www.home-assistant.io/integrations/marketplace/) is part of Home Assistant 2026.11 and newer. It was called HACS before, and brings along what you installed with HACS.
+
+1. **Settings → Marketplace → Add from link**: enter `https://github.com/kristoffer-tungland/pyloxone-cards` and select **Add**. If it asks for a type, choose the one for dashboards. Home Assistant asks you to connect to GitHub the first time.
 2. Install **PyLoxone Cards** and reload the browser.
+
+**Home Assistant before 2026.11, with HACS:** HACS → ⋮ → **Custom repositories** → add the same address with type **Dashboard**, then install as above.
 
 ### Manual
 
@@ -46,11 +50,22 @@ For all cards: [icons](#icons) · [the full card in a dialog](#tapping-a-small-c
 
 Then add a card from the card picker. Every card has a visual editor; the YAML options are listed under each card below.
 
+### Trying the next version
+
+New cards and features come out as a beta first, such as `0.21.0-beta.1`. A beta has been tested less, and may change before the version is released. Its news is in the [releases](https://github.com/kristoffer-tungland/pyloxone-cards/releases), marked **Pre-release**.
+
+- **One beta:** **Settings → Marketplace → PyLoxone Cards → ⋮ → Install another version**, and choose the beta. To go back, choose the latest version without `beta` in the same place.
+- **Every beta as an update:** choose **Include pre-releases** in the same menu.
+- **With HACS** (Home Assistant before 2026.11): PyLoxone Cards → ⋮ → **Redownload**, and choose the beta among the versions.
+- **By hand:** download `pyloxone-cards.js` from the beta's release.
+
+Reload the browser afterwards. Please report faults in an [issue](https://github.com/kristoffer-tungland/pyloxone-cards/issues), with the version.
+
 ### If you used Loxone Cards
 
 The project was called Loxone Cards until version 0.19.0. Your dashboards stay as they are: the card types keep their names.
 
-1. Update in HACS, or download the new file.
+1. Update in the Marketplace (or HACS), or download the new file.
 2. **Settings → Dashboards → ⋮ → Resources**: delete the old resource, whose address ends in `loxone-cards/loxone-cards.js` or `/local/loxone-cards.js`, and check that one with `pyloxone-cards.js` is there. With both, the old version may be the one that loads.
 3. Reload the browser.
 
@@ -607,7 +622,7 @@ The cards take the same cells as the built-in cards: the room controller **tile*
 
 ## Development
 
-See [docs/DESIGN.md](docs/DESIGN.md) for the design rules every card follows (Loxone look, Home Assistant behaviour, grid sizes, data from PyLoxone, testing), and [AGENTS.md](AGENTS.md) for the rules on working with PyLoxone, for people and AI agents alike.
+See [docs/DESIGN.md](docs/DESIGN.md) for the design rules every card follows (Loxone look, Home Assistant behaviour, grid sizes, data from PyLoxone, testing), and [AGENTS.md](AGENTS.md) for the rules on working with PyLoxone, for people and AI agents alike. New features go to the branch `develop`, fixes for the released version to `main`: see [docs/RELEASES.md](docs/RELEASES.md).
 
 ```bash
 npm install
@@ -616,7 +631,7 @@ npm run watch   # rebuild dist/pyloxone-cards.js on change
 npm run demo    # the demo page (demo/), with a simulated house
 ```
 
-The **Demo page** workflow publishes the demo on GitHub Pages for every release, or when you run it by hand. It needs **Settings → Pages → Source: GitHub Actions** once. `npm run demo:build` writes the same static files to `site/`.
+The **Demo page** workflow publishes the demo on GitHub Pages for every release except betas, or when you run it by hand. It needs **Settings → Pages → Source: GitHub Actions** once. `npm run demo:build` writes the same static files to `site/`.
 
 Copy `dist/pyloxone-cards.js` to `config/www/` of a test instance and add it as a resource (with `?v=<n>` to bypass the browser cache).
 
