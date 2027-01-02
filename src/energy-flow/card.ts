@@ -820,6 +820,10 @@ export class LoxoneEnergyFlowCard extends LitElement {
         min-width: 0;
         text-align: right;
       }
+      /* Cut off with three dots, which an inline text is not. */
+      .row .small-sources {
+        display: block;
+      }
       .icon {
         color: var(--lx-green);
       }
