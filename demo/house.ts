@@ -25,6 +25,11 @@ const AREAS = {
   technical: "Technical room",
 };
 
+/** Icons "of the Miniserver", drawn for the demo. */
+const BLOCK_ICONS: Record<string, string> = {
+  "demo/ventilation.svg": `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M6.5 9c2-2 3.5-2 5.500 0s3.500 2 5.500 0M6.500 14.500c2-2 3.500-2 5.500 0s3.500 2 5.500 0"/></svg>`,
+};
+
 const MOODS = ["Morning", "Day", "Evening", "Night", "Off"];
 /** Brightness of a circuit in each mood. */
 const MOOD_LEVEL: Record<string, number> = { Morning: 60, Day: 100, Evening: 40, Night: 10, Cinema: 15 };
@@ -98,7 +103,7 @@ const SERVICES: HomeAssistant["services"] = {
       "set_presence_detection", "get_control_history", "activate_presence", "deactivate_presence", "set_presence_overrun_time",
       "daytimer_start_override", "daytimer_stop_override", "daytimer_activate", "daytimer_set_schedule", "event_websocket_command",
       "get_control_notes", "set_climate_controller_mode", "set_outdoor_temperature_limits",
-      "gate_partially_open", "set_color", "set_color_sequence", "start_daylight", "set_daylight_config", "get_energy_flow",
+      "gate_partially_open", "set_color", "set_color_sequence", "start_daylight", "set_daylight_config", "get_energy_flow", "get_icon",
       "alarm_clock_snooze", "alarm_clock_dismiss", "alarm_clock_set_entry", "alarm_clock_set_options",
     ].map((action) => [action, action === "set_daylight_config" ? { fields: { min_temp: {}, max_temp: {} } } : {}]),
   ),
@@ -566,7 +571,7 @@ export class House {
     this.add("cover.kitchen_window", "open", { friendly_name: "Window", device_type: "Window", device_class: "window", supported_features: 15, current_position: 40, locked: false, locked_reason: null }, { area_id: "kitchen" });
     this.add("switch.coffee_machine", "off", { friendly_name: "Coffee machine", icon: "mdi:coffee-maker" }, { area_id: "kitchen" });
     this.add("switch.party_mode", "off", { friendly_name: "Party", icon: "mdi:glass-cocktail" }, { area_id: "living_room" });
-    this.add("switch.ventilation", "on", { friendly_name: "Ventilation" }, { area_id: "technical" });
+    this.add("switch.ventilation", "on", { friendly_name: "Ventilation", loxone_icon: "demo/ventilation.svg" }, { area_id: "technical" });
     this.add("select.house_mode", "Day", { friendly_name: "House mode", options: ["Away", "Morning", "Day", "Evening", "Night"] }, { area_id: "technical" });
     this.add("select.fan_speed", "Level 2", { friendly_name: "Fan speed", options: ["Off", "Level 1", "Level 2", "Level 3"] }, { area_id: "technical" });
     this.add("fan.bathroom", "on", { friendly_name: "Bathroom fan", supported_features: 9, percentage: 67, percentage_step: 100 / 3, preset_modes: ["Auto", "Boost", "Quiet"], preset_mode: "Auto" }, { area_id: "bathroom" });
@@ -957,6 +962,11 @@ export class House {
     const ids = ([] as string[]).concat((data.entity_id as string | string[] | undefined) ?? []);
     // A real house answers after a moment.
     await new Promise((resolve) => window.setTimeout(resolve, 120));
+    if (service === "get_icon") {
+      const icon = BLOCK_ICONS[String(this.states[String(data.device)]?.attributes.loxone_icon)];
+      if (!icon) throw new Error("No icon");
+      return { response: { content_type: "image/svg+xml", content: btoa(icon) } };
+    }
     if (service === "get_energy_flow") return { response: this.energyFlow(String(data.period), data.nodes as string[]) };
     if (service === "get_control_notes") return { response: { notes: NOTES[String(data.device)] ?? "" } };
     if (service === "get_control_history") return { response: { entries: this.activity(String(data.device)) } };

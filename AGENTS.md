@@ -67,6 +67,10 @@ Follow its own [CONTRIBUTING.md](https://github.com/JoDehli/PyLoxone/blob/master
 
 Which actions and attributes exist: [services.yaml](https://github.com/JoDehli/PyLoxone/blob/master/custom_components/loxone/services.yaml) and [implemented control types](https://github.com/JoDehli/PyLoxone/blob/master/site-docs/developer/implemented-control-types.md). `master` can be ahead of the latest release, so write in the README which version a feature needs. PyLoxone 0.18.0 (31 December 2026) added the schedule block, the presence actions, the energy flow monitor, the smoke alarm's level and causes, and the alarm clock.
 
+## Branches and releases
+
+`main` is the released version and takes only fixes for it. `develop` is the next version and takes everything else. So branch from `develop` and open the pull request against it, unless it fixes a fault in the released version. Every change on `main` is merged into `develop` by a workflow. Never squash or rebase a merge between the two, and never delete `develop`. Betas, releases and what to do when the workflow fails: [docs/RELEASES.md](docs/RELEASES.md).
+
 ## Commands
 
 ```bash
