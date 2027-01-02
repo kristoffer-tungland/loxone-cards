@@ -66,7 +66,7 @@ The project was called Loxone Cards until version 0.19.0. Your dashboards stay a
 
 [Try it in the demo](https://kristoffer-tungland.github.io/pyloxone-cards/#lights)
 
-![Light Controller tiles and rows next to the built-in tile card, dark theme](docs/images/light-controller-dark.png)
+![Light Controller tiles with a switch, a slider or both, and rows, dark theme](docs/images/light-controller-dark.png)
 
 For the Loxone Lighting Controller (PyLoxone `LightControllerV2`) and its circuits, as the Loxone favourites and room lists show them:
 
@@ -88,14 +88,14 @@ For the Loxone Lighting Controller (PyLoxone `LightControllerV2`) and its circui
 - **Presence detection** on or off, when the controller has it.
 - **Edit** opens all moods: drag to change the order (or arrow keys on the handle), edit, delete, and **New mood**, which saves the light as it is now. Editing a mood gives it another name and, if you want, the light as it is now. The sliders there control the light in the room, because PyLoxone does not tell what a mood holds.
 
-- **Colors**, laid out as in the Loxone app: a press on the colour of a light circuit, or on the colour wheel beside the brightness for all circuits, opens a page with
+- **Colors**, laid out as in the Loxone app: a press on the colour of a light circuit, or on the colour wheel beside the brightness for all circuits, opens a page. The light follows at once; the check mark keeps it, and the cross puts back what it had. The page has
   - **White** and **Colors**, with ready-made ones and your own, saved in the browser
-  - **Sequence**: two to six colours that follow each other, with the time per colour. It starts when you press Start. A circuit with a sequence shows its colours as stripes.
-  - **Daylight**: when the white tone follows the day, from sunrise to sunset or between your own times. Start it on a circuit with white tones.
+  - **Sequence**: two to six colours that follow each other, with the time per colour. It starts with your first change, or with the check mark. A circuit with a sequence shows its colours as stripes.
+  - **Daylight**: the white tone follows the day. It starts when you choose it on a colour circuit, also an RGB or RGBW one. **Edit the room's daylight** opens a page with the times, from sunrise to sunset or your own, and the warmest and coldest white. What you change there is for the whole room and saved at once; the cross does not undo it.
 
-  Sequences and daylight need PyLoxone 0.15.0 or newer and a Loxone lighting controller. Its warmest and coldest white can only be set in the Loxone app.
+  Sequences and daylight need PyLoxone 0.15.0 or newer and a Loxone lighting controller. The warmest and coldest white are shown when the Miniserver tells them. Changing them needs a version of PyLoxone that is not released yet; until then it is done in the Loxone app.
 
-<img src="docs/images/light-controller-colors.png" alt="The page for a colour: white, colors, sequence and daylight" width="860">
+<img src="docs/images/light-controller-colors.png" alt="The page for a colour with its cross and check mark: colors, sequence, daylight, and the page for the daylight of the room" width="860">
 
 The favourite colours are kept in the browser, not in Loxone, so another device has its own. They are the same ones as in PyLoxone-Ui.
 
@@ -576,9 +576,9 @@ The visual editor edits the consumers as a tree: add consumers and groups, give 
 - Two small layouts besides the full card (`layout: full | tile | row`): a **tile** (6 × 2) and a **row** (12 × 1) leading with the power still available, as in the Loxone app, plus the power of the maximum and a thin bar. When loads are locked or the maximum is exceeded, that replaces the available power.
 - Tap any value or load for Home Assistant's history dialog.
 
-Requires the PyLoxone `LoadManager` entities ([JoDehli/PyLoxone#580](https://github.com/JoDehli/PyLoxone/pull/580)).
+Requires PyLoxone 0.13.0 or newer, and the Load Manager block in Loxone.
 
-![Load Manager tiles and rows next to the built-in tile card, dark theme; the tile and row named Power show example alerts](docs/images/load-manager-small-dark.png)
+![Load Manager tiles and rows, dark theme: normal, with a load locked, and over the limit](docs/images/load-manager-small-dark.png)
 
 Add the card from the card picker and pick the Load Manager device. In YAML:
 
@@ -694,10 +694,9 @@ hold_action: { action: none }       # optional
 Every card shows the icon of its entity, in this order:
 
 1. The icon you set on the entity in Home Assistant (or, for the Control card, with `icon` in the card).
-2. The icon the block was given in Loxone Config. It is fetched from your Miniserver through PyLoxone and takes the colour of the card. A new icon shows up when PyLoxone has been reloaded.
-3. The card's own drawing, or Home Assistant's standard icon.
+2. The card's own drawing, or Home Assistant's standard icon.
 
-The second needs a PyLoxone that passes the icons on (the attribute `loxone_icon` and the address `/api/loxone/icon/`), which no release does yet. Without it, the cards go straight to the third. The icon of the room or the category is not used.
+The icon a block was given in Loxone Config is not shown yet. PyLoxone must hand it out first, see [JoDehli/PyLoxone#684](https://github.com/JoDehli/PyLoxone/issues/684). The icon of the room or the category is not used.
 
 ## Tapping a small card
 
@@ -736,9 +735,11 @@ A note written on a control in Loxone Config is shown at the bottom of its **ful
 
 ## Language
 
-All cards, their editors and the card picker are in **English, Norwegian** (bokmål), **German and Czech**. They follow the language of your Home Assistant user profile; there is nothing to set on a card. Any other language shows English. Names that come from Loxone or Home Assistant, such as moods, rooms and entries in the activity log, are shown as they are there.
+All cards, their editors and the card picker are in **English, Norwegian** (bokmål), **German, Czech, Swedish and Danish**. They follow the language of your Home Assistant user profile; there is nothing to set on a card. Any other language shows English. Names that come from Loxone or Home Assistant, such as moods, rooms and entries in the activity log, are shown as they are there.
 
-The texts are in [`src/translations`](src/translations), one file per language and one line per text. To correct one, change it there. The demo page shows the cards in a language with `?lang=de` after the address (`nb`, `de` or `cs`).
+The texts are in [`src/translations`](src/translations), one file per language and one line per text. To correct one, change it there. The demo page shows the cards in a language with `?lang=de` after the address (`nb`, `de`, `cs`, `sv` or `da`).
+
+The Swedish and Danish texts have not been read by someone who speaks the language yet, and Loxone has no app in them to take the terms from. Corrections are very welcome.
 
 ## Sizes in the sections grid
 

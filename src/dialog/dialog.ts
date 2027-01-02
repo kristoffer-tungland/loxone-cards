@@ -34,6 +34,8 @@ export interface DialogContent {
   title: string;
   /** In place of the close button: back to the dialog's first page. */
   back?: () => void;
+  /** Going back drops what was changed: a cross. */
+  cancel?: boolean;
   /** At the end of the header, of `dialogButton`. */
   actions?: unknown;
   body: unknown;
@@ -44,6 +46,8 @@ export interface DialogPage {
   /** Without one the dialog keeps the name of the card. */
   title?: string;
   back: () => void;
+  /** Going back drops what was changed: a cross in place of the arrow. */
+  cancel?: boolean;
   /** Of what the page is about: the buttons in the header. */
   log?: ActivityLog;
   entity?: string;
@@ -166,7 +170,7 @@ export class Dialog implements ReactiveController {
   }
 
   /** Beside the `ha-card`, whose taps and pages are not the dialog's. */
-  template({ title, back, actions, body }: DialogContent): TemplateResult {
+  template({ title, back, cancel, actions, body }: DialogContent): TemplateResult {
     const { hass } = this.host;
     return html`<dialog
       class="lx-dialog ${this.name}"
@@ -195,7 +199,7 @@ export class Dialog implements ReactiveController {
         <div class="lx-dialog-handle" aria-hidden="true"></div>
         <div class="lx-dialog-head">
           ${back
-            ? dialogButton("mdi:chevron-left", localize(hass, "lc_back"), back)
+            ? dialogButton(cancel ? "mdi:close" : "mdi:chevron-left", localize(hass, cancel ? "le_cancel" : "lc_back"), back)
             : dialogButton("mdi:close", localize(hass, "al_close"), this.close)}
           <div class="lx-dialog-title">${title}</div>
           ${actions ?? nothing}

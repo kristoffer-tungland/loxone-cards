@@ -40,7 +40,6 @@ import { LoxoneWallboxCardEditor } from "./wallbox/editor";
 import { WI_CARD_TAG, WI_EDITOR_TAG, LoxoneWindowsCard } from "./windows/card";
 import { LoxoneWindowsCardEditor } from "./windows/editor";
 
-import { LOXONE_ICON_TAG, LoxoneCardsIcon } from "./loxone-icon";
 
 declare const __VERSION__: string;
 
@@ -76,7 +75,6 @@ define(BO_EDITOR_TAG, LoxoneBlindsOverviewCardEditor);
 define(GT_CARD_TAG, LoxoneGateCard);
 define(GT_EDITOR_TAG, LoxoneGateCardEditor);
 define(PR_CARD_TAG, LoxonePresenceCard);
-define(LOXONE_ICON_TAG, LoxoneCardsIcon);
 define(PR_EDITOR_TAG, LoxonePresenceCardEditor);
 define(SC_CARD_TAG, LoxoneScheduleCard);
 define(SC_EDITOR_TAG, LoxoneScheduleCardEditor);

@@ -178,7 +178,8 @@ export function masterView(stateObj: HassEntityState, master: MasterColor): Ligh
     dimmable: true,
     color: {
       hs,
-      temp: master.picker !== "Rgb",
+      // Also with the picker "Rgb": such a light mixes its white tones from the colours.
+      temp: true,
       hsColor: color?.mode === "color" ? [color.hue, color.saturation] : null,
       rgb: null,
       kelvin: color?.mode === "white" ? color.kelvin : null,
@@ -225,12 +226,12 @@ export function sequenceKey(hass: HomeAssistant, controller: string, light: stri
   return circuit?.picker && circuit.picker !== "TunableWhite" ? key : null;
 }
 
-/** The white tone of this circuit can follow the daylight. */
+/** The white tone of this circuit can follow the daylight: every colour circuit, as in the Loxone app. */
 export function daylightKey(hass: HomeAssistant, controller: string, light: string): string | null {
   if (!hass.services?.loxone?.start_daylight) return null;
   const key = circuitKey(hass, controller, light);
   const circuit = circuitsOf(hass.states[controller]).find((item) => item.key === key);
-  return circuit?.picker && circuit.picker !== "Rgb" ? key : null;
+  return circuit?.picker ? key : null;
 }
 
 export interface Daylight {
@@ -239,18 +240,52 @@ export interface Daylight {
   /** Minutes from midnight; null until the Miniserver has told. */
   from: number | null;
   until: number | null;
+  /** In kelvin, at sunrise and sunset and in the middle of the day; null on a Miniserver that does not tell them. */
+  warm: number | null;
+  cold: number | null;
 }
 
-/** When the daylight of the controller runs; null when no circuit has white tones. */
+/** What the Miniserver takes for the two, in kelvin. */
+export const WARM = { min: 1000, max: 4000 };
+export const COLD = { min: 4000, max: 12000 };
+export const KELVIN_STEP = 50;
+const KELVIN_APART = 100;
+
+/** One of the two is set; the other one moves away where they come too close. */
+export function withKelvin(daylight: Daylight, part: { warm: number } | { cold: number }): Daylight {
+  const clamp = (value: number, { min, max }: typeof WARM) => Math.min(max, Math.max(min, Math.round(value / KELVIN_STEP) * KELVIN_STEP));
+  if ("warm" in part) {
+    const warm = clamp(part.warm, WARM);
+    return { ...daylight, warm, cold: Math.max(daylight.cold ?? COLD.min, warm + KELVIN_APART) };
+  }
+  const cold = clamp(part.cold, COLD);
+  return { ...daylight, cold, warm: Math.min(daylight.warm ?? WARM.max, cold - KELVIN_APART) };
+}
+
+/** The installed PyLoxone can set the two temperatures. */
+export function setsKelvin(hass: HomeAssistant): boolean {
+  const action = hass.services?.loxone?.set_daylight_config as { fields?: Record<string, unknown> } | undefined;
+  return !!action?.fields?.min_temp && !!action.fields.max_temp;
+}
+
+/** When the daylight of the controller runs; null when there is no colour circuit. */
 export function daylightConfig(hass: HomeAssistant, stateObj: HassEntityState): Daylight | null {
   const raw = stateObj.attributes.daylight_config as Record<string, unknown> | null | undefined;
   if (!raw || !hass.services?.loxone?.set_daylight_config) return null;
-  if (!hass.services.loxone.start_daylight || !circuitsOf(stateObj).some(({ picker }) => picker && picker !== "Rgb")) return null;
+  if (!hass.services.loxone.start_daylight || !circuitsOf(stateObj).some(({ picker }) => picker)) return null;
   const minutes = (value: unknown) => {
     const found = number(value, -1);
     return found < 0 ? null : Math.round(found) % 1440;
   };
-  return { sun: raw.mode !== 1, from: minutes(raw.from), until: minutes(raw.until) };
+  const [warm, cold] = [number(raw.minTemp, 0), number(raw.maxTemp, 0)];
+  const told = warm > 0 && cold > warm;
+  return {
+    sun: raw.mode !== 1,
+    from: minutes(raw.from),
+    until: minutes(raw.until),
+    warm: told ? Math.round(warm) : null,
+    cold: told ? Math.round(cold) : null,
+  };
 }
 
 export const clampInterval = (seconds: number): number => Math.min(3600, Math.max(1, Math.round(seconds) || 1));
@@ -304,6 +339,32 @@ export const startDaylightCall = (id: string, circuit: string, brightness: numbe
 export function daylightCall(id: string, { sun, from, until }: Daylight): ServiceCall | null {
   if (from === null || until === null) return null;
   return call("set_daylight_config", id, { mode: sun ? "sun" : "custom", from_minutes: from, until_minutes: until });
+}
+
+/** Only the two temperatures, see `setsKelvin`: the times stay as they are. */
+export function kelvinCall(id: string, { warm, cold }: Daylight): ServiceCall | null {
+  return warm === null || cold === null ? null : call("set_daylight_config", id, { min_temp: warm, max_temp: cold });
+}
+
+/**
+ * What puts the colour of a circuit, or of all of them, back to how it is now.
+ * None for a light that PyLoxone does not list with its colour.
+ */
+export function restoreCalls(hass: HomeAssistant, controller: string, light: string): ServiceCall[] {
+  const actions = hass.services?.loxone ?? {};
+  const key = light === MASTER ? null : circuitKey(hass, controller, light);
+  if (!actions.set_color || (light !== MASTER && !key)) return [];
+  return circuitsOf(hass.states[controller])
+    .filter((circuit) => circuit.picker && (light === MASTER || circuit.key === key))
+    .flatMap((circuit) => {
+      const color = parseColor(circuit.color);
+      if (!color) return [];
+      const { sequence, daylight } = runningOf(circuit.sequence, circuit.color);
+      // What is off stays off.
+      if (color.brightness > 0 && daylight && actions.start_daylight) return [startDaylightCall(controller, circuit.key, color.brightness)];
+      if (color.brightness > 0 && sequence && actions.set_color_sequence) return [sequenceCall(controller, circuit.key, sequence)];
+      return [colorCall(controller, circuit.key, color)];
+    });
 }
 
 // --- Favourites --------------------------------------------------------------------------

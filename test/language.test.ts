@@ -20,9 +20,11 @@ import { LoxoneMediaPlayerCardEditor } from "../src/media-player/editor";
 import { LoxoneRoomControllerCardEditor } from "../src/room-controller/editor";
 import { LoxoneScheduleCardEditor } from "../src/schedule/editor";
 import { cs } from "../src/translations/cs";
+import { da } from "../src/translations/da";
 import { de } from "../src/translations/de";
 import { en, type StringKey } from "../src/translations/en";
 import { nb } from "../src/translations/nb";
+import { sv } from "../src/translations/sv";
 
 const hass = (lang: string) => ({ states: {}, entities: {}, devices: {}, areas: {}, services: {}, language: lang, locale: { language: lang } });
 
@@ -78,16 +80,16 @@ const EDITORS: Array<[string, new () => unknown, Record<string, unknown>]> = [
 ];
 
 /** Texts that are rightly the same as in English. */
-const SAME = /^([^a-z]*|Album|Artist|Auto|Eco|Genre|Ideal|Import \{price\}|Live|Loxone Wallbox|Max|Min|Name|OK|Orange|Name \(optional\)|Pause|Playlist|Podcast|Solar|Start|Start timer|Stop|Trend|\{hours\} h|\{trend\} °C\/h)$/;
-const TRANSLATIONS = { nb, de, cs };
+const SAME = /^([^a-z]*|Album|Artist|Auto|Eco|Export( \{price\})?|Genre|Ideal|In|Import \{price\}|Layout|Live|Loxone Wallbox|Loxone ventilation|Max|Min|Name|OK|Orange|Name \(optional\)|Pause|Period|Playlist|Podcast|Solar|Start|Start timer|Stop|Trend|Ventilation|Violet|max|\{hours\} h|\{trend\} °C\/h)$/;
+const TRANSLATIONS = { nb, de, cs, sv, da };
 const LANGUAGES = Object.keys(TRANSLATIONS) as Array<keyof typeof TRANSLATIONS>;
 
 describe("language", () => {
   it("follows the Home Assistant user, with English for other languages", () => {
-    const languages = { nb: "nb", no: "nb", nn: "nb", "nb-NO": "nb", en: "en", "en-GB": "en", de: "de", "de-CH": "de", cs: "cs", fr: "en", constructor: "en" };
+    const languages = { nb: "nb", no: "nb", nn: "nb", "nb-NO": "nb", en: "en", "en-GB": "en", de: "de", "de-CH": "de", cs: "cs", sv: "sv", "sv-FI": "sv", da: "da", fr: "en", constructor: "en" };
     expect(Object.fromEntries(Object.keys(languages).map((lang) => [lang, language(hass(lang))]))).toEqual(languages);
     expect(language(undefined)).toBe("en");
-    expect(["en", "nb", "de", "cs", "fr"].map((lang) => localize(hass(lang), "lc_moods"))).toEqual(["Moods", "Stemninger", "Stimmungen", "Nálady", "Moods"]);
+    expect(["en", "nb", "de", "cs", "sv", "da", "fr"].map((lang) => localize(hass(lang), "lc_moods"))).toEqual(["Moods", "Stemninger", "Stimmungen", "Nálady", "Stämningar", "Stemninger", "Moods"]);
   });
 
   it("writes numbers, times and durations as the language does", () => {
@@ -97,6 +99,8 @@ describe("language", () => {
     expect(text("nb")).toEqual(["21,5", ",", "1 t 20 min", "fredag", "06:05"]);
     expect(text("de")).toEqual(["21,5", ",", "1 Std 20 Min", "Freitag", "06:05"]);
     expect(text("cs")).toEqual(["21,5", ",", "1 h 20 min", "pátek", "06:05"]);
+    expect(text("sv")).toEqual(["21,5", ",", "1 h 20 min", "fredag", "06:05"]);
+    expect(text("da")).toEqual(["21,5", ",", "1 t 20 min", "fredag", "06.05"]);
   });
 
   it.each(LANGUAGES)("has every text in %s, in the same order and with the same values", (lang) => {
