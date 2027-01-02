@@ -27,6 +27,18 @@ import { LoxoneScheduleCard, SC_CARD_TAG, SC_EDITOR_TAG } from "./schedule/card"
 import { LoxoneScheduleCardEditor } from "./schedule/editor";
 import { HV_CARD_TAG, HV_EDITOR_TAG, LoxoneHvacCard } from "./hvac/card";
 import { LoxoneHvacCardEditor } from "./hvac/editor";
+import { AK_CARD_TAG, AK_EDITOR_TAG, LoxoneAlarmClockCard } from "./alarm-clock/card";
+import { LoxoneAlarmClockCardEditor } from "./alarm-clock/editor";
+import { AM_CARD_TAG, AM_EDITOR_TAG, LoxoneAlarmCard } from "./alarm/card";
+import { LoxoneAlarmCardEditor } from "./alarm/editor";
+import { SM_CARD_TAG, SM_EDITOR_TAG, LoxoneSmokeAlarmCard } from "./smoke-alarm/card";
+import { LoxoneSmokeAlarmCardEditor } from "./smoke-alarm/editor";
+import { VE_CARD_TAG, VE_EDITOR_TAG, LoxoneVentilationCard } from "./ventilation/card";
+import { LoxoneVentilationCardEditor } from "./ventilation/editor";
+import { WB_CARD_TAG, WB_EDITOR_TAG, LoxoneWallboxCard } from "./wallbox/card";
+import { LoxoneWallboxCardEditor } from "./wallbox/editor";
+import { WI_CARD_TAG, WI_EDITOR_TAG, LoxoneWindowsCard } from "./windows/card";
+import { LoxoneWindowsCardEditor } from "./windows/editor";
 
 
 declare const __VERSION__: string;
@@ -68,6 +80,18 @@ define(SC_CARD_TAG, LoxoneScheduleCard);
 define(SC_EDITOR_TAG, LoxoneScheduleCardEditor);
 define(HV_CARD_TAG, LoxoneHvacCard);
 define(HV_EDITOR_TAG, LoxoneHvacCardEditor);
+define(AK_CARD_TAG, LoxoneAlarmClockCard);
+define(AK_EDITOR_TAG, LoxoneAlarmClockCardEditor);
+define(AM_CARD_TAG, LoxoneAlarmCard);
+define(AM_EDITOR_TAG, LoxoneAlarmCardEditor);
+define(SM_CARD_TAG, LoxoneSmokeAlarmCard);
+define(SM_EDITOR_TAG, LoxoneSmokeAlarmCardEditor);
+define(VE_CARD_TAG, LoxoneVentilationCard);
+define(VE_EDITOR_TAG, LoxoneVentilationCardEditor);
+define(WB_CARD_TAG, LoxoneWallboxCard);
+define(WB_EDITOR_TAG, LoxoneWallboxCardEditor);
+define(WI_CARD_TAG, LoxoneWindowsCard);
+define(WI_EDITOR_TAG, LoxoneWindowsCardEditor);
 
 /** Read when the card picker asks, so that its texts follow a change of language. */
 const currentHass = () => (document.querySelector("home-assistant") as unknown as { hass?: HomeAssistant } | null)?.hass;
@@ -85,6 +109,12 @@ const cards: Array<[string, StringKey, StringKey]> = [
   [PR_CARD_TAG, "pr_card_name", "pr_card_description"],
   [SC_CARD_TAG, "sc_card_name", "sc_card_description"],
   [HV_CARD_TAG, "hv_card_name", "hv_card_description"],
+  [AK_CARD_TAG, "ak_card_name", "ak_card_description"],
+  [AM_CARD_TAG, "am_card_name", "am_card_description"],
+  [SM_CARD_TAG, "sm_card_name", "sm_card_description"],
+  [VE_CARD_TAG, "ve_card_name", "ve_card_description"],
+  [WB_CARD_TAG, "wb_card_name", "wb_card_description"],
+  [WI_CARD_TAG, "wi_card_name", "wi_card_description"],
 ];
 window.customCards = window.customCards || [];
 for (const [type, name, description] of cards) {
