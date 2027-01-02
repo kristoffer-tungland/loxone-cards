@@ -123,6 +123,31 @@ describe("room view", () => {
     expect(window.overridden).toBe(true);
   });
 
+  it("reads the reasons of PyLoxone 0.18.0 and those after it alike", () => {
+    const view = (reason: string, options: string[]) => {
+      const h = hass(reason, { is_overridden: true, operating_mode: 0, active_mode: 1 });
+      const sensor = h.states["sensor.bathroom_room_controller_override_reason"];
+      sensor.attributes = { ...sensor.attributes, options };
+      return buildRoomView(h, "climate.bathroom_room_controller")!;
+    };
+    const both: Array<[string, string]> = [
+      ["None", "none"], ["Window Open", "window_open"], ["Load shedding", "load_shedding"], ["Eco+ Override", "eco_plus_override"],
+      ["No Heating Available", "no_heating_available"], ["Heating blocked by outdoor temperature limit", "heating_outdoor_temperature_limit"],
+      ["Unknown (29)", "unknown_29"],
+    ];
+    for (const [before, after] of both) {
+      const old = view(before, ["None", "Window Open"]);
+      const now = view(after, ["none", "window_open"]);
+      expect(now.siblings.overrideReason).toBeDefined();
+      expect(now).toEqual(old);
+    }
+    expect(view("window_open", ["none", "window_open"])).toMatchObject({ windowOpen: true, overridden: true });
+    expect(view("load_shedding", ["none", "window_open"]).loadShedding).toBe(true);
+    // It only holds the heating back: the room is still on its schedule.
+    expect(view("no_heating_available", ["none", "window_open"]).onSchedule).toBe(true);
+    expect(view("unknown_29", ["none", "window_open"]).overrideReason).toBe("Unknown (29)");
+  });
+
   it("does not count presence as an override", () => {
     expect(buildRoomView(hass("Presence"), "climate.bathroom_room_controller")!.overridden).toBe(false);
   });

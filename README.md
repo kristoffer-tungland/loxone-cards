@@ -60,7 +60,7 @@ The project was called Loxone Cards until version 0.19.0. Your dashboards stay a
 
 [Try it in the demo](https://kristoffer-tungland.github.io/pyloxone-cards/#lights)
 
-![Light Controller tiles and rows next to the built-in tile card, dark theme](docs/images/light-controller-dark.png)
+![Light Controller tiles with a switch, a slider or both, and rows, dark theme](docs/images/light-controller-dark.png)
 
 For the Loxone Lighting Controller (PyLoxone `LightControllerV2`) and its circuits, as the Loxone favourites and room lists show them:
 
@@ -455,7 +455,7 @@ The visual editor edits the consumers as a tree: add consumers and groups, give 
 
 Requires PyLoxone 0.13.0 or newer, and the Load Manager block in Loxone.
 
-![Load Manager tiles and rows next to the built-in tile card, dark theme; the tile and row named Power show example alerts](docs/images/load-manager-small-dark.png)
+![Load Manager tiles and rows, dark theme: normal, with a load locked, and over the limit](docs/images/load-manager-small-dark.png)
 
 Add the card from the card picker and pick the Load Manager device. In YAML:
 
